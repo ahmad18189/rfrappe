@@ -1,0 +1,30 @@
+# Linux x86-64 check, emulated on a machine of another architecture.
+# The SRS target is x86-64 (p.2). This stack has no database: it builds rbench, runs the
+# tests and the side-by-side runs that only need a bench on disk. See tools/x86-run.
+#
+#   docker compose -f compose.amd64.yaml up -d --build
+#   docker compose -f compose.amd64.yaml exec dev tools/x86-run
+name: rbench-amd64
+
+services:
+  dev:
+    build: .
+    platform: linux/amd64
+    volumes:
+      - .:/workspace
+      - target:/target
+      - cargo-registry:/usr/local/cargo/registry
+      - benches:/benches
+      # The app mirrors of the main stack (plain git repositories), read-only.
+      - mirrors:/mirrors-src:ro
+    environment:
+      UV_LINK_MODE: copy
+    command: sleep infinity
+
+volumes:
+  target:
+  cargo-registry:
+  benches:
+  mirrors:
+    external: true
+    name: rbench_benches
