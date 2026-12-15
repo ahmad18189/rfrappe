@@ -24,6 +24,13 @@ services:
         condition: service_started
       redis-queue:
         condition: service_started
+    # Web and realtime of a bench run with `rbench start`, reachable from this machine only.
+    # Not 8000 and 9000 on the host: another local bench commonly holds those. The browser
+    # connects to realtime on the bench's own socketio_port, so that port is the same on
+    # both sides: set "socketio_port": 9016 in the bench you want to open in a browser.
+    ports:
+      - "127.0.0.1:${RBENCH_WEB_PORT:-8016}:8000"
+      - "127.0.0.1:9016:9016"
     command: sleep infinity
 
   mariadb:

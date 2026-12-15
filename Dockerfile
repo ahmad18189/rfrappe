@@ -24,9 +24,14 @@ ENV RUSTUP_HOME=/usr/local/rustup \
     CARGO_TARGET_DIR=/target
 RUN rustup component add rustfmt clippy
 
+# uv installs the apps' Python packages; rbench and Bench both call it.
+RUN pip install --no-cache-dir uv
+
 RUN useradd --create-home --shell /bin/bash frappe \
     && mkdir -p /target /benches /usr/local/cargo/registry \
     && chown -R frappe:frappe /target /benches /usr/local/cargo /usr/local/rustup
 USER frappe
+# Where tools/install puts rbench, as `pip install --user` does for bench.
+ENV PATH=/home/frappe/.local/bin:$PATH
 WORKDIR /workspace
 CMD ["bash"]
