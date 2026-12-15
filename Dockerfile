@@ -7,7 +7,7 @@ FROM rust:${RUST_VERSION}-slim-trixie AS rust
 FROM python:3.14-slim-trixie
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential pkg-config git curl ca-certificates \
-        mariadb-client libmariadb-dev redis-tools \
+        mariadb-client libmariadb-dev redis-tools redis-server cron \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
