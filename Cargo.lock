@@ -16,7 +16,7 @@ checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
 
 [[package]]
 name = "bench-protocol"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -24,7 +24,7 @@ dependencies = [
 
 [[package]]
 name = "bench-workspace"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde_json",
 ]
@@ -160,14 +160,14 @@ dependencies = [
 
 [[package]]
 name = "frappe-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bench-protocol",
 ]
 
 [[package]]
 name = "frappe-py"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "frappe-core",
  "pyo3",
@@ -508,7 +508,7 @@ dependencies = [
 
 [[package]]
 name = "rbench"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bench-protocol",
  "bench-workspace",
