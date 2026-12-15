@@ -8,3 +8,6 @@ python/frappe/*.so
 # The specification is kept locally and not published.
 docs/SRS.pdf
 docs/SRS.txt
+
+# Internal planning notes, kept local
+/internal/

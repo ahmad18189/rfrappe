@@ -5,8 +5,9 @@ FROM node:24-trixie-slim AS node
 FROM rust:${RUST_VERSION}-slim-trixie AS rust
 
 FROM python:3.14-slim-trixie
+# `file` is needed by the framework's `restore`, which checks the backup's type with it.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        build-essential pkg-config git curl ca-certificates \
+        build-essential pkg-config git curl ca-certificates file \
         mariadb-client libmariadb-dev redis-tools redis-server cron supervisor nginx \
     && rm -rf /var/lib/apt/lists/*
 
