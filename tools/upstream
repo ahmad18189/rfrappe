@@ -1,0 +1,22 @@
+#!/bin/sh
+# Print a file from a pinned upstream repository at the commit in baseline.json.
+# Usage: tools/upstream <bench|frappe|erpnext|crm|hrms> <path/in/repo>
+# Files are cached under .cache/upstream/<repo>/<commit>/.
+set -eu
+[ $# -eq 2 ] || { echo "usage: tools/upstream <repo> <path>" >&2; exit 2; }
+root=$(cd "$(dirname "$0")/.." && pwd)
+commit=$(python3 -I -c '
+import json, sys
+repos = json.load(open(sys.argv[1]))["repositories"]
+if sys.argv[2] not in repos:
+    sys.exit("unknown repository %s (known: %s)" % (sys.argv[2], ", ".join(repos)))
+print(repos[sys.argv[2]]["commit"])
+' "$root/baseline.json" "$1")
+file="$root/.cache/upstream/$1/$commit/$2"
+if [ ! -f "$file" ]; then
+    mkdir -p "$(dirname "$file")"
+    curl -sfL -o "$file.part" "https://raw.githubusercontent.com/frappe/$1/$commit/$2" \
+        || { rm -f "$file.part"; echo "not found: frappe/$1@$commit:$2" >&2; exit 1; }
+    mv "$file.part" "$file"
+fi
+cat "$file"

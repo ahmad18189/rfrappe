@@ -1,0 +1,28 @@
+//! Rust framework core (SRS p.4, ARC-01..06).
+//!
+//! This crate will own site binding, metadata lookup, document operation
+//! sequencing, database transaction state and permission decisions, and will
+//! be loaded into CPython workers through PyO3 as the single provider of the
+//! `frappe` package (see `crates/frappe-py`). Only the transaction state exists so far.
+
+pub mod txn;
+
+/// Version of this replacement build, reported separately from the target (ARC-02).
+pub const IMPLEMENTATION_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Frappe release whose behaviour this build is qualified against (ARC-02).
+pub fn compatibility_target() -> Option<String> {
+    bench_protocol::baseline_version("frappe")
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn reports_build_and_target_separately() {
+        assert_eq!(super::compatibility_target().as_deref(), Some("16.66.0"));
+        assert_ne!(
+            Some(super::IMPLEMENTATION_VERSION),
+            super::compatibility_target().as_deref()
+        );
+    }
+}

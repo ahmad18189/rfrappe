@@ -1,0 +1,7 @@
+/target
+.DS_Store
+__pycache__/
+*.pyc
+.cache/
+python/frappe/*.so
+.pytest_cache/

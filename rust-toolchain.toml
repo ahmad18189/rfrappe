@@ -1,0 +1,4 @@
+# Pinned per SRS p.2. Keep in step with RUST_VERSION in the Dockerfile.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]

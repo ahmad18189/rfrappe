@@ -1,0 +1,10 @@
+[package]
+name = "bench-protocol"
+description = "Versioned operation record shared by the Rust Bench CLI and the Rust framework core (SRS p.3)"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true

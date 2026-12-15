@@ -1,0 +1,52 @@
+# Disposable development stack. The database password is a local default for
+# throwaway data only; override MARIADB_ROOT_PASSWORD for anything else.
+name: rbench
+
+services:
+  dev:
+    build: .
+    volumes:
+      - .:/workspace
+      - target:/target
+      - cargo-registry:/usr/local/cargo/registry
+      - benches:/benches
+    environment:
+      DB_HOST: mariadb
+      DB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:-rbench-dev}
+      REDIS_CACHE: redis://redis-cache:6379
+      REDIS_QUEUE: redis://redis-queue:6379
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      redis-cache:
+        condition: service_started
+      redis-queue:
+        condition: service_started
+    command: sleep infinity
+
+  mariadb:
+    image: mariadb:11.8
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --skip-character-set-client-handshake
+    environment:
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:-rbench-dev}
+    volumes:
+      - mariadb:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis-cache:
+    image: redis:7-alpine
+  redis-queue:
+    image: redis:7-alpine
+
+volumes:
+  target:
+  cargo-registry:
+  mariadb:
+  benches:

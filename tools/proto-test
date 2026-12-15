@@ -1,0 +1,12 @@
+#!/bin/sh
+# Build the extension into a virtualenv and run the G1 probes.
+# Run inside the dev container: docker compose exec dev tools/proto-test [pytest args]
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+venv=${VENV:-${CARGO_TARGET_DIR:-$root/target}/venv}
+[ -x "$venv/bin/python" ] || python3 -m venv "$venv"
+. "$venv/bin/activate"
+pip install -q --disable-pip-version-check -r "$root/python/requirements-dev.txt"
+cd "$root/python"
+maturin develop -q
+python -m pytest -q "$@"

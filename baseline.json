@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "reviewed": "2026-12-15",
+  "status": "candidate",
+  "profile": {
+    "os": "linux-x86_64",
+    "python": "3.14",
+    "mariadb": "11.8",
+    "node": "24",
+    "note": "Patch versions, Redis, JS tooling, wheels, browser, fonts and the Rust toolchain are not pinned yet (SRS p.2, required before G0)."
+  },
+  "repositories": {
+    "bench": {
+      "url": "https://github.com/frappe/bench",
+      "version": "5.31.1",
+      "ref": "v5.31.1",
+      "commit": "660bc2898500dc33828056c1228e5a1d538573b1",
+      "role": "Reference CLI"
+    },
+    "frappe": {
+      "url": "https://github.com/frappe/frappe",
+      "version": "16.66.0",
+      "ref": "version-16",
+      "commit": "e3c5247fffaa20697c84d6acbda7e3d493c01d21",
+      "role": "Reference server",
+      "constraints": { "python": "3.14.x" }
+    },
+    "erpnext": {
+      "url": "https://github.com/frappe/erpnext",
+      "version": "16.63.0",
+      "ref": "version-16",
+      "commit": "316a03a7b660b672b40f23c75c920128a924669e",
+      "role": "Application, used unchanged",
+      "constraints": { "frappe": ">=16.60.0,<17.0.0" }
+    },
+    "crm": {
+      "url": "https://github.com/frappe/crm",
+      "version": "16.9.0",
+      "ref": "version-16",
+      "commit": "77a694a4e0c6820781923654da9b48237ec53b96",
+      "role": "Application, used unchanged",
+      "constraints": { "frappe": ">=16.0.0,<17.0.0" }
+    },
+    "hrms": {
+      "url": "https://github.com/frappe/hrms",
+      "version": "16.60.3",
+      "ref": "version-16",
+      "commit": "5853ecbd9564134305cd8ea47323f2c273f4840a",
+      "role": "Application, used unchanged",
+      "constraints": { "frappe": ">=16.60.0,<17.0.0", "erpnext": ">=16.50.0,<17.0.0" }
+    }
+  }
+}

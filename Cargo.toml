@@ -1,0 +1,23 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/bench-protocol",
+    "crates/bench-workspace",
+    "crates/rbench",
+    "crates/frappe-core",
+    "crates/frappe-py",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+# preserve_order keeps unknown config keys in their original position (ENV-06).
+serde_json = { version = "1", features = ["preserve_order"] }
+toml = "1"
+libc = "0.2"
+bench-protocol = { path = "crates/bench-protocol" }
+bench-workspace = { path = "crates/bench-workspace" }

@@ -1,0 +1,19 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "frappe"
+version = "0.0.0"
+description = "Prototype of the replacement frappe package backed by a Rust core. Not a usable framework."
+requires-python = ">=3.14"
+# Versions match the pinned reference (frappe:pyproject.toml:26,39).
+dependencies = ["PyMySQL==1.1.2", "Werkzeug==3.1.9"]
+
+[tool.maturin]
+manifest-path = "../crates/frappe-py/Cargo.toml"
+python-source = "."
+module-name = "frappe._core"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
