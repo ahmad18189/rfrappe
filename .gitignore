@@ -5,3 +5,6 @@ __pycache__/
 .cache/
 python/frappe/*.so
 .pytest_cache/
+# The specification is kept locally and not published.
+docs/SRS.pdf
+docs/SRS.txt
