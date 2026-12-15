@@ -15,6 +15,8 @@ services:
       DB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:-rbench-dev}
       REDIS_CACHE: redis://redis-cache:6379
       REDIS_QUEUE: redis://redis-queue:6379
+      # The uv cache and the benches are on different volumes, so hardlinks cannot work.
+      UV_LINK_MODE: copy
     depends_on:
       mariadb:
         condition: service_healthy
