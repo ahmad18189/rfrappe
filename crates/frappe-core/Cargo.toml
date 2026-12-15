@@ -3,6 +3,7 @@ name = "frappe-core"
 description = "Rust framework core that will back the replacement `frappe` Python package (SRS p.4)"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]

@@ -3,6 +3,7 @@ name = "frappe-py"
 description = "CPython extension module `frappe._core`: the Rust core loaded into Python workers (decision 0001)"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [lib]
