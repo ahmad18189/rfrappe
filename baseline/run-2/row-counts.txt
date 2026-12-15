@@ -1,0 +1,1007 @@
+bisect_nodes_id_seq 1
+crm_note_id_seq 1
+crm_product_sync_issue_id_seq 1
+crm_task_id_seq 1
+crm_view_settings_id_seq 1
+flow_knowledge_chunk_id_seq 1
+ledger_health_id_seq 1
+prospect_opportunity_id_seq 1
+pwa_notification_id_seq 1
+tabAbout Us Team Member 0
+tabAccess Log 0
+tabAccount 0
+tabAccount Category 0
+tabAccount Closing Balance 0
+tabAccounting Dimension 0
+tabAccounting Dimension Detail 0
+tabAccounting Dimension Filter 0
+tabAccounting Period 0
+tabActivity Cost 0
+tabActivity Log 0
+tabActivity Type 0
+tabAdditional Salary 0
+tabAddress 0
+tabAddress Template 0
+tabAdvance Payment Ledger Entry 0
+tabAdvance Taxes and Charges 0
+tabAllowed Dimension 0
+tabAllowed To Transact With 0
+tabAmended Document Naming Settings 0
+tabAPI Request Log 0
+tabApplicable On Account 0
+tabAppointment 0
+tabAppointment Booking Slots 0
+tabAppointment Letter 0
+tabAppointment Letter Template 1
+tabAppraisal 0
+tabAppraisal Cycle 0
+tabAppraisal Goal 0
+tabAppraisal KRA 0
+tabAppraisal Template 0
+tabAppraisal Template Goal 0
+tabAppraisee 0
+tabArrear 0
+tabAsset 0
+tabAsset Activity 0
+tabAsset Capitalization 0
+tabAsset Capitalization Asset Item 0
+tabAsset Capitalization Service Item 0
+tabAsset Capitalization Stock Item 0
+tabAsset Category 0
+tabAsset Category Account 0
+tabAsset Depreciation Schedule 0
+tabAsset Finance Book 0
+tabAsset Maintenance 0
+tabAsset Maintenance Log 0
+tabAsset Maintenance Task 0
+tabAsset Maintenance Team 0
+tabAsset Movement 0
+tabAsset Movement Item 0
+tabAsset Repair 0
+tabAsset Repair Consumed Item 0
+tabAsset Repair Purchase Invoice 0
+tabAsset Request 0
+tabAsset Shift Allocation 0
+tabAsset Shift Factor 0
+tabAsset Value Adjustment 0
+tabAssignment Rule 0
+tabAssignment Rule Day 0
+tabAssignment Rule User 0
+tabAttachment Queue 0
+tabAttendance 0
+tabAttendance Request 0
+tabAuthorization Rule 0
+tabAuto Email Report 0
+tabAuto Repeat 0
+tabAuto Repeat Day 0
+tabAuto Repeat User 0
+tabAutomation Action 0
+tabAutomation Event Subscription 0
+tabAutomation Flow 0
+tabAutomation Run 0
+tabAutomation Run Step 0
+tabAutomation Trigger Queue 0
+tabAvailability Of Slots 0
+tabBank 0
+tabBank Account 0
+tabBank Account Balance 0
+tabBank Account Subtype 0
+tabBank Account Type 0
+tabBank Clearance Detail 0
+tabBank Details Change Request 0
+tabBank Guarantee 0
+tabBank Statement Import 0
+tabBank Statement Import Log 0
+tabBank Statement Import Log Column Map 0
+tabBank Transaction 0
+tabBank Transaction Mapping 0
+tabBank Transaction Payments 0
+tabBank Transaction Rule 0
+tabBank Transaction Rule Accounts 0
+tabBank Transaction Rule Description Conditions 0
+tabBatch 0
+tabBin 0
+tabBisect Nodes 0
+tabBlanket Order 0
+tabBlanket Order Item 0
+tabBlock Module 0
+tabBOM 0
+tabBOM Creator 0
+tabBOM Creator Item 0
+tabBOM Creator Material 0
+tabBOM Creator Operation 0
+tabBOM Explosion Item 0
+tabBOM Item 0
+tabBOM Operation 0
+tabBOM Secondary Item 0
+tabBOM Update Batch 0
+tabBOM Update Log 0
+tabBOM Website Item 0
+tabBOM Website Operation 0
+tabBranch 0
+tabBrand 0
+tabBudget 0
+tabBudget Account 0
+tabBudget Distribution 0
+tabBulk Transaction Log Detail 0
+tabCalendar View 0
+tabCall Log 0
+tabCampaign 0
+tabCampaign Email Schedule 0
+tabCampaign Item 0
+tabCashier Closing 0
+tabCashier Closing Payments 0
+tabCheque Print Template 0
+tabClient Script 0
+tabClosed Document 0
+tabCode List 0
+tabColor 0
+tabComment 0
+tabCommon Code 0
+tabCommunication 0
+tabCommunication Link 0
+tabCommunication Medium 0
+tabCommunication Medium Timeslot 0
+tabCompany 0
+tabCompany History 0
+tabCompany Restriction 0
+tabCompensatory Leave Request 0
+tabCompetitor 0
+tabCompetitor Detail 0
+tabConnected App 0
+tabConsole Log 0
+tabContact 0
+tabContact Email 0
+tabContact Phone 0
+tabContract 0
+tabContract Fulfilment Checklist 0
+tabContract Template 0
+tabContract Template Fulfilment Terms 0
+tabCost Center 0
+tabCost Center Allocation 0
+tabCost Center Allocation Percentage 0
+tabCountry 250
+tabCoupon Code 0
+tabCRM Availability Status 3
+tabCRM Call Log 0
+tabCRM Communication Status 2
+tabCRM Contacts 0
+tabCRM Dashboard 1
+tabCRM Deal 0
+tabCRM Deal Status 7
+tabCRM Dropdown Item 7
+tabCRM Enrichment Domain 0
+tabCRM Enrichment Field Mapping 21
+tabCRM Enrichment Link Priority 10
+tabCRM Enrichment Rule 29
+tabCRM Enrichment Rule Pattern 199
+tabCRM Enrichment Run 0
+tabCRM Enrichment Run Change 0
+tabCRM Enrichment Skip Pattern 0
+tabCRM Fields Layout 14
+tabCRM Form Script 3
+tabCRM Global Settings 7
+tabCRM Holiday 0
+tabCRM Holiday List 0
+tabCRM Industry 66
+tabCRM Insights Dashboard 0
+tabCRM Invitation 0
+tabCRM Lead 0
+tabCRM Lead Source 14
+tabCRM Lead Status 7
+tabCRM Lost Reason 9
+tabCRM Note 0
+tabCRM Notification 0
+tabCRM Organization 0
+tabCRM Product 0
+tabCRM Product Sync Issue 0
+tabCRM Products 0
+tabCRM Rolling Response Time 0
+tabCRM Sales Hierarchy 0
+tabCRM Service Day 0
+tabCRM Service Level Agreement 0
+tabCRM Service Level Priority 0
+tabCRM Status Change Log 0
+tabCRM Task 0
+tabCRM Telephony Agent 0
+tabCRM Telephony Phone 0
+tabCRM Territory 0
+tabCRM View Settings 0
+tabCurrency 150
+tabCurrency Exchange 0
+tabCurrency Exchange Settings Details 1
+tabCurrency Exchange Settings Result 1
+tabCustom DocPerm 492
+tabCustom Field 67
+tabCustom HTML Block 0
+tabCustom Icon 0
+tabCustom Role 0
+tabCustom Sidebar 0
+tabCustom Workspace 0
+tabCustomer 0
+tabCustomer Credit Limit 0
+tabCustomer Group 0
+tabCustomer Group Item 0
+tabCustomer Item 0
+tabCustomer Number At Supplier 0
+tabCustomize Form Field 0
+tabCustoms Tariff Number 0
+tabDashboard 15
+tabDashboard Chart 85
+tabDashboard Chart Field 2
+tabDashboard Chart Link 76
+tabDashboard Chart Source 5
+tabDashboard Settings 0
+tabData Import 0
+tabData Import Log 0
+tabData Import Skipped Row 0
+tabData Import Value Mapping 0
+tabDefaultValue 96
+tabDeleted Document 34
+tabDelivery Note 0
+tabDelivery Note Item 0
+tabDelivery Schedule Item 0
+tabDelivery Stop 0
+tabDelivery Trip 0
+tabDepartment 0
+tabDepartment Approver 0
+tabDependent Task 0
+tabDepreciation Schedule 0
+tabDesignation 0
+tabDesignation Skill 0
+tabDesktop Icon 0
+tabDesktop Layout 0
+tabDiscounted Invoice 0
+tabDiscussion Reply 0
+tabDiscussion Topic 0
+tabDocField 17299
+tabDock 3
+tabDock Item 35
+tabDocPerm 1974
+tabDocShare 0
+tabDocType 1084
+tabDocType Action 5
+tabDocType Layout 0
+tabDocType Layout Field 0
+tabDocType Link 128
+tabDocType Settings Map 45
+tabDocType Settings Map Item 214
+tabDocType State 53
+tabDoctype To Sync 7
+tabDocument Follow 0
+tabDocument Naming Rule 0
+tabDocument Naming Rule Condition 0
+tabDocument Share Key 0
+tabDomain 2
+tabDowntime Entry 0
+tabDriver 0
+tabDriving License Category 0
+tabDuckDB Sync 0
+tabDuckDB Sync Item 0
+tabDunning 0
+tabDunning Letter Text 0
+tabDunning Type 0
+tabDynamic Link 0
+tabEarned Leave Schedule 0
+tabEmail Account 1
+tabEmail Campaign 0
+tabEmail Digest 0
+tabEmail Digest Recipient 0
+tabEmail Domain 0
+tabEmail Flag Queue 0
+tabEmail Group 0
+tabEmail Group Member 0
+tabEmail Queue 0
+tabEmail Queue Recipient 0
+tabEmail Rule 0
+tabEmail Template 5
+tabEmail Unsubscribe 2
+tabEmployee 0
+tabEmployee Advance 0
+tabEmployee Benefit Application 0
+tabEmployee Benefit Application Detail 0
+tabEmployee Benefit Claim 0
+tabEmployee Benefit Detail 0
+tabEmployee Benefit Ledger 0
+tabEmployee Boarding Activity 0
+tabEmployee Checkin 0
+tabEmployee Cost Center 0
+tabEmployee Document 0
+tabEmployee Document Type 0
+tabEmployee Education 0
+tabEmployee External Work History 0
+tabEmployee Feedback Criteria 0
+tabEmployee Feedback Rating 0
+tabEmployee Grade 0
+tabEmployee Grievance 0
+tabEmployee Group 0
+tabEmployee Group Table 0
+tabEmployee Health Insurance 0
+tabEmployee Incentive 0
+tabEmployee Internal Work History 0
+tabEmployee Onboarding 0
+tabEmployee Onboarding Template 0
+tabEmployee Other Income 0
+tabEmployee Performance Feedback 0
+tabEmployee Profile Section 0
+tabEmployee Promotion 0
+tabEmployee Property History 0
+tabEmployee Referral 0
+tabEmployee Separation 0
+tabEmployee Separation Template 0
+tabEmployee Skill 0
+tabEmployee Skill Map 0
+tabEmployee Tax Exemption Category 0
+tabEmployee Tax Exemption Declaration 0
+tabEmployee Tax Exemption Declaration Category 0
+tabEmployee Tax Exemption Proof Submission 0
+tabEmployee Tax Exemption Proof Submission Detail 0
+tabEmployee Tax Exemption Sub Category 0
+tabEmployee Training 0
+tabEmployee Transfer 0
+tabEmployment Type 8
+tabError Log 0
+tabEvent 0
+tabEvent Notifications 0
+tabEvent Participants 0
+tabExchange Rate Revaluation 0
+tabExchange Rate Revaluation Account 0
+tabExit Interview 0
+tabExpected Skill Set 0
+tabExpense Claim 0
+tabExpense Claim Account 0
+tabExpense Claim Advance 0
+tabExpense Claim Detail 0
+tabExpense Claim Type 5
+tabExpense Taxes and Charges 0
+tabFacebook Lead Form 0
+tabFacebook Lead Form Question 0
+tabFacebook Page 0
+tabFailed Lead Sync Log 0
+tabFCRM Note 0
+tabFile 2
+tabFinance Book 0
+tabFinancial Report Row 0
+tabFinancial Report Template 0
+tabFiscal Year 0
+tabFiscal Year Company 0
+tabFlow Agent 0
+tabFlow Agent Knowledge Base 0
+tabFlow Agent Memory 0
+tabFlow Agent Skill 0
+tabFlow Agent Sub Agent 0
+tabFlow Agent Tool 0
+tabFlow Knowledge Base 0
+tabFlow Knowledge Chunk 0
+tabFlow Knowledge Source 0
+tabFlow Model 0
+tabFlow Provider 0
+tabFlow Run 0
+tabFlow Session 0
+tabFlow Session Attachment 0
+tabFlow Session Message 0
+tabFlow Skill 1
+tabFlow Tool 25
+tabFlow Trigger 0
+tabForm Tour 2
+tabForm Tour Step 2
+tabFrappe CRM Allowed User 0
+tabFull and Final Asset 0
+tabFull and Final Outstanding Statement 0
+tabFull and Final Statement 0
+tabGender 0
+tabGL Entry 0
+tabGlobal Search DocType 0
+tabGoal 0
+tabGoogle Calendar 0
+tabGoogle Contacts 0
+tabGratuity 0
+tabGratuity Applicable Component 0
+tabGratuity Rule 0
+tabGratuity Rule Slab 0
+tabGrievance Type 0
+tabHas Domain 0
+tabHas Role 825
+tabHelp Article 0
+tabHelp Category 0
+tabHoliday 0
+tabHoliday List 0
+tabHoliday List Assignment 0
+tabHR Telemetry Milestone 0
+tabIMAP Folder 0
+tabImport Supplier Invoice 0
+tabIncome Tax Slab 0
+tabIncome Tax Slab Other Charges 0
+tabIncoming Call Handling Schedule 0
+tabIncoming Call Settings 0
+tabIncoterm 11
+tabIndustry Type 0
+tabInstallation Note 0
+tabInstallation Note Item 0
+tabInstalled Application 4
+tabIntegration Request 0
+tabInterest 0
+tabInterview 0
+tabInterview Detail 0
+tabInterview Feedback 0
+tabInterview Type 0
+tabInterviewer 0
+tabInventory Dimension 0
+tabInvoice Discounting 0
+tabIssue 0
+tabIssue Priority 0
+tabIssue Type 0
+tabItem 0
+tabItem Alternative 0
+tabItem Attribute 0
+tabItem Attribute Value 0
+tabItem Barcode 0
+tabItem Customer Detail 0
+tabItem Default 0
+tabItem Group 0
+tabItem Lead Time 0
+tabItem Manufacturer 0
+tabItem Price 0
+tabItem Quality Inspection Parameter 0
+tabItem Reorder 0
+tabItem Standard Cost 0
+tabItem Supplier 0
+tabItem Tax 0
+tabItem Tax Template 0
+tabItem Tax Template Detail 0
+tabItem Variant 0
+tabItem Variant Attribute 0
+tabItem Website Specification 0
+tabItem Wise Tax Detail 0
+tabJob Applicant 0
+tabJob Applicant Source 4
+tabJob Card 0
+tabJob Card Item 0
+tabJob Card Operation 0
+tabJob Card Scheduled Time 0
+tabJob Card Secondary Item 0
+tabJob Card Time Log 0
+tabJob Offer 0
+tabJob Offer Component 0
+tabJob Offer Term 0
+tabJob Offer Term Template 0
+tabJob Opening 0
+tabJob Opening Template 0
+tabJob Requisition 0
+tabJournal Entry 0
+tabJournal Entry Account 0
+tabJournal Entry Template 0
+tabJournal Entry Template Account 0
+tabKanban Board 6
+tabKanban Board Column 37
+tabKanban Board Field 59
+tabKanban Board Group Field 21
+tabKRA 0
+tabLanded Cost Item 0
+tabLanded Cost Purchase Receipt 0
+tabLanded Cost Taxes and Charges 0
+tabLanded Cost Vendor Invoice 0
+tabLanded Cost Voucher 0
+tabLanguage 82
+tabLDAP Group Mapping 0
+tabLead 0
+tabLead Sync Source 0
+tabLeave Adjustment 0
+tabLeave Allocation 0
+tabLeave Application 0
+tabLeave Block List 0
+tabLeave Block List Allow 0
+tabLeave Block List Date 0
+tabLeave Encashment 0
+tabLeave Ledger Entry 0
+tabLeave Period 0
+tabLeave Policy 0
+tabLeave Policy Assignment 0
+tabLeave Policy Detail 0
+tabLeave Type 5
+tabLedger Health 0
+tabLedger Health Monitor Company 0
+tabLedger Merge 0
+tabLedger Merge Accounts 0
+tabLetter Head 2
+tabLinked Location 0
+tabList Filter 106
+tabList View Settings 0
+tabLocation 0
+tabLog Setting User 0
+tabLogs To Clear 0
+tabLost Reason Detail 0
+tabLower Deduction Certificate 0
+tabLoyalty Point Entry 0
+tabLoyalty Point Entry Redemption 0
+tabLoyalty Program 0
+tabLoyalty Program Collection 0
+tabMaintenance Schedule 0
+tabMaintenance Schedule Detail 0
+tabMaintenance Schedule Item 0
+tabMaintenance Team Member 0
+tabMaintenance Visit 0
+tabMaintenance Visit Purpose 0
+tabManufacturer 0
+tabMarket Segment 0
+tabMaster Production Schedule 0
+tabMaster Production Schedule Item 0
+tabMaterial Request 0
+tabMaterial Request Item 0
+tabMaterial Request Plan Item 0
+tabMCP Access Role 0
+tabMilestone 0
+tabMilestone Tracker 0
+tabMode of Payment 0
+tabMode of Payment Account 0
+tabModule Def 51
+tabModule Onboarding 18
+tabModule Profile 0
+tabMonthly Distribution 0
+tabMonthly Distribution Percentage 0
+tabNavbar Item 4
+tabNetwork Printer Settings 0
+tabNon Conformance 0
+tabNote 0
+tabNote Seen By 0
+tabNotification 10
+tabNotification Log 0
+tabNotification Recipient 11
+tabNotification Settings 2
+tabNotification Subscribed Document 0
+tabNotification Type 5
+tabNotification Type Preference 0
+tabNumber Card 94
+tabNumber Card Link 59
+tabOAuth Authorization Code 0
+tabOAuth Bearer Token 0
+tabOAuth Client 1
+tabOAuth Client Role 1
+tabOAuth Scope 0
+tabOffer Term 12
+tabOnboarding Permission 35
+tabOnboarding Step 127
+tabOnboarding Step Map 127
+tabOpening Invoice Creation Tool Item 0
+tabOperation 1
+tabOpportunity 0
+tabOpportunity Item 0
+tabOpportunity Lost Reason 0
+tabOpportunity Lost Reason Detail 0
+tabOpportunity Type 0
+tabOverdue Payment 0
+tabOvertime Details 0
+tabOvertime Salary Component 0
+tabOvertime Slip 0
+tabOvertime Type 0
+tabPackage 0
+tabPackage Import 0
+tabPackage Release 0
+tabPacked Item 0
+tabPacking Slip 0
+tabPacking Slip Item 0
+tabPage 25
+tabParty Account 0
+tabParty Link 0
+tabParty Specific Item 0
+tabParty Type 0
+tabPatch Log 1006
+tabPause SLA On Status 0
+tabPayment Entry 0
+tabPayment Entry Deduction 0
+tabPayment Entry Reference 0
+tabPayment Gateway Account 0
+tabPayment Ledger Entry 0
+tabPayment Order 0
+tabPayment Order Reference 0
+tabPayment Reference 0
+tabPayment Request 0
+tabPayment Schedule 0
+tabPayment Term 0
+tabPayment Terms Template 0
+tabPayment Terms Template Detail 0
+tabPayroll Correction 0
+tabPayroll Correction Child 0
+tabPayroll Employee Detail 0
+tabPayroll Entry 0
+tabPayroll Period 0
+tabPayroll Period Date 0
+tabPegged Currency Details 6
+tabPeriod Closing Voucher 0
+tabPermission Log 0
+tabPermission Type 1
+tabPersonal Data Deletion Request 0
+tabPersonal Data Deletion Step 0
+tabPersonal Data Download Request 0
+tabPick List 0
+tabPick List Item 0
+tabPlant Floor 0
+tabPortal Menu Item 13
+tabPortal User 0
+tabPOS Closing Entry 0
+tabPOS Closing Entry Detail 0
+tabPOS Closing Entry Taxes 0
+tabPOS Customer Group 0
+tabPOS Field 0
+tabPOS Invoice 0
+tabPOS Invoice Item 0
+tabPOS Invoice Merge Log 0
+tabPOS Invoice Reference 0
+tabPOS Item Group 0
+tabPOS Opening Entry 0
+tabPOS Opening Entry Detail 0
+tabPOS Payment Method 0
+tabPOS Profile 0
+tabPOS Profile User 0
+tabPOS Search Fields 0
+tabPrepared Report 0
+tabPrice List 0
+tabPrice List Country 0
+tabPricing Rule 0
+tabPricing Rule Brand 0
+tabPricing Rule Detail 0
+tabPricing Rule Item Code 0
+tabPricing Rule Item Group 0
+tabPrint Format 80
+tabPrint Format Field Template 0
+tabPrint Format Snippet 0
+tabPrint Heading 0
+tabPrint Style 5
+tabProcess Deferred Accounting 0
+tabProcess Payment Reconciliation 0
+tabProcess Payment Reconciliation Log 0
+tabProcess Payment Reconciliation Log Allocations 0
+tabProcess Period Closing Voucher 0
+tabProcess Period Closing Voucher Detail 0
+tabProcess Statement Of Accounts 0
+tabProcess Statement Of Accounts CC 0
+tabProcess Statement Of Accounts Customer 0
+tabProcess Subscription 0
+tabProduct Bundle 0
+tabProduct Bundle Item 0
+tabProduction Plan 0
+tabProduction Plan Item 0
+tabProduction Plan Item Reference 0
+tabProduction Plan Material Request 0
+tabProduction Plan Material Request Warehouse 0
+tabProduction Plan Sales Order 0
+tabProduction Plan Sub Assembly Item 0
+tabProforma Invoice 0
+tabProforma Invoice Item 0
+tabProject 0
+tabProject Template 0
+tabProject Template Task 0
+tabProject Type 0
+tabProject Update 0
+tabProject User 0
+tabPromotional Scheme 0
+tabPromotional Scheme Price Discount 0
+tabPromotional Scheme Product Discount 0
+tabProperty Setter 210
+tabProspect 0
+tabProspect Lead 0
+tabProspect Opportunity 0
+tabPSOA Cost Center 0
+tabPSOA Project 0
+tabPurchase Invoice 0
+tabPurchase Invoice Advance 0
+tabPurchase Invoice Item 0
+tabPurchase Order 0
+tabPurchase Order Item 0
+tabPurchase Order Item Supplied 0
+tabPurchase Receipt 0
+tabPurchase Receipt Item 0
+tabPurchase Receipt Item Supplied 0
+tabPurchase Taxes and Charges 0
+tabPurchase Taxes and Charges Template 0
+tabPurpose of Travel 0
+tabPutaway Rule 0
+tabPWA Notification 0
+tabQuality Action 0
+tabQuality Action Resolution 0
+tabQuality Feedback 0
+tabQuality Feedback Parameter 0
+tabQuality Feedback Template 0
+tabQuality Feedback Template Parameter 0
+tabQuality Goal 0
+tabQuality Goal Objective 0
+tabQuality Inspection 0
+tabQuality Inspection Parameter 0
+tabQuality Inspection Parameter Group 0
+tabQuality Inspection Reading 0
+tabQuality Inspection Template 0
+tabQuality Meeting 0
+tabQuality Meeting Agenda 0
+tabQuality Meeting Minutes 0
+tabQuality Procedure 0
+tabQuality Procedure Process 0
+tabQuality Review 0
+tabQuality Review Objective 0
+tabQuery Parameters 0
+tabQuotation 0
+tabQuotation Item 0
+tabQuotation Lost Reason 0
+tabQuotation Lost Reason Detail 0
+tabReminder 0
+tabReply To Address 0
+tabReport 228
+tabReport Column 0
+tabReport Filter 1
+tabRepost Accounting Ledger 0
+tabRepost Accounting Ledger Items 0
+tabRepost Allowed Types 11
+tabRepost Item Valuation 0
+tabRepost Payment Ledger 0
+tabRepost Payment Ledger Items 0
+tabRequest for Quotation 0
+tabRequest for Quotation Item 0
+tabRequest for Quotation Supplier 0
+tabRetention Bonus 0
+tabRole 54
+tabRole Profile 6
+tabRoute History 0
+tabRouting 0
+tabSalary Component 0
+tabSalary Component Account 0
+tabSalary Detail 0
+tabSalary Slip 0
+tabSalary Slip Leave 0
+tabSalary Slip Loan 0
+tabSalary Slip Timesheet 0
+tabSalary Structure 0
+tabSalary Structure Assignment 0
+tabSalary Withholding 0
+tabSalary Withholding Cycle 0
+tabSales Forecast 0
+tabSales Forecast Item 0
+tabSales Invoice 0
+tabSales Invoice Advance 0
+tabSales Invoice Item 0
+tabSales Invoice Payment 0
+tabSales Invoice Reference 0
+tabSales Invoice Timesheet 0
+tabSales Order 0
+tabSales Order Item 0
+tabSales Partner 0
+tabSales Partner Item 0
+tabSales Partner Type 0
+tabSales Person 0
+tabSales Stage 0
+tabSales Taxes and Charges 0
+tabSales Taxes and Charges Template 0
+tabSales Team 0
+tabSalutation 0
+tabScheduled Job Log 0
+tabScheduled Job Type 116
+tabScheduler Event 0
+tabSecurity Settings Contact 0
+tabSecurity Settings Language 0
+tabSerial and Batch Bundle 0
+tabSerial and Batch Entry 0
+tabSerial No 0
+tabSeries 2
+tabServer Script 0
+tabService Day 0
+tabService Level Agreement 0
+tabService Level Priority 0
+tabSession Default 1
+tabSessions 0
+tabShare Balance 0
+tabShare Transfer 0
+tabShare Type 0
+tabShareholder 0
+tabShift Assignment 0
+tabShift Location 0
+tabShift Request 0
+tabShift Schedule 0
+tabShift Schedule Assignment 0
+tabShift Type 0
+tabShipment 0
+tabShipment Delivery Note 0
+tabShipment Parcel 0
+tabShipment Parcel Template 0
+tabShipping Rule 0
+tabShipping Rule Condition 0
+tabShipping Rule Country 0
+tabSidebar 35
+tabSidebar Allowed Item Type 0
+tabSidebar Item 651
+tabSidebar Item Group 0
+tabSidebar Item Group Link 0
+tabSidebar Item Type 9
+tabSingles 1275
+tabSkill 0
+tabSkill Assessment 0
+tabSLA Fulfilled On Status 0
+tabSlack Webhook URL 0
+tabSMS Log 0
+tabSMS Parameter 0
+tabSocial Link Settings 0
+tabSocial Login Key 0
+tabSouth Africa VAT Account 0
+tabSouth Africa VAT Settings 0
+tabStaffing Plan 0
+tabStaffing Plan Detail 0
+tabStock Closing Balance 0
+tabStock Closing Entry 0
+tabStock Entry 0
+tabStock Entry Detail 0
+tabStock Entry Type 0
+tabStock Ledger Entry 0
+tabStock Reconciliation 0
+tabStock Reconciliation Item 0
+tabStock Reservation Entry 0
+tabStudio App 0
+tabStudio App File 0
+tabStudio Component 0
+tabStudio Component Input 0
+tabStudio Page 0
+tabStudio Page Resource 0
+tabStudio Page Variable 0
+tabSub Operation 0
+tabSubcontracting BOM 0
+tabSubcontracting Inward Order 0
+tabSubcontracting Inward Order Item 0
+tabSubcontracting Inward Order Received Item 0
+tabSubcontracting Inward Order Secondary Item 0
+tabSubcontracting Inward Order Service Item 0
+tabSubcontracting Order 0
+tabSubcontracting Order Item 0
+tabSubcontracting Order Service Item 0
+tabSubcontracting Order Supplied Item 0
+tabSubcontracting Receipt 0
+tabSubcontracting Receipt Item 0
+tabSubcontracting Receipt Supplied Item 0
+tabSubmission Queue 0
+tabSubscription 0
+tabSubscription Invoice 0
+tabSubscription Plan 0
+tabSubscription Plan Detail 0
+tabSuccess Action 6
+tabSupplier 0
+tabSupplier Group 0
+tabSupplier Group Item 0
+tabSupplier Item 0
+tabSupplier Number At Customer 0
+tabSupplier Quotation 0
+tabSupplier Quotation Item 0
+tabSupplier Scorecard 0
+tabSupplier Scorecard Criteria 0
+tabSupplier Scorecard Period 0
+tabSupplier Scorecard Scoring Criteria 0
+tabSupplier Scorecard Scoring Standing 0
+tabSupplier Scorecard Scoring Variable 0
+tabSupplier Scorecard Standing 0
+tabSupplier Scorecard Variable 0
+tabSupport Search Source 0
+tabTag 0
+tabTag Link 0
+tabTarget Detail 0
+tabTask 0
+tabTask Depends On 0
+tabTask Type 0
+tabTax Category 0
+tabTax Rule 0
+tabTax Withholding Account 0
+tabTax Withholding Category 0
+tabTax Withholding Entry 0
+tabTax Withholding Group 0
+tabTax Withholding Rate 0
+tabTaxable Salary Slab 0
+tabTelephony Call Type 0
+tabTerms and Conditions 0
+tabTerritory 0
+tabTerritory Item 0
+tabTimesheet 0
+tabTimesheet Detail 0
+tabToDo 0
+tabToken Cache 0
+tabTop Bar Item 0
+tabTraining Event 0
+tabTraining Event Employee 0
+tabTraining Feedback 0
+tabTraining Program 0
+tabTraining Result 0
+tabTraining Result Employee 0
+tabTransaction Deletion Record 0
+tabTransaction Deletion Record Details 0
+tabTransaction Deletion Record Item 0
+tabTransaction Deletion Record To Delete 0
+tabTranslation 0
+tabTravel Itinerary 0
+tabTravel Request 0
+tabTravel Request Costing 0
+tabUAE VAT Account 0
+tabUAE VAT Settings 0
+tabUnhandled Email 0
+tabUnreconcile Payment 0
+tabUnreconcile Payment Entries 0
+tabUOM 0
+tabUOM Category 0
+tabUOM Conversion Detail 0
+tabUOM Conversion Factor 0
+tabUser 2
+tabUser Document Type 22
+tabUser Email 0
+tabUser Group 0
+tabUser Group Member 0
+tabUser Invitation 0
+tabUser Permission 0
+tabUser Role 0
+tabUser Role Profile 0
+tabUser Select Document Type 49
+tabUser Social Login 0
+tabUser Type 3
+tabUser Type Module 4
+tabUser Workspaces 0
+tabUTM Campaign 0
+tabUTM Medium 0
+tabUTM Source 0
+tabVariant Field 0
+tabVehicle 0
+tabVehicle Log 0
+tabVehicle Service 0
+tabVehicle Service Item 6
+tabVersion 2
+tabVideo 0
+tabView Log 0
+tabVoice Call Settings 0
+tabWarehouse 0
+tabWarehouse Type 0
+tabWarranty Claim 0
+tabWeb Form 7
+tabWeb Form Field 55
+tabWeb Form List Column 0
+tabWeb Form Request 0
+tabWeb Page 0
+tabWeb Page Block 0
+tabWeb Page View 0
+tabWeb Template 23
+tabWeb Template Field 153
+tabWebhook 0
+tabWebhook Data 0
+tabWebhook Header 0
+tabWebhook Request Log 0
+tabWebsite Attribute 0
+tabWebsite Filter Field 0
+tabWebsite Item Group 0
+tabWebsite Meta Tag 0
+tabWebsite Route Meta 0
+tabWebsite Route Redirect 0
+tabWebsite Sidebar 0
+tabWebsite Sidebar Item 0
+tabWebsite Slideshow 0
+tabWebsite Slideshow Item 0
+tabWebsite Theme 1
+tabWebsite Theme Ignore App 0
+tabWork Order 0
+tabWork Order Item 0
+tabWork Order Operation 0
+tabWorkflow 0
+tabWorkflow Action 0
+tabWorkflow Action Master 3
+tabWorkflow Action Permitted Role 0
+tabWorkflow Document State 0
+tabWorkflow State 3
+tabWorkflow Transition 0
+tabWorkflow Transition Task 0
+tabWorkflow Transition Tasks 0
+tabWorkspace 34
+tabWorkspace Chart 29
+tabWorkspace Custom Block 0
+tabWorkspace Link 378
+tabWorkspace Number Card 93
+tabWorkspace Quick List 6
+tabWorkspace Shortcut 28
+tabWorkspace Sidebar 0
+tabWorkspace Sidebar Item 0
+tabWorkstation 0
+tabWorkstation Cost 0
+tabWorkstation Operating Component 0
+tabWorkstation Operating Component Account 0
+tabWorkstation Type 0
+tabWorkstation Working Hour 0
+web_form_list_column_id_seq 1
+__Auth 1
+__global_search 0
+__UserSettings 0

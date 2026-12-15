@@ -1,0 +1,19 @@
+== bench init (17:37:24)
+== get-app erpnext (17:42:33)
+== get-app hrms (17:44:00)
+== get-app crm (17:46:00)
+== new-site with erpnext (17:47:23)
+== install-app hrms (17:48:49)
+== install-app crm (17:49:29)
+== build (17:49:42)
+== migrate (must be a no-op on a fresh install) (17:51:43)
+install took 877 s
+== manifest (17:52:00)
+manifest written to /workspace/baseline/run-1
+  231 /workspace/baseline/run-1/python-lock.txt
+  231 /workspace/baseline/run-1/wheel-tags.txt
+ 1006 /workspace/baseline/run-1/patches.txt
+ 1007 /workspace/baseline/run-1/row-counts.txt
+903 files 68f75e7ab06e508003a6228c6ec667e35f773b7271e1204875e6474d745c1991
+1007 tables 775312ca7195d08e44eebc3eabd00932733d56af7d2e42cd7d405f3990573885
+exit=0

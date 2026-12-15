@@ -1,13 +1,49 @@
 {
-  "schema": 1,
+  "schema": 2,
   "reviewed": "2026-12-15",
-  "status": "candidate",
+  "status": "frozen for linux-arm64 in Docker; candidate for linux-x86_64 (see baseline/README.md)",
   "profile": {
     "os": "linux-x86_64",
-    "python": "3.14",
-    "mariadb": "11.8",
-    "node": "24",
-    "note": "Patch versions, Redis, JS tooling, wheels, browser, fonts and the Rust toolchain are not pinned yet (SRS p.2, required before G0)."
+    "os_note": "Runs recorded so far are linux-arm64 in Docker and linux-x86_64 under emulation; see baseline/README.md.",
+    "distribution": "Debian 13.8 (trixie)",
+    "python": "3.14.11",
+    "node": "24.24.0",
+    "mariadb": "11.8.9",
+    "redis_service": "7.4.12",
+    "redis_server_in_image": "8.0.2",
+    "yarn": "1.22.22",
+    "npm": "11.21.3",
+    "uv": "0.13.15",
+    "rust": "1.100.1",
+    "git": "2.47.3",
+    "gcc": "14.2.0",
+    "nginx": "1.26.3",
+    "supervisor": "4.2.5",
+    "pkg_config": "1.8.1",
+    "native_libraries": {
+      "libmariadb-dev": "1:11.8.9+ds-0+deb13u1",
+      "libmariadb3": "1:11.8.9+ds-0+deb13u1",
+      "libssl3t64": "3.5.10-1~deb13u1",
+      "libc6": "2.41-12+deb13u6",
+      "zlib1g": "1:1.3.dfsg+really1.3.1-1+deb13u1",
+      "libffi8": "3.4.8-2"
+    },
+    "images": {
+      "python:3.14-slim-trixie": "sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e",
+      "node:24-trixie-slim": "sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7",
+      "rust:1.100.1-slim-trixie": "sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578",
+      "mariadb:11.8": "sha256:c4124d1afa875e47f2892edf26b482fa54f796e2f342d3717a04ca091a22a9bd",
+      "redis:7-alpine": "sha256:8da19c7399dca900c6822a1cf30f9d2285585e2c4b457ff4095b0f4500054d3f"
+    },
+    "not_pinned": [
+      "Debian packages installed by apt in the image (versions recorded above for the libraries the apps link against, but apt is not pointed at a snapshot)",
+      "browser and fonts (none installed yet; needed from G3 for Desk checks)"
+    ],
+    "locks": {
+      "python": "baseline/python-lock.txt",
+      "wheel_tags": "baseline/wheel-tags.txt",
+      "javascript": "baseline/js-lock.json"
+    }
   },
   "repositories": {
     "bench": {
@@ -23,7 +59,9 @@
       "ref": "version-16",
       "commit": "e3c5247fffaa20697c84d6acbda7e3d493c01d21",
       "role": "Reference server",
-      "constraints": { "python": "3.14.x" }
+      "constraints": {
+        "python": "3.14.x"
+      }
     },
     "erpnext": {
       "url": "https://github.com/frappe/erpnext",
@@ -31,7 +69,9 @@
       "ref": "version-16",
       "commit": "316a03a7b660b672b40f23c75c920128a924669e",
       "role": "Application, used unchanged",
-      "constraints": { "frappe": ">=16.60.0,<17.0.0" }
+      "constraints": {
+        "frappe": ">=16.60.0,<17.0.0"
+      }
     },
     "crm": {
       "url": "https://github.com/frappe/crm",
@@ -39,7 +79,9 @@
       "ref": "version-16",
       "commit": "77a694a4e0c6820781923654da9b48237ec53b96",
       "role": "Application, used unchanged",
-      "constraints": { "frappe": ">=16.0.0,<17.0.0" }
+      "constraints": {
+        "frappe": ">=16.0.0,<17.0.0"
+      }
     },
     "hrms": {
       "url": "https://github.com/frappe/hrms",
@@ -47,7 +89,10 @@
       "ref": "version-16",
       "commit": "5853ecbd9564134305cd8ea47323f2c273f4840a",
       "role": "Application, used unchanged",
-      "constraints": { "frappe": ">=16.60.0,<17.0.0", "erpnext": ">=16.50.0,<17.0.0" }
+      "constraints": {
+        "frappe": ">=16.60.0,<17.0.0",
+        "erpnext": ">=16.50.0,<17.0.0"
+      }
     }
   }
 }

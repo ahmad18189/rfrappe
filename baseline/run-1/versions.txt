@@ -1,0 +1,4 @@
+crm 16.9.0 version-16 (77a694a)
+erpnext 16.63.0 version-16 (316a03a)
+frappe 16.66.0 version-16 (e3c5247)
+hrms 16.60.3 version-16 (5853ecb)

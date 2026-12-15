@@ -1,0 +1,201 @@
+Getting erpnext
+$ git clone file:///benches/mirrors/erpnext --branch version-16 --depth 1 --origin upstream
+Cloning into 'erpnext'...
+Ignoring dependencies of file:///benches/mirrors/erpnext. To install dependencies use --resolve-deps
+Installing erpnext
+$ uv pip install --quiet -e /benches/baseline/a/apps/erpnext  --python /benches/baseline/a/env/bin/python
+$ yarn install --check-files
+yarn install v1.22.22
+[1/4] Resolving packages...
+[2/4] Fetching packages...
+[3/4] Linking dependencies...
+[4/4] Building fresh packages...
+$ cd banking && yarn install && cd ../islands && yarn install
+yarn install v1.22.22
+[1/4] Resolving packages...
+[2/4] Fetching packages...
+[3/4] Linking dependencies...
+warning Workspaces can only be enabled in private projects.
+warning Workspaces can only be enabled in private projects.
+warning Workspaces can only be enabled in private projects.
+warning Workspaces can only be enabled in private projects.
+warning Workspaces can only be enabled in private projects.
+warning Workspaces can only be enabled in private projects.
+warning Workspaces can only be enabled in private projects.
+warning Workspaces can only be enabled in private projects.
+warning Workspaces can only be enabled in private projects.
+warning Workspaces can only be enabled in private projects.
+[4/4] Building fresh packages...
+Done in 33.15s.
+yarn install v1.22.22
+[1/4] Resolving packages...
+warning @framework/ui > @vue-flow/core@1.48.2: This package moved to a new home. Please use @xyflow/vue from now on https://vueflow.dev/learn/troubleshooting/migrate-to-v2
+[2/4] Fetching packages...
+[3/4] Linking dependencies...
+[4/4] Building fresh packages...
+success Saved lockfile.
+$ patch-package --patch-dir node_modules/@framework/ui/patches
+patch-package 8.0.1
+Applying patches...
+reka-ui@2.10.1 ✔
+Done in 9.95s.
+Done in 47.61s.
+$ bench build --app erpnext
+Linking /benches/baseline/a/apps/frappe/frappe/public to ./assets/frappe        Linking /benches/baseline/a/apps/frappe/node_modules to ./assets/frappe/node_modules                                                                                Linking /benches/baseline/a/apps/erpnext/erpnext/public to ./assets/erpnext     Linking /benches/baseline/a/apps/erpnext/node_modules to ./assets/erpnext/node_modules                                                                                ✔ Application Assets Linked                                            
+
+
+yarn run v1.22.22
+$ node esbuild --production --apps erpnext --run-build-command
+Browserslist: caniuse-lite is outdated. Please run:
+  npx update-browserslist-db@latest
+  Why you should do it regularly: https://github.com/browserslist/update-db#readme
+File                                                        Size
+
+erpnext/dist/js/
+├─ bank-reconciliation-tool.bundle.6V4XMFMK.js              19.17 Kb
+├─ erpnext.bundle.JCSBN5XW.js                               282.01 Kb
+├─ item-dashboard.bundle.K67MCIZA.js                        10.19 Kb
+├─ point-of-sale.bundle.3CCUMTOP.js                         108.22 Kb
+└─ bom_creator.bundle.US7KPY3S.js                           735.29 Kb
+
+erpnext/dist/css/
+├─ erpnext-web.bundle.TAP5CWII.css                          2.86 Kb
+├─ erpnext.bundle.EZPD2GFD.css                              54.43 Kb
+└─ erpnext_email.bundle.MTSTUILF.css                        0.56 Kb
+
+erpnext/dist/css-rtl/
+├─ erpnext-web.bundle.OKPA2KWJ.css                          2.87 Kb
+├─ erpnext.bundle.YOYKHSUW.css                              54.43 Kb
+└─ erpnext_email.bundle.3P7REBDM.css                        0.56 Kb
+
+ DONE  Total Build Time: 1.397s
+
+
+Running build command for erpnext
+$ cd banking && yarn build && cd ../islands && yarn build
+$ vite build --base=/assets/erpnext/banking/ && yarn copy-html-entry
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.ts:17:22). Use `import.meta.dirname` instead
+  - import "./proxyOptions" without a file extension (vite.config.ts:4:26). Add the file extension
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+vite v8.2.4 building client environment for production...
+transforming...
+
+/assets/frappe/css/fonts/inter/InterVariable.woff2 referenced in /assets/frappe/css/fonts/inter/InterVariable.woff2 didn't resolve at build time, it will remain unchanged to be resolved at runtime
+
+/assets/frappe/css/fonts/inter/InterVariable-Italic.woff2 referenced in /assets/frappe/css/fonts/inter/InterVariable-Italic.woff2 didn't resolve at build time, it will remain unchanged to be resolved at runtime
+✓ 3574 modules transformed.
+rendering chunks...
+computing gzip size...
+../erpnext/public/banking/index.html                                                3.36 kB │ gzip:   1.09 kB
+../erpnext/public/banking/assets/index-DdCjYgZc.css                               248.73 kB │ gzip:  24.72 kB
+../erpnext/public/banking/assets/MissingFiltersBanner-Ba7H6yJT.js                   0.30 kB │ gzip:   0.23 kB
+../erpnext/public/banking/assets/rolldown-runtime-CNOWq4Kh.js                       0.81 kB │ gzip:   0.47 kB
+../erpnext/public/banking/assets/FileUploadBanner-CwIYj0PJ.js                       1.12 kB │ gzip:   0.62 kB
+../erpnext/public/banking/assets/checkbox-z5znSxID.js                               1.58 kB │ gzip:   0.65 kB
+../erpnext/public/banking/assets/CSVImport-CzC_vr4T.js                              1.89 kB │ gzip:   0.94 kB
+../erpnext/public/banking/assets/SelectedTransactionDetails-BR9ZgkY-.js             2.35 kB │ gzip:   0.90 kB
+../erpnext/public/banking/assets/BankTransactionUnreconcileModalBody-CKB_RxKo.js    2.97 kB │ gzip:   1.22 kB
+../erpnext/public/banking/assets/dialog-B4olGlaY.js                                 3.19 kB │ gzip:   1.19 kB
+../erpnext/public/banking/assets/ViewBankStatementImportLog-C9whFqL4.js             3.30 kB │ gzip:   1.39 kB
+../erpnext/public/banking/assets/IncorrectlyClearedEntries-CH6fIULP.js              4.55 kB │ gzip:   1.93 kB
+../erpnext/public/banking/assets/BankReconciliationStatement-DX0mMAFX.js            6.56 kB │ gzip:   2.26 kB
+../erpnext/public/banking/assets/list-view-SjI2PsVO.js                              7.19 kB │ gzip:   2.96 kB
+../erpnext/public/banking/assets/button-DTfFvxOl.js                                 7.40 kB │ gzip:   1.50 kB
+../erpnext/public/banking/assets/BankClearanceSummary-x0Hsf3hX.js                   7.57 kB │ gzip:   2.75 kB
+../erpnext/public/banking/assets/amountFormula-D-2yGbbK.js                          7.97 kB │ gzip:   2.30 kB
+../erpnext/public/banking/assets/BankStatementImporter-BH2KwiNF.js                  8.20 kB │ gzip:   2.85 kB
+../erpnext/public/banking/assets/BankTransactionList-85hWNeqm.js                    8.92 kB │ gzip:   2.88 kB
+../erpnext/public/banking/assets/PDFImport-BfHoZxsi.js                              9.77 kB │ gzip:   3.47 kB
+../erpnext/public/banking/assets/vendor-jotai-DKsV8pvo.js                          10.32 kB │ gzip:   4.34 kB
+../erpnext/public/banking/assets/ActionLogDialogBody-DarCLHuj.js                   12.40 kB │ gzip:   3.42 kB
+../erpnext/public/banking/assets/TransferModalContent-Cv2t8tPf.js                  12.57 kB │ gzip:   3.92 kB
+../erpnext/public/banking/assets/BankEntryModalContent-Dbtw30UG.js                 14.60 kB │ gzip:   4.62 kB
+../erpnext/public/banking/assets/StatementDetails-B4ORlePk.js                      15.17 kB │ gzip:   4.25 kB
+../erpnext/public/banking/assets/vendor-lucide-BkhZWYy4.js                         15.38 kB │ gzip:   5.35 kB
+../erpnext/public/banking/assets/RecordPaymentModalContent-DUPk5WCE.js             25.73 kB │ gzip:   6.95 kB
+../erpnext/public/banking/assets/vendor-fuse-7P7pWjNY.js                           26.73 kB │ gzip:   9.69 kB
+../erpnext/public/banking/assets/typography-CeL8uhVr.js                            62.41 kB │ gzip:  19.67 kB
+../erpnext/public/banking/assets/file-dropzone-Db8_kqeG.js                         71.96 kB │ gzip:  20.60 kB
+../erpnext/public/banking/assets/vendor-tanstack-DrXAIW2E.js                       73.95 kB │ gzip:  19.62 kB
+../erpnext/public/banking/assets/SettingsPanelsContent-Ciwtili-.js                 84.11 kB │ gzip:  24.36 kB
+../erpnext/public/banking/assets/vendor-frappe-oV1h9FyL.js                        134.23 kB │ gzip:  43.90 kB
+../erpnext/public/banking/assets/vendor-radix-KgtpSwmd.js                         148.11 kB │ gzip:  45.09 kB
+../erpnext/public/banking/assets/vendor-react-CXUvGoyQ.js                         178.45 kB │ gzip:  56.33 kB
+../erpnext/public/banking/assets/error-banner-Dam7_QJv.js                         357.77 kB │ gzip: 107.80 kB
+../erpnext/public/banking/assets/index-qiL-71z3.js                                360.39 kB │ gzip: 105.06 kB
+
+✓ built in 3.00s
+$ cp ../erpnext/public/banking/index.html ../erpnext/www/banking.html
+$ node build.js --production
+[island] building 3 island(s) for erpnext [mode=production]
+The `envFile` option is deprecated, please use `envDir: false` instead.
+[island] erpnext.bom_browser: 497.5 kB raw / 158.3 kB gzip JS, 163.8 kB raw / 25.4 kB gzip CSS
+[island] erpnext.project_costing: 1107.8 kB raw / 368.2 kB gzip JS, 163.8 kB raw / 25.4 kB gzip CSS
+[island] erpnext.project_overview: 980.4 kB raw / 333.0 kB gzip JS, 163.8 kB raw / 25.4 kB gzip CSS
+[island] erpnext.bom_browser.island.js → /assets/erpnext/dist/island/erpnext.bom_browser.island.TpJcGtuk.js
+[island] erpnext.bom_browser.island.css → /assets/erpnext/dist/island/erpnext.island.DS5uck1K.css
+[island] erpnext.project_costing.island.js → /assets/erpnext/dist/island/erpnext.project_costing.island.DYQweTGS.js
+[island] erpnext.project_costing.island.css → /assets/erpnext/dist/island/erpnext.island.DS5uck1K.css
+[island] erpnext.project_overview.island.js → /assets/erpnext/dist/island/erpnext.project_overview.island.DJ6Ol3tn.js
+[island] erpnext.project_overview.island.css → /assets/erpnext/dist/island/erpnext.island.DS5uck1K.css
+[33m[PLUGIN_TIMINGS] [0mYour build spent significant time in plugins. Here is a breakdown:
+  - frappe-ui-lucide-icons (85%)
+  - island-tailwind-entry (12%)
+See https://rolldown.rs/reference/InputOptions.checks#plugintimings for more details.
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+Done in 23.97s.
+[island] framework islands are unchanged since the last build, so reusing them
+Compiling translations for erpnext
+MO file created at /benches/baseline/a/sites/assets/locale/ta/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/it/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/fi/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/da/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/bg/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/hu/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/cs/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/ru/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/es/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/sl/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/zh_TW/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/af/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/mn/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/eo/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/ro/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/pt/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/fa/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/uz/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/nl/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/my/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/sr_CS/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/sr/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/hr/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/nb/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/zh/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/uk/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/id/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/pt_BR/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/th/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/hi/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/ar/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/sk/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/ko/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/fr/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/bs/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/sv/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/km/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/tr/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/vi/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/de/LC_MESSAGES/erpnext.mo
+MO file created at /benches/baseline/a/sites/assets/locale/pl/LC_MESSAGES/erpnext.mo
+[island] page islands are unchanged since the last build, so reusing them
+
+Building Studio Apps...
+$ supervisorctl restart frappe:
+unix:///var/run/supervisor.sock no such file
+WARN: restarting supervisor group `frappe:` failed. Use `bench restart` to retry.

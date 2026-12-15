@@ -1,0 +1,341 @@
+Getting crm
+$ git clone file:///benches/mirrors/crm --branch version-16 --depth 1 --origin upstream
+Cloning into 'crm'...
+Ignoring dependencies of file:///benches/mirrors/crm. To install dependencies use --resolve-deps
+Installing crm
+$ uv pip install --quiet -e /benches/baseline/b/apps/crm  --python /benches/baseline/b/env/bin/python
+$ yarn install --check-files
+yarn install v1.22.22
+[1/4] Resolving packages...
+[2/4] Fetching packages...
+[3/4] Linking dependencies...
+[4/4] Building fresh packages...
+$ cd frontend && yarn install --check-files
+yarn install v1.22.22
+[1/5] Validating package.json...
+[2/5] Resolving packages...
+warning Resolution field "picomatch@4.0.5" is incompatible with requested version "picomatch@^2.3.1"
+warning Resolution field "picomatch@4.0.5" is incompatible with requested version "picomatch@^2.0.4"
+warning Resolution field "picomatch@4.0.5" is incompatible with requested version "picomatch@^2.2.1"
+[3/5] Fetching packages...
+[4/5] Linking dependencies...
+warning " > @tiptap/core@3.27.0" has unmet peer dependency "@tiptap/pm@3.27.0".
+warning "frappe-ui > @tiptap/markdown@3.28.0" has incorrect peer dependency "@tiptap/core@3.28.0".
+warning "frappe-ui > @tiptap/markdown@3.28.0" has incorrect peer dependency "@tiptap/pm@3.28.0".
+warning " > vite-plugin-pwa@1.3.0" has unmet peer dependency "workbox-build@^7.4.1".
+warning " > vite-plugin-pwa@1.3.0" has unmet peer dependency "workbox-window@^7.4.1".
+warning " > typescript-eslint@8.58.2" has unmet peer dependency "typescript@>=4.8.4 <6.1.0".
+warning "typescript-eslint > @typescript-eslint/eslint-plugin@8.58.2" has unmet peer dependency "typescript@>=4.8.4 <6.1.0".
+warning "typescript-eslint > @typescript-eslint/parser@8.58.2" has unmet peer dependency "typescript@>=4.8.4 <6.1.0".
+warning "typescript-eslint > @typescript-eslint/typescript-estree@8.58.2" has unmet peer dependency "typescript@>=4.8.4 <6.1.0".
+warning "typescript-eslint > @typescript-eslint/utils@8.58.2" has unmet peer dependency "typescript@>=4.8.4 <6.1.0".
+warning "typescript-eslint > @typescript-eslint/eslint-plugin > @typescript-eslint/type-utils@8.58.2" has unmet peer dependency "typescript@>=4.8.4 <6.1.0".
+warning "typescript-eslint > @typescript-eslint/eslint-plugin > ts-api-utils@2.5.0" has unmet peer dependency "typescript@>=4.8.4".
+warning "typescript-eslint > @typescript-eslint/typescript-estree > @typescript-eslint/project-service@8.58.2" has unmet peer dependency "typescript@>=4.8.4 <6.1.0".
+warning "typescript-eslint > @typescript-eslint/typescript-estree > @typescript-eslint/tsconfig-utils@8.58.2" has unmet peer dependency "typescript@>=4.8.4 <6.1.0".
+[5/5] Building fresh packages...
+Done in 11.20s.
+Done in 11.61s.
+$ bench build --app crm
+Linking /benches/baseline/b/apps/frappe/frappe/public to ./assets/frappe        Linking /benches/baseline/b/apps/frappe/node_modules to ./assets/frappe/node_modules                                                                                Linking /benches/baseline/b/apps/erpnext/erpnext/public to ./assets/erpnext     Linking /benches/baseline/b/apps/erpnext/node_modules to ./assets/erpnext/node_modules                                                                                Linking /benches/baseline/b/apps/crm/crm/public to ./assets/crm                 Linking /benches/baseline/b/apps/crm/node_modules to ./assets/crm/node_modules  Linking /benches/baseline/b/apps/hrms/hrms/public to ./assets/hrms              Linking /benches/baseline/b/apps/hrms/node_modules to ./assets/hrms/node_modules✔ Application Assets Linked                                            
+
+
+yarn run v1.22.22
+$ node esbuild --production --apps crm --run-build-command
+File                                                        Size
+
+ DONE  Total Build Time: 77.058ms
+
+
+Running build command for crm
+$ cd frontend && yarn build
+$ vite build --base=/assets/crm/frontend/ && yarn copy-html-entry
+vite v8.2.0 building client environment for production...
+[2Ktransforming...Browserslist: browsers data (caniuse-lite) is 8 months old. Please run:
+  npx update-browserslist-db@latest
+  Why you should do it regularly: https://github.com/browserslist/update-db#readme
+✓ 3535 modules transformed.
+rendering chunks...
+[frappeui-build-config-plugin] Successfully copied index.html to ../crm/www/crm.html
+computing gzip size...
+../crm/public/frontend/registerSW.js                                     0.17 kB
+../crm/public/frontend/manifest.webmanifest                              0.75 kB
+../crm/public/frontend/assets/spritesheet-DpIxuf5L.svg                   5.55 kB │ gzip:   1.67 kB
+../crm/public/frontend/assets/sparkpost-BE6L4Zsb.webp                    6.88 kB
+../crm/public/frontend/assets/gmail-63izsubs.png                         7.26 kB
+../crm/public/frontend/assets/yandex-BsPU5tMy.png                       13.93 kB
+../crm/public/frontend/index.html                                       14.79 kB │ gzip:   1.97 kB
+../crm/public/frontend/assets/yahoo-DiTp7aZW.png                        37.26 kB
+../crm/public/frontend/assets/outlook-CSGNsWQK.png                     220.22 kB
+../crm/public/frontend/assets/Inter.var-C9xDBOS3.woff2                 264.23 kB
+../crm/public/frontend/assets/Inter-Italic.var-BGHziHgI.woff2          297.26 kB
+../crm/public/frontend/assets/ContactModal-y9jUi39v.css                  0.05 kB │ gzip:   0.07 kB
+../crm/public/frontend/assets/FadedScrollableDiv-Bgy2uHt-.css            0.12 kB │ gzip:   0.10 kB
+../crm/public/frontend/assets/ViewBreadcrumbs-AvAQzuGr.css               0.13 kB │ gzip:   0.10 kB
+../crm/public/frontend/assets/fieldTransforms-Zf7Qbc9C.css               0.27 kB │ gzip:   0.14 kB
+../crm/public/frontend/assets/CallLogDetailModal-Cww_OxYk.css            0.28 kB │ gzip:   0.16 kB
+../crm/public/frontend/assets/Duration-DndzlMjC.css                      0.36 kB │ gzip:   0.21 kB
+../crm/public/frontend/assets/FlowChatCard-C_8GQ9Sj.css                  0.40 kB │ gzip:   0.20 kB
+../crm/public/frontend/assets/DatePicker-CZqEOzWA.css                    0.60 kB │ gzip:   0.22 kB
+../crm/public/frontend/assets/useActiveTabManager-BOg2SdH-.css           0.63 kB │ gzip:   0.30 kB
+../crm/public/frontend/assets/Dialog-C-Jv5HzQ.css                        0.68 kB │ gzip:   0.21 kB
+../crm/public/frontend/assets/getFilterableFields--KrmgM1S.css           0.77 kB │ gzip:   0.25 kB
+../crm/public/frontend/assets/DashboardGrid-lCpfn_X4.css                 1.32 kB │ gzip:   0.43 kB
+../crm/public/frontend/assets/view-OaGnpvU8.css                          1.35 kB │ gzip:   0.47 kB
+../crm/public/frontend/assets/modals-6vQtUYyv.css                        1.38 kB │ gzip:   0.43 kB
+../crm/public/frontend/assets/DateTimePicker-4lc6HbUX.css                1.73 kB │ gzip:   0.49 kB
+../crm/public/frontend/assets/Setup-CEhmvBUm.css                         1.80 kB │ gzip:   0.66 kB
+../crm/public/frontend/assets/DataImport-BFQXkspJ.css                    1.94 kB │ gzip:   0.55 kB
+../crm/public/frontend/assets/charts-DEKQzlq1.css                        2.02 kB │ gzip:   0.60 kB
+../crm/public/frontend/assets/list-DTWqmlVG.css                          2.09 kB │ gzip:   0.55 kB
+../crm/public/frontend/assets/toast-dUxje74_.css                         2.48 kB │ gzip:   0.67 kB
+../crm/public/frontend/assets/L.Control.Locate-C-imx2w4.css              3.22 kB │ gzip:   0.78 kB
+../crm/public/frontend/assets/leaflet-CmhQEJDa.css                       4.93 kB │ gzip:   1.13 kB
+../crm/public/frontend/assets/document-BUU9lMXo.css                     11.21 kB │ gzip:   2.55 kB
+../crm/public/frontend/assets/leaflet-CcXJxNtP.css                      14.80 kB │ gzip:   6.31 kB
+../crm/public/frontend/assets/GlobalModals-BosoW63P.css                 22.24 kB │ gzip:   5.08 kB
+../crm/public/frontend/assets/index-C03de35C.css                       726.32 kB │ gzip:  65.07 kB
+../crm/public/frontend/assets/_plugin-vue_export-helper-BDNMzG2s.js      0.08 kB │ gzip:   0.09 kB
+../crm/public/frontend/assets/Dialog-BZb8Jtmc.js                         0.16 kB │ gzip:   0.15 kB │ map:     0.93 kB
+../crm/public/frontend/assets/translate-D0LRdsN6.js                      0.17 kB │ gzip:   0.17 kB │ map:     0.91 kB
+../crm/public/frontend/assets/spriteIcon-CEiRzSay.js                     0.23 kB │ gzip:   0.21 kB │ map:     0.56 kB
+../crm/public/frontend/assets/config-BnDYwH6g.js                         0.24 kB │ gzip:   0.21 kB │ map:     4.26 kB
+../crm/public/frontend/assets/Deals-B2FFmN2m.js                          0.29 kB │ gzip:   0.25 kB │ map:     0.51 kB
+../crm/public/frontend/assets/Leads-Yv1dLhAi.js                          0.29 kB │ gzip:   0.25 kB │ map:     0.51 kB
+../crm/public/frontend/assets/useUnsavedChangesWarning-D3S7pHkH.js       0.31 kB │ gzip:   0.24 kB │ map:     0.80 kB
+../crm/public/frontend/assets/Skeleton-fYvLIVqd.js                       0.34 kB │ gzip:   0.28 kB │ map:     0.39 kB
+../crm/public/frontend/assets/global-vePuM_ng.js                         0.35 kB │ gzip:   0.27 kB │ map:     0.85 kB
+../crm/public/frontend/assets/settings-C8uoQdCx.js                       0.37 kB │ gzip:   0.28 kB │ map:     1.47 kB
+../crm/public/frontend/assets/settings-Cx1MOBtk.js                       0.45 kB │ gzip:   0.30 kB │ map:     1.10 kB
+../crm/public/frontend/assets/doctypeModal-Dl20e3mb.js                   0.45 kB │ gzip:   0.31 kB │ map:     1.39 kB
+../crm/public/frontend/assets/form-Ce3d_tx5.js                           0.50 kB │ gzip:   0.30 kB │ map:     1.39 kB
+../crm/public/frontend/assets/organizations-CUINhN0E.js                  0.56 kB │ gzip:   0.39 kB │ map:     1.51 kB
+../crm/public/frontend/assets/InvalidPage-DtTCEK5f.js                    0.59 kB │ gzip:   0.41 kB │ map:     0.81 kB
+../crm/public/frontend/assets/LayoutHeader-ZI2j-l2k.js                   0.64 kB │ gzip:   0.40 kB │ map:     1.16 kB
+../crm/public/frontend/assets/ErrorMessage-CTxFIWHH.js                   0.64 kB │ gzip:   0.47 kB │ map:     4.40 kB
+../crm/public/frontend/assets/LoadingIndicator-Dne4RfY9.js               0.68 kB │ gzip:   0.49 kB │ map:     0.96 kB
+../crm/public/frontend/assets/useTimelinePreferences-QdeoazOx.js         0.68 kB │ gzip:   0.41 kB │ map:     2.08 kB
+../crm/public/frontend/assets/pageMeta-CaW1qIAy.js                       0.69 kB │ gzip:   0.48 kB │ map:     2.90 kB
+../crm/public/frontend/assets/IndicatorIcon-DkaimTq6.js                  0.72 kB │ gzip:   0.41 kB │ map:     1.25 kB
+../crm/public/frontend/assets/DesktopLayout-P9UOFCs2.js                  0.73 kB │ gzip:   0.46 kB │ map:     1.45 kB
+../crm/public/frontend/assets/telephony-Cb87ugTE.js                      0.74 kB │ gzip:   0.43 kB │ map:     1.94 kB
+../crm/public/frontend/assets/warnDeprecated-BG7VOO4K.js                 0.76 kB │ gzip:   0.47 kB │ map:     5.41 kB
+../crm/public/frontend/assets/ErrorPage-BrZZTUBh.js                      0.76 kB │ gzip:   0.50 kB │ map:     1.08 kB
+../crm/public/frontend/assets/HomeTabs-lPADqczp.js                       0.77 kB │ gzip:   0.50 kB │ map:     0.99 kB
+../crm/public/frontend/assets/form-C7GNGRnD.js                           0.78 kB │ gzip:   0.42 kB │ map:     2.02 kB
+../crm/public/frontend/assets/AvatarIcon-Bi3MZ9D8.js                     0.83 kB │ gzip:   0.56 kB │ map:     1.00 kB
+../crm/public/frontend/assets/HomeEmptyState--P5F79Bl.js                 0.86 kB │ gzip:   0.51 kB │ map:     1.41 kB
+../crm/public/frontend/assets/rolldown-runtime-B0Z9INg1.js               0.90 kB │ gzip:   0.51 kB
+../crm/public/frontend/assets/RefreshIcon-CnUrl4ok.js                    0.99 kB │ gzip:   0.62 kB │ map:     1.36 kB
+../crm/public/frontend/assets/NotPermitted-Dojpu1I7.js                   1.03 kB │ gzip:   0.66 kB │ map:     1.44 kB
+../crm/public/frontend/assets/ArrowUpRightIcon-zKB7u10L.js               1.05 kB │ gzip:   0.64 kB │ map:     1.20 kB
+../crm/public/frontend/assets/RecentlyOpened-D6ZGvSrp.js                 1.07 kB │ gzip:   0.65 kB │ map:     1.84 kB
+../crm/public/frontend/assets/useColumnResize-JoGsNzWO.js                1.08 kB │ gzip:   0.54 kB │ map:     3.80 kB
+../crm/public/frontend/assets/ContactsIcon-xY3arEJY.js                   1.09 kB │ gzip:   0.60 kB │ map:     1.47 kB
+../crm/public/frontend/assets/CheckIcon-DQkfaqFd.js                      1.09 kB │ gzip:   0.73 kB │ map:     2.92 kB
+../crm/public/frontend/assets/dataImport-DUUUaLeO.js                     1.10 kB │ gzip:   0.57 kB │ map:     4.36 kB
+../crm/public/frontend/assets/Tooltip-CAvgJrUz.js                        1.13 kB │ gzip:   0.64 kB │ map:     5.26 kB
+../crm/public/frontend/assets/TeamRepliesWaiting-CRpyDh47.js             1.15 kB │ gzip:   0.67 kB │ map:     2.04 kB
+../crm/public/frontend/assets/WonThisMonth-DMWqmdSF.js                   1.17 kB │ gzip:   0.69 kB │ map:     2.03 kB
+../crm/public/frontend/assets/DealsIcon-Ykatrk0r.js                      1.17 kB │ gzip:   0.78 kB │ map:     1.32 kB
+../crm/public/frontend/assets/PeriodPicker-CoFhFGJS.js                   1.20 kB │ gzip:   0.71 kB │ map:     2.38 kB
+../crm/public/frontend/assets/useDoctypeMeta-DPgA2jES.js                 1.23 kB │ gzip:   0.67 kB │ map:     8.03 kB
+../crm/public/frontend/assets/dialogs-DzfxHiBw.js                        1.25 kB │ gzip:   0.73 kB │ map:     4.61 kB
+../crm/public/frontend/assets/useColorScheme-DGsVRS0T.js                 1.31 kB │ gzip:   0.65 kB │ map:    12.18 kB
+../crm/public/frontend/assets/TopOpenDeals-CtyaB_pP.js                   1.32 kB │ gzip:   0.78 kB │ map:     2.54 kB
+../crm/public/frontend/assets/noteView-DtnGSqnw.js                       1.33 kB │ gzip:   0.74 kB │ map:     4.33 kB
+../crm/public/frontend/assets/FollowUpActions-CrIpfyx9.js                1.39 kB │ gzip:   0.82 kB │ map:     2.78 kB
+../crm/public/frontend/assets/task-DPCDfiZC.js                           1.41 kB │ gzip:   0.72 kB │ map:     4.29 kB
+../crm/public/frontend/assets/ListFooter-VFBeRq1N.js                     1.42 kB │ gzip:   0.75 kB │ map:     2.87 kB
+../crm/public/frontend/assets/NoteIcon-CZMxMA9z.js                       1.47 kB │ gzip:   0.82 kB │ map:     1.63 kB
+../crm/public/frontend/assets/home-BJZiq0rv.js                           1.58 kB │ gzip:   0.82 kB │ map:     5.38 kB
+../crm/public/frontend/assets/NoNextStep-DBa1huXX.js                     1.58 kB │ gzip:   0.90 kB │ map:     2.97 kB
+../crm/public/frontend/assets/statuses-C8tHk5wK.js                       1.65 kB │ gzip:   0.77 kB │ map:     5.16 kB
+../crm/public/frontend/assets/OverdueAndUnassigned-CtbfSbH6.js           1.70 kB │ gzip:   0.87 kB │ map:     3.40 kB
+../crm/public/frontend/assets/MultipleAvatar-Ck9rD79n.js                 1.76 kB │ gzip:   0.86 kB │ map:     3.21 kB
+../crm/public/frontend/assets/MobileNotification-Dji0FoDE.js             1.85 kB │ gzip:   1.00 kB │ map:     4.06 kB
+../crm/public/frontend/assets/CameraIcon-CD4Ch2JQ.js                     1.89 kB │ gzip:   0.92 kB │ map:     2.04 kB
+../crm/public/frontend/assets/TaskIcon-g55ZFDxg.js                       1.90 kB │ gzip:   1.08 kB │ map:     2.04 kB
+../crm/public/frontend/assets/Tasks-xlWkovCO.js                          1.91 kB │ gzip:   1.05 kB │ map:     4.06 kB
+../crm/public/frontend/assets/LeadsAndDeals-CILGyxJk.js                  1.91 kB │ gzip:   0.98 kB │ map:     4.07 kB
+../crm/public/frontend/assets/PhoneIcon-CecdAy-o.js                      1.93 kB │ gzip:   1.12 kB │ map:     2.08 kB
+../crm/public/frontend/assets/Resizer-qptemNu8.js                        1.96 kB │ gzip:   0.90 kB │ map:     4.30 kB
+../crm/public/frontend/assets/FollowUpPopover-B-RjSb53.js                1.97 kB │ gzip:   1.09 kB │ map:     3.93 kB
+../crm/public/frontend/assets/DetailsIcon-ClkvWDTn.js                    2.00 kB │ gzip:   0.85 kB │ map:     2.15 kB
+../crm/public/frontend/assets/homeWidget-BDM5ANXk.js                     2.02 kB │ gzip:   0.93 kB │ map:     6.57 kB
+../crm/public/frontend/assets/useContactFields-CG4ft3ZD.js               2.12 kB │ gzip:   0.85 kB │ map:     7.74 kB
+../crm/public/frontend/assets/ViewBreadcrumbs-Ct-btTZw.js                2.20 kB │ gzip:   1.09 kB │ map:     3.98 kB
+../crm/public/frontend/assets/EmptyState-CqRrEVEg.js                     2.21 kB │ gzip:   1.05 kB │ map:     4.15 kB
+../crm/public/frontend/assets/Badge-Behykz5R.js                          2.22 kB │ gzip:   0.85 kB │ map:     9.62 kB
+../crm/public/frontend/assets/CalendarIcon-BoT47Xe1.js                   2.25 kB │ gzip:   1.03 kB │ map:     2.40 kB
+../crm/public/frontend/assets/LeadsIcon-DGwplCxK.js                      2.32 kB │ gzip:   1.12 kB │ map:     2.47 kB
+../crm/public/frontend/assets/ExpectedRevenue-BPlyEikE.js                2.33 kB │ gzip:   1.26 kB │ map:     4.76 kB
+../crm/public/frontend/assets/CommentIcon-DkmYwMtd.js                    2.33 kB │ gzip:   1.32 kB │ map:     4.26 kB
+../crm/public/frontend/assets/telemetry-C2XPSlPx.js                      2.39 kB │ gzip:   1.26 kB │ map:    12.17 kB
+../crm/public/frontend/assets/call-CiNyuwbb.js                           2.42 kB │ gzip:   1.19 kB │ map:    13.05 kB
+../crm/public/frontend/assets/ListRows-C2CVVTFq.js                       2.44 kB │ gzip:   1.17 kB │ map:     6.41 kB
+../crm/public/frontend/assets/DurationInput-QGXLVrgE.js                  2.47 kB │ gzip:   1.26 kB │ map:     7.58 kB
+../crm/public/frontend/assets/ohash.D__AXeF1-Bg1VnB0V.js                 2.63 kB │ gzip:   1.10 kB │ map:     6.09 kB
+../crm/public/frontend/assets/LostReasonModal-CC0VefH3.js                2.65 kB │ gzip:   1.29 kB │ map:     5.53 kB
+../crm/public/frontend/assets/followUp-CmX9jbXn.js                       2.67 kB │ gzip:   1.32 kB │ map:     5.79 kB
+../crm/public/frontend/assets/FileUploader-DhdY-A8n.js                   2.72 kB │ gzip:   1.32 kB │ map:    12.87 kB
+../crm/public/frontend/assets/HomeWidget-Hm7j8DnN.js                     2.75 kB │ gzip:   1.25 kB │ map:     5.29 kB
+../crm/public/frontend/assets/onboarding-CJRUbz9Q.js                     2.91 kB │ gzip:   1.32 kB │ map:    13.31 kB
+../crm/public/frontend/assets/erpnext-B6bdmmFP.js                        2.96 kB │ gzip:   1.59 kB │ map:     6.07 kB
+../crm/public/frontend/assets/OrganizationsIcon-BUida_lU.js              3.04 kB │ gzip:   1.42 kB │ map:     3.20 kB
+../crm/public/frontend/assets/Breadcrumbs-Dg2JloMh.js                    3.09 kB │ gzip:   1.23 kB │ map:    13.87 kB
+../crm/public/frontend/assets/numberFormat-zsTi-3hi.js                   3.18 kB │ gzip:   1.41 kB │ map:    12.59 kB
+../crm/public/frontend/assets/WhatsAppIcon-Byu0ia-s.js                   3.19 kB │ gzip:   1.33 kB │ map:     3.77 kB
+../crm/public/frontend/assets/useCommandPalette-BNLv0iMl.js              3.19 kB │ gzip:   1.58 kB │ map:    11.77 kB
+../crm/public/frontend/assets/OrganizationModal--4xCarOf.js              3.41 kB │ gzip:   1.66 kB │ map:     7.96 kB
+../crm/public/frontend/assets/UserAvatar-BJ9qs_x6.js                     3.44 kB │ gzip:   1.62 kB │ map:    10.54 kB
+../crm/public/frontend/assets/AssignmentModal-BrivrF_4.js                3.84 kB │ gzip:   1.77 kB │ map:     8.93 kB
+../crm/public/frontend/assets/Contacts-DjRl3HUL.js                       3.89 kB │ gzip:   1.71 kB │ map:     8.48 kB
+../crm/public/frontend/assets/useFileUpload-C8a7sK0K.js                  3.89 kB │ gzip:   1.69 kB │ map:    15.60 kB
+../crm/public/frontend/assets/Home-BJtvtNPz.js                           4.02 kB │ gzip:   1.90 kB │ map:     9.13 kB
+../crm/public/frontend/assets/calendar-CELZLvku.js                       4.10 kB │ gzip:   2.15 kB │ map:    16.59 kB
+../crm/public/frontend/assets/Progress-DXvwF2aZ.js                       4.13 kB │ gzip:   1.83 kB │ map:    17.64 kB
+../crm/public/frontend/assets/LeadModal-DwWvN-Ci.js                      4.21 kB │ gzip:   2.03 kB │ map:    10.16 kB
+../crm/public/frontend/assets/TeamOverview-xcm0-nfr.js                   4.22 kB │ gzip:   2.07 kB │ map:     9.79 kB
+../crm/public/frontend/assets/ContactModal-BnL7KDU_.js                   4.26 kB │ gzip:   2.07 kB │ map:    10.52 kB
+../crm/public/frontend/assets/fieldTransforms-BB0WB7c0.js                4.52 kB │ gzip:   2.40 kB │ map:    18.36 kB
+../crm/public/frontend/assets/FadedScrollableDiv-DRoViccM.js             4.69 kB │ gzip:   1.74 kB │ map:     7.29 kB
+../crm/public/frontend/assets/Notes-C6Kew80y.js                          5.14 kB │ gzip:   2.31 kB │ map:    10.46 kB
+../crm/public/frontend/assets/ContactsListView-BQYmyDsS.js               5.17 kB │ gzip:   2.16 kB │ map:    11.68 kB
+../crm/public/frontend/assets/dialog-t4yka4iY.js                         5.22 kB │ gzip:   2.13 kB │ map:    29.75 kB
+../crm/public/frontend/assets/columns-D0jylLOt.js                        5.26 kB │ gzip:   2.12 kB │ map:    11.64 kB
+../crm/public/frontend/assets/DealModal-BHlHesJi.js                      5.40 kB │ gzip:   2.31 kB │ map:    13.20 kB
+../crm/public/frontend/assets/PinIcon-DfsTfTz9.js                        5.66 kB │ gzip:   2.74 kB │ map:    19.88 kB
+../crm/public/frontend/assets/recordCommands-C4oCi1Zz.js                 5.97 kB │ gzip:   2.84 kB │ map:    14.24 kB
+../crm/public/frontend/assets/ConvertToDealModal-BcYE4pRG.js             6.12 kB │ gzip:   2.57 kB │ map:    15.17 kB
+../crm/public/frontend/assets/DealsListView-D4gZYE_J.js                  6.17 kB │ gzip:   2.45 kB │ map:    14.49 kB
+../crm/public/frontend/assets/EnrichFromWebsite-C3nMPvxr.js              6.25 kB │ gzip:   2.67 kB │ map:    20.38 kB
+../crm/public/frontend/assets/list-xYrJyCgK.js                           6.46 kB │ gzip:   2.40 kB │ map:    39.40 kB
+../crm/public/frontend/assets/briefFilter-SvIwJzBv.js                    7.00 kB │ gzip:   2.93 kB │ map:    17.88 kB
+../crm/public/frontend/assets/nativeElements-BECyZAZ1.js                 7.01 kB │ gzip:   2.72 kB │ map:    31.78 kB
+../crm/public/frontend/assets/DataImports-BFmPs1r-.js                    7.33 kB │ gzip:   2.90 kB │ map:    29.57 kB
+../crm/public/frontend/assets/NumberCard-CkXglprW.js                     7.38 kB │ gzip:   3.19 kB │ map:    44.63 kB
+../crm/public/frontend/assets/statusIcon-EfOcD6NU.js                     7.43 kB │ gzip:   2.44 kB │ map:    13.52 kB
+../crm/public/frontend/assets/FunnelConversion-Br7hCeJe.js               7.56 kB │ gzip:   3.23 kB │ map:    38.27 kB
+../crm/public/frontend/assets/brief-phIYhe8G.js                          7.79 kB │ gzip:   2.93 kB │ map:    22.14 kB
+../crm/public/frontend/assets/DeleteLinkedDocModal-DjTgHQN2.js           8.03 kB │ gzip:   2.95 kB │ map:    19.17 kB
+../crm/public/frontend/assets/Organizations-C75LazJ0.js                  8.33 kB │ gzip:   3.23 kB │ map:    18.99 kB
+../crm/public/frontend/assets/MobileLead-v_H0LfJO.js                     8.39 kB │ gzip:   3.28 kB │ map:    18.90 kB
+../crm/public/frontend/assets/MobileContact-BNyYHS2m.js                  8.43 kB │ gzip:   3.54 kB │ map:    19.53 kB
+../crm/public/frontend/assets/notifications-DDYbz_5y.js                  8.60 kB │ gzip:   3.87 kB │ map:    20.37 kB
+../crm/public/frontend/assets/charts-CerYbsjI.js                         8.70 kB │ gzip:   3.88 kB │ map:    45.54 kB
+../crm/public/frontend/assets/CallLogs-Di85BeR5.js                       8.80 kB │ gzip:   3.48 kB │ map:    19.79 kB
+../crm/public/frontend/assets/Contact-BXwtOCWT.js                        9.56 kB │ gzip:   3.94 kB │ map:    22.40 kB
+../crm/public/frontend/assets/MobileOrganization-xTAdjPLA.js             9.59 kB │ gzip:   3.72 kB │ map:    22.37 kB
+../crm/public/frontend/assets/TabButtons-BoxBQDNQ.js                    10.09 kB │ gzip:   3.82 kB │ map:    53.36 kB
+../crm/public/frontend/assets/Welcome-jp_AXIn1.js                       10.10 kB │ gzip:   6.76 kB │ map:    11.99 kB
+../crm/public/frontend/assets/activityHash-Chn6F5OU.js                  10.91 kB │ gzip:   4.72 kB │ map:    25.28 kB
+../crm/public/frontend/assets/Duration-Ba4wDAHI.js                      11.06 kB │ gzip:   4.42 kB │ map:    56.45 kB
+../crm/public/frontend/assets/demoData-p0rdrjgc.js                      11.15 kB │ gzip:   4.49 kB │ map:    59.52 kB
+../crm/public/frontend/assets/Link-6a-z2lgO.js                          11.16 kB │ gzip:   4.47 kB │ map:    54.53 kB
+../crm/public/frontend/assets/Password-CkBVCGv_.js                      11.28 kB │ gzip:   4.72 kB │ map:    52.70 kB
+../crm/public/frontend/assets/Deals-3TwoBiZp.js                         11.37 kB │ gzip:   4.26 kB │ map:    29.01 kB
+../crm/public/frontend/assets/ChartTooltip-DygibNmq.js                  12.07 kB │ gzip:   4.81 kB │ map:    72.10 kB
+../crm/public/frontend/assets/CallLogDetailModal-DJ4UXnvN.js            12.28 kB │ gzip:   4.82 kB │ map:    29.78 kB
+../crm/public/frontend/assets/MobileDeal-CNV6Qd5n.js                    12.71 kB │ gzip:   4.72 kB │ map:    32.13 kB
+../crm/public/frontend/assets/ListBulkActions-DjAPGRRD.js               12.84 kB │ gzip:   4.69 kB │ map:    31.03 kB
+../crm/public/frontend/assets/L.Control.Locate.esm-CaRv_DP-.js          13.52 kB │ gzip:   4.14 kB │ map:    47.90 kB
+../crm/public/frontend/assets/Tasks-Dy3_k6IU.js                         13.55 kB │ gzip:   4.90 kB │ map:    34.11 kB
+../crm/public/frontend/assets/Avatar-qd-fR_G7.js                        13.73 kB │ gzip:   4.98 kB │ map:    60.23 kB
+../crm/public/frontend/assets/Lead-73AoFyij.js                          13.80 kB │ gzip:   5.22 kB │ map:    33.17 kB
+../crm/public/frontend/assets/Organization-BL3LLpV4.js                  13.98 kB │ gzip:   5.62 kB │ map:    30.63 kB
+../crm/public/frontend/assets/Filter-CwAKwC3K.js                        14.12 kB │ gzip:   4.50 kB │ map:    36.52 kB
+../crm/public/frontend/assets/Dialog-C_d-ymvE.js                        14.34 kB │ gzip:   4.43 kB │ map:    75.71 kB
+../crm/public/frontend/assets/KanbanActivityCounts-Ard2PDow.js          14.42 kB │ gzip:   6.01 kB │ map:    63.18 kB
+../crm/public/frontend/assets/ListView-QvBGNrdQ.js                      14.56 kB │ gzip:   5.01 kB │ map:    38.76 kB
+../crm/public/frontend/assets/Tabs-D9pnw8DD.js                          14.62 kB │ gzip:   4.81 kB │ map:    89.94 kB
+../crm/public/frontend/assets/Leads-DzgtUsOP.js                         17.28 kB │ gzip:   5.83 kB │ map:    45.02 kB
+../crm/public/frontend/assets/Dashboard-DpI7wgim.js                     17.83 kB │ gzip:   6.69 kB │ map:    50.95 kB
+../crm/public/frontend/assets/Deal-DzUo2aY3.js                          18.13 kB │ gzip:   6.56 kB │ map:    46.48 kB
+../crm/public/frontend/assets/homeLayout-CmjaHq5f.js                    18.15 kB │ gzip:   6.53 kB │ map:    30.16 kB
+../crm/public/frontend/assets/ScrollArea-BHBcZP6U.js                    18.34 kB │ gzip:   4.99 kB │ map:    84.05 kB
+../crm/public/frontend/assets/dayjs-BJ0qFzy2.js                         22.52 kB │ gzip:   8.40 kB │ map:    88.59 kB
+../crm/public/frontend/assets/FlowChatCard-CaK-OGwg.js                  23.56 kB │ gzip:   8.22 kB │ map:    65.50 kB
+../crm/public/frontend/assets/MobileLayout-B4wuqnK-.js                  25.72 kB │ gzip:   9.17 kB │ map:    66.92 kB
+../crm/public/frontend/assets/view-YeYo9EdG.js                          26.43 kB │ gzip:   8.19 kB │ map:    73.30 kB
+../crm/public/frontend/assets/DatePicker-D0aUm0F-.js                    36.78 kB │ gzip:  10.65 kB │ map:   182.46 kB
+../crm/public/frontend/assets/marked.esm-DggesSSM.js                    38.26 kB │ gzip:  11.62 kB │ map:   116.40 kB
+../crm/public/frontend/assets/ButtonControl-B1jPVnE_.js                 44.45 kB │ gzip:  18.63 kB │ map:   133.62 kB
+../crm/public/frontend/assets/getFilterableFields-BDajcXW9.js           50.57 kB │ gzip:  16.55 kB │ map:   269.11 kB
+../crm/public/frontend/assets/Link-9KCa6G_R.js                          60.69 kB │ gzip:  19.71 kB │ map:   182.01 kB
+../crm/public/frontend/assets/modals-CRjSOsR7.js                        60.86 kB │ gzip:  15.85 kB │ map:   163.98 kB
+../crm/public/frontend/assets/leaflet.draw-lpeKTWFs.js                  67.06 kB │ gzip:  14.24 kB │ map:   129.30 kB
+../crm/public/frontend/assets/users-4O_tnp2C.js                         86.22 kB │ gzip:  22.81 kB │ map:   289.75 kB
+../crm/public/frontend/assets/DataImport-XbvFfquW.js                    99.46 kB │ gzip:  31.33 kB │ map:   487.33 kB
+../crm/public/frontend/assets/DateTimePicker-CQvFRASj.js               112.11 kB │ gzip:  28.25 kB │ map:   587.51 kB
+../crm/public/frontend/assets/vue.runtime.esm-bundler-B8nM-QqY.js      124.72 kB │ gzip:  47.80 kB │ map:   586.35 kB
+../crm/public/frontend/assets/leaflet-src-nreKTQ4P.js                  148.87 kB │ gzip:  43.44 kB │ map:   655.31 kB
+../crm/public/frontend/assets/Setup-6e9eMXSR.js                        148.97 kB │ gzip:  45.22 kB │ map:   356.96 kB
+../crm/public/frontend/assets/ViewControls-DK-GCj2R.js                 175.54 kB │ gzip:  59.68 kB │ map: 1,035.82 kB
+../crm/public/frontend/assets/vuedraggable.umd-DAeySEz9.js             179.28 kB │ gzip:  62.10 kB │ map:   710.85 kB
+../crm/public/frontend/assets/toast-DQRYRQ65.js                        199.42 kB │ gzip:  62.44 kB │ map: 1,181.73 kB
+../crm/public/frontend/assets/Icon-DRYoa2M4.js                         206.62 kB │ gzip:  39.18 kB │ map:   573.19 kB
+../crm/public/frontend/assets/useActiveTabManager-Dc11H3sK.js          269.23 kB │ gzip:  67.95 kB │ map:   404.18 kB
+../crm/public/frontend/assets/index-D9OUo7Mz.js                        581.50 kB │ gzip: 112.07 kB │ map:   250.22 kB
+../crm/public/frontend/assets/DashboardGrid-DiRmXmIu.js                745.20 kB │ gzip: 249.51 kB │ map: 3,751.04 kB
+../crm/public/frontend/assets/document-Ckal-3Js.js                     946.63 kB │ gzip: 291.35 kB │ map: 3,479.96 kB
+../crm/public/frontend/assets/GlobalModals-D_E_swH2.js               1,102.26 kB │ gzip: 318.02 kB │ map: 4,179.54 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 14.07s
+
+PWA v1.3.0
+mode      generateSW
+precache  214 entries (6980.46 KiB)
+files generated
+  ../crm/public/frontend/sw.js.map
+  ../crm/public/frontend/sw.js
+  ../crm/public/frontend/workbox-9c191d2f.js.map
+  ../crm/public/frontend/workbox-9c191d2f.js
+$ cp ../crm/public/frontend/index.html ../crm/www/crm.html
+Done in 17.89s.
+[island] framework islands are unchanged since the last build, so reusing them
+Compiling translations for crm
+MO file created at /benches/baseline/b/sites/assets/locale/hr/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/nb/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/ar/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/bs/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/sv/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/pt/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/ko/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/eo/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/da/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/es/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/tr/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/vi/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/sl/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/de/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/pl/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/bg/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/hu/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/fr/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/id/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/cs/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/ru/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/pt_BR/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/th/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/hi/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/ta/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/it/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/sr/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/fa/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/uz/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/zh/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/nl/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/my/LC_MESSAGES/crm.mo
+MO file created at /benches/baseline/b/sites/assets/locale/sr_CS/LC_MESSAGES/crm.mo
+[island] page islands are unchanged since the last build, so reusing them
+
+Building Studio Apps...
+$ supervisorctl restart frappe:
+unix:///var/run/supervisor.sock no such file
+WARN: restarting supervisor group `frappe:` failed. Use `bench restart` to retry.
