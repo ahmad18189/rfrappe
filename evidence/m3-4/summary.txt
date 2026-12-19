@@ -1,0 +1,31 @@
+Frappe e3c5247: 6149 tracked files
+not shipped: 406 files
+  repository tooling and docs: 240 files, 4780 KiB, 19708 lines
+  docs: 166 files, 528 KiB
+not shipped (SQLite is outside the supported profile, D1): 1 files
+  data (SQLite seed): 1 files, 100 KiB
+not shipped (stock tests become the comparison suite): 791 files
+  tests: 791 files, 7366 KiB, 185875 lines
+reused as is: 3270 files
+  Desk and frontend code: 1808 files, 9480 KiB, 299538 lines
+  images, icons, fonts, sounds: 501 files, 12366 KiB
+  core definition: 452 files, 1070 KiB
+  server templates (Jinja): 232 files, 789 KiB, 10284 lines
+  Desk and frontend styles: 169 files, 895 KiB, 40693 lines
+  translations and seed data: 47 files, 69762 KiB
+  Desk client templates: 40 files, 60 KiB, 1679 lines
+  data (other): 14 files, 117 KiB
+  data (JSON): 5 files, 65 KiB
+  code templates (boilerplate): 2 files, 0 KiB
+reused as is (Node build): 36 files
+  frontend build config: 36 files, 750 KiB, 974 lines
+rewrite (Rust core under a new Python package): 1388 files
+  Python framework: 1388 files, 6686 KiB, 215913 lines
+rewrite or retire (upgrade work decides): 256 files
+  patches: 256 files, 247 KiB, 8221 lines
+shipped with the reused files: 1 files
+  licence: 1 files, 1 KiB
+core definitions by kind: DocType 334, Web Template 23, Page 15, Sidebar 14, Report 11, Number Card 10, Desktop Icon 10, Workspace 9, Sidebar Item Type 9, Dashboard Chart 6, Print Style 5, Web Form 3, Permission Type 1, Dock 1, Website Theme 1
+licences of the tracked files: MIT (Frappe (LICENSE)) 5583; MIT (vendored, licence in flow/harness/LICENSE) 289; MIT (vendored, licence in frappe/public/images/flags/LICENSE) 251; OFL-1.1 (vendored Font Awesome, licence in frappe/public/css/fonts/fontawesome/LICENSE) 6; BSD-2-Clause (vendored leaflet 1.2.0) 3; MIT (vendored leaflet.locatecontrol) 3; MIT (vendored leaflet-draw 0.4.12) 3; MIT (vendored leaflet-easybutton) 3; MIT (vendored Font Awesome, licence in frappe/public/css/fonts/fontawesome/LICENSE) 2; MIT (vendored fullcalendar) 2; MIT (vendored jquery 2.2.4) 2; MIT (vendored @fingerprintjs/fingerprintjs 3.4.2) 1; MIT (vendored jsignature) 1
+third-party packages (stock SBOM): 1023: npm 816, pypi 205, github 2
+their licences: MIT 645, NOASSERTION 202, ISC 53, BSD-3-Clause 39, Apache-2.0 39, BSD-2-Clause 14, MPL-2.0 5, PSF-2.0 3, CC-BY-4.0 2, CC0-1.0 2, MIT-CMU 1, GPL-2.0-or-later 1, ZPL-2.1 1, Apache-2.0 OR BSD-2-Clause 1, Apache-2.0 OR BSD-3-Clause 1, LGPL-3.0-only 1, MPL-2.0 AND (Apache-2.0 OR MIT) 1, LGPL-2.1-only 1, MIT-0 1, GPL-2.0-or-later OR LGPL-2.1-or-later OR MPL-1.1 1, Apache-2.0 AND MIT 1, BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 1, MPL-2.0 AND MIT 1, MIT OR Apache-2.0 1, Apache-2.0 AND CNRI-Python 1, LGPL-2.1 1, 0BSD 1, (MIT OR Apache-2.0) 1, (MPL-2.0 OR Apache-2.0) 1

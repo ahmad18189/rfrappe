@@ -1,0 +1,5 @@
+cumulative step,functions,lines,lines added,frappe.core,frappe.desk,frappe.utils,frappe.model,frappe (top level),frappe.database,frappe.email,frappe.website,frappe.flow,frappe.search,frappe.integrations,frappe.studio,frappe.automation,frappe.custom,frappe.printing,frappe.www,frappe.query_builder,frappe.commands,frappe.contacts,frappe.testing,frappe.workflow,frappe.automation_engine,frappe.modules,frappe.types,frappe.geo,frappe.api,frappe.realtime,frappe.mcp,frappe.gettext
+M4-M7 install and migrate,2195,67625,67625,13677,5932,5008,7678,5552,6537,4972,3588,2919,2079,1496,1791,1416,1370,737,10,721,223,401,0,457,94,418,300,120,6,87,0,36
+M8 web requests,3183,79849,12224,14062,9953,8165,8343,7732,6580,5057,4382,2986,2079,1587,1806,1419,1370,786,407,749,223,461,0,457,137,439,300,129,111,93,0,36
+M8 scheduled jobs and worker,3559,83724,3875,14388,10599,9216,8358,7837,6643,5301,4510,3084,2203,1866,1806,1482,1370,786,774,752,250,487,0,457,447,439,300,129,111,93,0,36
+app tests (slice),3948,87398,3674,14671,10638,9794,9021,8331,6739,5685,4522,3088,2203,1866,1806,1482,1370,786,774,766,702,550,529,457,447,439,300,130,111,101,54,36

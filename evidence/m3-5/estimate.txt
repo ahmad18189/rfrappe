@@ -1,0 +1,16 @@
+Assumptions:
+  rust_prefixes: frappe/database/, frappe/query_builder/, frappe/model/meta.py, frappe/model/naming.py, frappe/model/db_query.py, frappe/model/sync.py, frappe/permissions.py, frappe/utils/redis_wrapper.py, frappe/cache_manager.py, frappe/sessions.py, frappe/auth.py, frappe/utils/background_jobs.py, frappe/utils/scheduler.py, frappe/installer.py, frappe/migrate.py, frappe/modules/import_file.py, frappe/app.py, frappe/api/, frappe/handler.py, frappe/rate_limiter.py, frappe/monitor.py
+  document_rust_share: 0.5
+  rust_lines_per_day: (15, 30)
+  python_lines_per_day: (30, 60)
+  overhead: (0.35, 0.6)
+  days_per_month: 21
+  core_prefixes: ('frappe/model/', 'frappe/__init__.py')
+  adapted_lines_per_day: (100, 200)
+
+traced surface (lower bound): 87398 lines; Rust kernels 17706, fresh Python 69692
+  engineer-months: 113 to 267
+all Frappe Python outside tests and patches (upper scope): 195777 lines; Rust kernels 28040, fresh Python 167737
+  engineer-months: 240 to 568
+declared reuse, traced surface: Rust kernels 17706, fresh core Python 5192, adapted stock Python 64500
+  engineer-months: 64 to 152
