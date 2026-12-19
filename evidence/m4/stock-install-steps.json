@@ -1,0 +1,222 @@
+[
+ [
+  "before_install (frappe/utils/install.py)",
+  "tabDocType",
+  22
+ ],
+ [
+  "before_install (frappe/utils/install.py)",
+  "tabDocField",
+  261
+ ],
+ [
+  "before_install (frappe/utils/install.py)",
+  "tabDocPerm",
+  4
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "tabDocType",
+  389
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "tabDocField",
+  3547
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "tabDocPerm",
+  347
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "tabRole",
+  29
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "tabPermission",
+  1
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "tabCustom",
+  3
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "tabModule",
+  13
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "tabPage",
+  15
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "tabHas",
+  25
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "tabReport",
+  9
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "tabWeb",
+  192
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "tabWebsite",
+  1
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "tabWorkspace",
+  104
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "tabSidebar",
+  188
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "tabPrint",
+  5
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "tabDock",
+  15
+ ],
+ [
+  "add_module_defs (frappe/installer.py)",
+  "tabModule",
+  4
+ ],
+ [
+  "add_to_installed_apps (frappe/installer.py)",
+  "tabDefaultValue",
+  1
+ ],
+ [
+  "init_singles (frappe/installer.py)",
+  "tabSingles",
+  553
+ ],
+ [
+  "init_singles (frappe/installer.py)",
+  "tabDefaultValue",
+  69
+ ],
+ [
+  "add_to_installed_apps (frappe/installer.py)",
+  "tabSingles",
+  10
+ ],
+ [
+  "add_to_installed_apps (frappe/installer.py)",
+  "tabInstalled",
+  1
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "tabUser",
+  4
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "tabHas",
+  30
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "tabNotification",
+  11
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "tabWorkflow",
+  6
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "tabEmail",
+  2
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "tabFile",
+  2
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "tabCountry",
+  250
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "tabCurrency",
+  150
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "tabLanguage",
+  82
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "tabSingles",
+  37
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "__Auth",
+  1
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "tabDefaultValue",
+  1
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "tabNavbar",
+  3
+ ],
+ [
+  "install_app (frappe/installer.py)",
+  "tabFlow",
+  26
+ ],
+ [
+  "set_all_patches_as_completed (frappe/installer.py)",
+  "tabPatch",
+  326
+ ],
+ [
+  "sync_jobs (scheduled_job_type/scheduled_job_type.py)",
+  "tabScheduled",
+  43
+ ],
+ [
+  "sync_dashboards (frappe/utils/dashboard.py)",
+  "tabDashboard",
+  6
+ ],
+ [
+  "sync_dashboards (frappe/utils/dashboard.py)",
+  "tabNumber",
+  10
+ ],
+ [
+  "_new_site (frappe/installer.py)",
+  "tabSingles",
+  3
+ ]
+]
