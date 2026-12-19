@@ -1,0 +1,6 @@
+calls per round: 3000; median of 5 rounds; microseconds per call
+                                 mysqlclient   pymysql
+raw select 1                              82        97
+raw insert                                95       100
+select 1 through Rust                    100       106
+document insert through Rust             103       112

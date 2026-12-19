@@ -88,20 +88,71 @@ def connect():
 
 	Calling it again creates a second, independent `Database`; the caller keeps
 	the first one and may rebind `frappe.local.db` to either.
-	"""
-	import pymysql
 
+	The driver is chosen as stock Frappe chooses it: mysqlclient unless the site sets
+	`use_mysqlclient: 0`, then PyMySQL (frappe:frappe/database/__init__.py:78-93).
+	"""
 	config = local.conf
-	connection = pymysql.connect(
-		host=config.get("db_host", "127.0.0.1"),
-		port=int(config.get("db_port", 3306)),
-		user=config.get("db_user") or config["db_name"],
-		password=config["db_password"],
-		database=config["db_name"],
-		charset="utf8mb4",
-		use_unicode=True,
-	)
+	if config.get("use_mysqlclient", 1):
+		connection = _connect_mysqlclient(config)
+	else:
+		connection = _connect_pymysql(config)
 	local.db = _core.Database(connection)
+
+
+def _connect_mysqlclient(config):
+	"""The settings of frappe:frappe/database/mariadb/mysqlclient.py:129-165 and its conversions
+	(:198-206) that the probes reach: decimals as float, dicts refused as parameters."""
+	import MySQLdb
+	from MySQLdb.constants import FIELD_TYPE
+	from MySQLdb.converters import conversions
+
+	def refuse_dict(obj, mapping=None):
+		raise TypeError("dict can not be used as parameter")
+
+	settings = {
+		"user": config.get("db_user") or config["db_name"],
+		"conv": conversions | {FIELD_TYPE.NEWDECIMAL: float, dict: refuse_dict},
+		"charset": "utf8mb4",
+		"use_unicode": True,
+		"local_infile": False,
+		"multi_statements": False,
+		"database": config["db_name"],
+	}
+	if config.get("db_socket"):
+		settings["unix_socket"] = config["db_socket"]
+	else:
+		settings["host"] = config.get("db_host", "127.0.0.1")
+		settings["port"] = int(config.get("db_port", 3306))
+	if config.get("db_password"):
+		settings["password"] = config["db_password"]
+	return MySQLdb.connect(**settings)
+
+
+def _connect_pymysql(config):
+	"""The deprecated path: the settings of frappe:frappe/database/mariadb/database.py:132-168 and
+	its conversion of decimals to float (:173-177)."""
+	import pymysql
+	from pymysql.constants import FIELD_TYPE
+	from pymysql.converters import conversions
+
+	settings = {
+		"user": config.get("db_user") or config["db_name"],
+		"conv": conversions | {FIELD_TYPE.NEWDECIMAL: float},
+		"charset": "utf8mb4",
+		"collation": "utf8mb4_unicode_ci",
+		"use_unicode": True,
+		"local_infile": False,
+		"database": config["db_name"],
+	}
+	if config.get("db_socket"):
+		settings["unix_socket"] = config["db_socket"]
+	else:
+		settings["host"] = config.get("db_host", "127.0.0.1")
+		settings["port"] = int(config.get("db_port", 3306))
+	if config.get("db_password"):
+		settings["password"] = config["db_password"]
+	return pymysql.connect(**settings)
 
 
 def destroy():

@@ -299,10 +299,13 @@ fn run_hook(db: &Database, doc: &Bound<'_, PyAny>, doctype: &str, hook: &str) ->
     Ok(())
 }
 
-fn is_duplicate_entry(py: Python<'_>, err: &PyErr) -> bool {
-    let integrity = py
-        .import("pymysql.err")
-        .and_then(|module| module.getattr("IntegrityError"));
+/// Whether `err` is MariaDB's duplicate-key error (ER_DUP_ENTRY, 1062) from either driver.
+///
+/// mysqlclient and PyMySQL both expose their `IntegrityError` on the connection (the DB-API
+/// optional extension), so the class is read from the connection in use rather than from a
+/// named driver.
+fn is_duplicate_entry(py: Python<'_>, db: &Database, err: &PyErr) -> bool {
+    let integrity = db.conn.bind(py).getattr("IntegrityError");
     let Ok(integrity) = integrity else {
         return false;
     };
@@ -340,7 +343,7 @@ fn db_insert(py: Python<'_>, db: &Database, doc: &Bound<'_, PyAny>, doctype: &st
     let params = PyTuple::new(py, values)?;
     match db.execute(py, &query, Some(params.as_any()), false) {
         Ok(_) => Ok(()),
-        Err(err) if is_duplicate_entry(py, &err) => {
+        Err(err) if is_duplicate_entry(py, db, &err) => {
             let name = doc.getattr("name")?;
             Err(frappe_exception(py, "DuplicateEntryError", (doctype, name)))
         }

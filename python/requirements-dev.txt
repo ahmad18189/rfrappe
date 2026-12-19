@@ -1,5 +1,6 @@
 maturin>=1.9,<2
 pytest
 gunicorn
+mysqlclient==2.2.7
 PyMySQL==1.1.2
 Werkzeug==3.1.9

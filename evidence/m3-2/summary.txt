@@ -1,0 +1,4 @@
+mysqlclient: stock frappe.database.mariadb.mysqlclient.MariaDBDatabase over MySQLdb.connections; prototype frappe._core.Database
+  28 of 28 cases the same
+pymysql: stock frappe.database.mariadb.database.MariaDBDatabase over pymysql.connections; prototype frappe._core.Database
+  28 of 28 cases the same

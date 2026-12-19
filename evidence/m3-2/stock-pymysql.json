@@ -1,0 +1,307 @@
+{
+ "frappe": "/benches/baseline/b/apps/frappe/frappe/__init__.py",
+ "database": "frappe.database.mariadb.database.MariaDBDatabase",
+ "driver": "pymysql.connections",
+ "cases": [
+  {
+   "case": "integer",
+   "query": "select 1",
+   "rows": [
+    [
+     [
+      "int",
+      "1"
+     ]
+    ]
+   ]
+  },
+  {
+   "case": "decimal",
+   "query": "select cast(1.25 as decimal(10,2))",
+   "rows": [
+    [
+     [
+      "float",
+      "1.25"
+     ]
+    ]
+   ]
+  },
+  {
+   "case": "datetime(6)",
+   "query": "select cast('2026-01-02 03:04:05.123456' as datetime(6))",
+   "rows": [
+    [
+     [
+      "datetime",
+      "datetime.datetime(2026, 1, 2, 3, 4, 5, 123456)"
+     ]
+    ]
+   ]
+  },
+  {
+   "case": "datetime",
+   "query": "select cast('2026-01-02 03:04:05' as datetime)",
+   "rows": [
+    [
+     [
+      "datetime",
+      "datetime.datetime(2026, 1, 2, 3, 4, 5)"
+     ]
+    ]
+   ]
+  },
+  {
+   "case": "date",
+   "query": "select cast('2026-01-02' as date)",
+   "rows": [
+    [
+     [
+      "date",
+      "datetime.date(2026, 1, 2)"
+     ]
+    ]
+   ]
+  },
+  {
+   "case": "time",
+   "query": "select timediff('10:00:00', '08:30:00')",
+   "rows": [
+    [
+     [
+      "timedelta",
+      "datetime.timedelta(seconds=5400)"
+     ]
+    ]
+   ]
+  },
+  {
+   "case": "null and empty",
+   "query": "select null, ''",
+   "rows": [
+    [
+     [
+      "NoneType",
+      "None"
+     ],
+     [
+      "str",
+      "''"
+     ]
+    ]
+   ]
+  },
+  {
+   "case": "unicode",
+   "query": "select 'نص عربي', 'ü'",
+   "rows": [
+    [
+     [
+      "str",
+      "'نص عربي'"
+     ],
+     [
+      "str",
+      "'ü'"
+     ]
+    ]
+   ]
+  },
+  {
+   "case": "binary",
+   "query": "select cast(x'00ff' as binary)",
+   "rows": [
+    [
+     [
+      "bytes",
+      "b'\\x00\\xff'"
+     ]
+    ]
+   ]
+  },
+  {
+   "case": "json",
+   "query": "select json_object('a', 1)",
+   "rows": [
+    [
+     [
+      "str",
+      "'{\"a\": 1}'"
+     ]
+    ]
+   ]
+  },
+  {
+   "case": "float",
+   "query": "select cast(1.5 as double)",
+   "rows": [
+    [
+     [
+      "float",
+      "1.5"
+     ]
+    ]
+   ]
+  },
+  {
+   "case": "bigint",
+   "query": "select 9223372036854775807",
+   "rows": [
+    [
+     [
+      "int",
+      "9223372036854775807"
+     ]
+    ]
+   ]
+  },
+  {
+   "case": "tinyint",
+   "query": "select cast(1 as signed) = 1",
+   "rows": [
+    [
+     [
+      "int",
+      "1"
+     ]
+    ]
+   ]
+  },
+  {
+   "case": "parameter text",
+   "query": "select %s",
+   "rows": [
+    [
+     [
+      "str",
+      "\"a'b\""
+     ]
+    ]
+   ]
+  },
+  {
+   "case": "parameter number",
+   "query": "select %s",
+   "rows": [
+    [
+     [
+      "float",
+      "1.5"
+     ]
+    ]
+   ]
+  },
+  {
+   "case": "parameter none",
+   "query": "select %s",
+   "rows": [
+    [
+     [
+      "NoneType",
+      "None"
+     ]
+    ]
+   ]
+  },
+  {
+   "case": "parameter tuple (IN list)",
+   "query": "select 2 in %s",
+   "rows": [
+    [
+     [
+      "int",
+      "1"
+     ]
+    ]
+   ]
+  },
+  {
+   "case": "percent without parameters",
+   "query": "select 'a%b'",
+   "rows": [
+    [
+     [
+      "str",
+      "'a%b'"
+     ]
+    ]
+   ]
+  },
+  {
+   "case": "doubled percent with a parameter",
+   "query": "select 'a%%b', %s",
+   "rows": [
+    [
+     [
+      "str",
+      "'a%b'"
+     ],
+     [
+      "str",
+      "'x'"
+     ]
+    ]
+   ]
+  },
+  {
+   "case": "dict parameter refused",
+   "query": "select %s",
+   "error": "TypeError",
+   "code": null
+  },
+  {
+   "case": "empty result",
+   "query": "select 1 from dual where 1 = 0",
+   "rows": []
+  },
+  {
+   "case": "syntax error",
+   "query": "selec 1",
+   "error": "ProgrammingError",
+   "code": 1064
+  },
+  {
+   "case": "unknown table",
+   "query": "select * from `tabNo Such Doctype`",
+   "error": "ProgrammingError",
+   "code": 1146
+  },
+  {
+   "case": "temporary table",
+   "query": "create temporary table rbench_m32 (name varchar(10) primary key)",
+   "rows": []
+  },
+  {
+   "case": "first insert",
+   "query": "insert into rbench_m32 values ('a')",
+   "rows": []
+  },
+  {
+   "case": "duplicate key",
+   "query": "insert into rbench_m32 values ('a')",
+   "error": "IntegrityError",
+   "code": 1062
+  },
+  {
+   "case": "read back",
+   "query": "select name from rbench_m32",
+   "rows": []
+  },
+  {
+   "case": "rows as dicts",
+   "query": "select 1 as one, 'x' as two",
+   "rows": [
+    {
+     "one": [
+      "int",
+      "1"
+     ],
+     "two": [
+      "str",
+      "'x'"
+     ]
+    }
+   ]
+  }
+ ]
+}

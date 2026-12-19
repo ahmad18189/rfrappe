@@ -7,8 +7,9 @@ name = "frappe"
 version = "0.0.0"
 description = "Prototype of the replacement frappe package backed by a Rust core. Not a usable framework."
 requires-python = ">=3.14"
-# Versions match the pinned reference (frappe:pyproject.toml:26,39).
-dependencies = ["PyMySQL==1.1.2", "Werkzeug==3.1.9"]
+# Versions match the pinned reference (frappe:pyproject.toml:26,29,39). mysqlclient is the
+# driver Frappe 16 uses unless a site sets use_mysqlclient: 0 (frappe:frappe/database/__init__.py:78-93).
+dependencies = ["mysqlclient==2.2.7", "PyMySQL==1.1.2", "Werkzeug==3.1.9"]
 
 [tool.maturin]
 manifest-path = "../crates/frappe-py/Cargo.toml"

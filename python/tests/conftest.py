@@ -16,9 +16,16 @@ ROOT = {
 TABLES = ("tabProbe Parent", "tabProbe Child")
 
 
-@pytest.fixture(scope="session")
-def site(tmp_path_factory):
-	"""A throwaway site: its own database and a sites directory with its config."""
+DRIVERS = {"mysqlclient": 1, "pymysql": 0}
+
+
+@pytest.fixture(scope="session", params=list(DRIVERS))
+def site(request, tmp_path_factory):
+	"""A throwaway site: its own database and a sites directory with its config.
+
+	Every probe runs once per driver: mysqlclient (Frappe 16's default) and PyMySQL
+	(`use_mysqlclient: 0`). The harness itself (setup and the observer) always uses PyMySQL.
+	"""
 	name = "proto.localhost"
 	db_name = "rbench_proto_" + uuid.uuid4().hex[:8]
 	sites_path = tmp_path_factory.mktemp("sites")
@@ -30,6 +37,7 @@ def site(tmp_path_factory):
 				"db_user": ROOT["user"],
 				"db_password": ROOT["password"],
 				"db_host": ROOT["host"],
+				"use_mysqlclient": DRIVERS[request.param],
 			}
 		)
 	)
@@ -44,7 +52,7 @@ def site(tmp_path_factory):
 			f"create table `{db_name}`.`tabProbe Child`"
 			" (name varchar(140) primary key, parent varchar(140), note varchar(140)) engine=InnoDB"
 		)
-	yield SimpleNamespace(name=name, sites_path=str(sites_path), db_name=db_name)
+	yield SimpleNamespace(name=name, sites_path=str(sites_path), db_name=db_name, driver=request.param)
 	with admin.cursor() as cursor:
 		cursor.execute(f"drop database `{db_name}`")
 	admin.close()

@@ -151,3 +151,18 @@ against mysqlclient before DBQ-01 work starts:
 - the prototype probes and the boundary-cost figures (measured with PyMySQL);
 - exception classes and error codes surfaced to apps (`MySQLdb.*`, not `pymysql.*`);
 - type conversion, escaping and fork behaviour, which mysqlclient does in C (libmariadb).
+
+### Redone on mysqlclient, 2026-12-19 (M3.2)
+
+The prototype now picks the driver as stock does and gives each the stock connection settings and
+conversions; the Rust core reads `IntegrityError` from the connection it holds, so it names no
+driver. Results in [evidence/m3-2](../../evidence/m3-2/README.md):
+
+- the probes pass on both drivers (25: 12 each, plus the import probe);
+- 28 query cases through stock `frappe.db.sql` and the prototype give the same values, types,
+  exception classes and MariaDB codes, on mysqlclient and on PyMySQL;
+- the boundary adds about 10 to 20 microseconds a call on mysqlclient, the same order as before.
+
+The three items above are done at the driver level. The architecture stands; nothing here reopens
+the decision.
+
