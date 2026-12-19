@@ -25,6 +25,114 @@ We built RFrappe as a contribution to the Frappe ecosystem, not a fork that comp
 We hope the Frappe team and community find it useful, and that it can one day become part of
 Frappe itself. Feedback, issues and reviews from Frappe developers are very welcome.
 
+## How it works
+
+RFrappe works in two stages. Today Rust builds a site and stock Frappe runs it. Later, Rust
+moves inside the running site.
+
+### Today: Rust builds the site
+
+```mermaid
+flowchart TD
+    A["frappe-new-site<br/><small>folders, config, database, user</small>"]:::rust
+    J["App JSON files<br/><small>DocTypes, records</small>"]:::data
+    H["Python helper<br/><small>reads hooks.py</small>"]:::py
+    S["frappe-schema<br/><small>tables, records, install steps</small>"]:::rust
+    D[("MariaDB<br/><small>same rows as stock</small>")]:::data
+    F["Stock Frappe<br/><small>serves Desk and the REST API</small>"]:::py
+    A --> S
+    J --> S
+    H --> S
+    S --> D
+    F --> D
+    classDef rust fill:#FAECE7,stroke:#993C1D,color:#712B13
+    classDef py fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+    classDef data fill:#EFEFEF,stroke:#5E5E5E,color:#444444
+```
+
+1. **`frappe-new-site`** does what `bench new-site` does: it creates the site's folders,
+   `site_config.json`, the database and its user, and also creates the encryption key.
+2. **`frappe-schema`** reads Frappe's own DocType and record JSON files. It creates every table
+   and writes the records a fresh install starts with: roles, countries, settings, the
+   Administrator, scheduled jobs and the rest. It follows stock Frappe's install order.
+3. **The Python helper** is a short script that only reads each app's `hooks.py`. Hooks are
+   Python code, so only Python can evaluate them
+   ([decision 0003](docs/decisions/0003-app-hooks.md)). Everything after that is Rust.
+4. **The result** is a database that matches a stock install table by table and row by row,
+   except for timestamps and random IDs ([evidence/m4](evidence/m4/README.md)).
+5. **Stock Frappe** then serves the site: Desk, sign-in, sessions, the REST API and tokens. A
+   site built by Rust signs in and completes its setup exactly as a stock site does.
+
+### Later: Rust runs inside the site
+
+```mermaid
+flowchart TD
+    R["HTTP request"]:::data
+    subgraph W["Python worker, same process model as Frappe"]
+        A["App code<br/><small>ERPNext, CRM, HRMS, unchanged</small>"]:::py
+        P["Thin frappe package<br/><small>the names apps import</small>"]:::py
+        C["frappe._core in Rust<br/><small>metadata, documents, transactions, permissions</small>"]:::rust
+        A --> P --> C
+    end
+    D[("MariaDB")]:::data
+    R --> A
+    C --> D
+    classDef rust fill:#FAECE7,stroke:#993C1D,color:#712B13
+    classDef py fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+    classDef data fill:#EFEFEF,stroke:#5E5E5E,color:#444444
+```
+
+- **App code stays as it is.** ERPNext, CRM, HRMS and other apps keep their Python and are
+  never changed.
+- **A thin `frappe` package** gives apps the names they import today, such as `frappe.get_doc`
+  and `Document`, so they work as before.
+- **`frappe._core`** is the Rust engine, loaded into each Python worker
+  ([decision 0001](docs/decisions/0001-http-and-worker-hosting.md)). It owns metadata, the order
+  of a document's steps, transactions and permissions. At each step it calls back into the app's
+  Python object, so an app's overrides still run
+  ([decision 0002](docs/decisions/0002-document-lifecycle-ownership.md)).
+
+A small prototype of this already works: one document insert inside one transaction that Rust
+owns, checked by 25 Python probes. Serving requests, the REST API, tokens and the full document
+lifecycle are not built yet.
+
+## Repository layout
+
+```
+rfrappe/
+├── crates/
+│   ├── frappe-core/            the Rust engine
+│   │   └── src/
+│   │       ├── schema.rs        DocType JSON → tables and columns
+│   │       ├── records.rs       record files → rows
+│   │       ├── controllers.rs   the parts of Frappe's controllers an install needs
+│   │       ├── password.rs      password hashes in stock Frappe's format
+│   │       ├── site.rs          site folders, config, database, user
+│   │       ├── txn.rs           transaction state
+│   │       └── bin/
+│   │           ├── frappe-schema.rs + frappe_schema/   builds a site's database
+│   │           └── frappe-new-site.rs                  creates a site
+│   ├── frappe-py/              frappe._core: the Rust engine as a Python module (PyO3)
+│   └── bench-protocol/         shared operation record, a copy of rbench's crate
+├── python/
+│   ├── frappe/                 the thin frappe package apps will import
+│   └── tests/                  the Python probes
+├── docs/
+│   ├── status.md               what works today and what doesn't
+│   └── decisions/              the recorded Python/Rust boundary decisions
+├── evidence/                   every comparison against stock Frappe
+│   ├── m3-2, m3-4, m3-5        driver checks, reuse inventory, size estimate
+│   ├── py-01                   which Frappe names ERPNext, CRM and HRMS use
+│   └── m4                      the empty-site work, step by step with outputs
+├── tools/                      rows-dump, schema-dump, singles-compare, proto-test, upstream
+├── baseline.json, baseline/    the pinned Frappe 16.66.0 reference
+├── .claude/                    the agent personas and skills used to build it
+└── Dockerfile, compose.yaml    the development stack
+```
+
+Each result counts only after it has been compared with stock Frappe at the pinned commits.
+The comparisons and their outputs are kept in `evidence/`.
+
 ## Try it
 
 RFrappe is developed in Docker. `docker compose up -d`, then:
