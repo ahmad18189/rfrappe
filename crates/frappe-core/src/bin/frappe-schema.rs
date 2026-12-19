@@ -16,6 +16,8 @@
 
 #[path = "frappe_schema/after_install.rs"]
 mod after_install;
+#[path = "frappe_schema/app_install.rs"]
+mod app_install;
 
 use frappe_core::controllers;
 use frappe_core::records::{self, Context, Meta, Row};
@@ -311,6 +313,102 @@ fn record_files(app: &Path, modules: &[String]) -> Vec<PathBuf> {
         walk(app.join(folder), &mut files);
     }
     files
+}
+
+/// `import_file_by_path` for one record file (frappe:frappe/modules/import_file.py:124-153), with
+/// what the record's controller changes on the way in. The DocType, if it was imported.
+pub(crate) fn import_record(
+    db: &mut Db,
+    metas: &HashMap<String, Meta>,
+    new_name: &mut dyn FnMut() -> String,
+    file: &Path,
+) -> Result<Option<String>, String> {
+    let mut doc: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap_or_default())
+        .map_err(|e| format!("{}: {e}", file.display()))?;
+    let doctype = doc
+        .get("doctype")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    if !metas.contains_key(&doctype) {
+        return Err(format!("{}: no DocType {doctype:?}", file.display()));
+    }
+    let name = doc
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let name = name.as_str();
+    if db.exists(&doctype, name) {
+        // import_file_by_path (frappe:frappe/modules/import_file.py:124-153): a record whose
+        // row is not older than its file is left alone. Otherwise import_doc replaces it.
+        let stored: Option<String> = db
+            .conn
+            .exec_first(
+                format!("select cast(`modified` as char) from `tab{doctype}` where `name` = ?"),
+                (name,),
+            )
+            .unwrap_or(None);
+        let file_modified = doc.get("modified").and_then(Value::as_str).unwrap_or("");
+        if stored.as_deref().is_some_and(|m| file_modified <= m) {
+            return Ok(None);
+        }
+        db.conn
+            .exec_drop(
+                format!("delete from `tab{doctype}` where `name` = ?"),
+                (name,),
+            )
+            .map_err(|e| e.to_string())?;
+        let children: Vec<String> = metas[&doctype]
+            .tables
+            .iter()
+            .map(|(_, c)| c.clone())
+            .collect();
+        for child in children {
+            db.conn
+                .exec_drop(
+                    format!("delete from `tab{child}` where `parenttype` = ? and `parent` = ?"),
+                    (doctype.clone(), name),
+                )
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    // What the controllers and `Document.insert` change on the way in (controllers.rs).
+    match doctype.as_str() {
+        "Sidebar" => {
+            let types: Vec<(String, Option<String>)> = db
+                .conn
+                .query("select `name`, `target_doctype` from `tabSidebar Item Type`")
+                .map_err(|e| e.to_string())?;
+            controllers::prepare_sidebar(&mut doc, &types.into_iter().collect());
+        }
+        "Workspace" => {
+            let markup = controllers::sanitize_workspace(&mut doc);
+            if !markup.is_empty() {
+                println!(
+                    "    note  Workspace {name}: {} string(s) with markup kept as is; \
+                     sanitize_html (nh3) is not ported",
+                    markup.len()
+                );
+            }
+        }
+        _ => {}
+    }
+    controllers::sync_autoname_field(&mut doc, &metas[&doctype])?;
+    let now = db.now();
+    let no_columns = |_: &str| Vec::new();
+    let mut ctx = Context {
+        metas,
+        columns: &no_columns,
+        now,
+        user: "Administrator".into(),
+        new_name,
+    };
+    let rows = records::import_rows(&doc, &mut ctx);
+    for row in &rows {
+        db.insert(row)?;
+    }
+    Ok(Some(doctype))
 }
 
 /// Statements of Frappe's bootstrap SQL file, comments dropped.
@@ -833,95 +931,13 @@ fn main() {
     println!("[5b] records from module folders: {}", record_files.len());
     let mut imported: Vec<(String, usize)> = Vec::new();
     for file in record_files {
-        let mut doc: Value =
-            serde_json::from_str(&std::fs::read_to_string(&file).unwrap_or_default())
-                .unwrap_or_else(|e| fail(format!("{}: {e}", file.display())));
-        let doctype = doc
-            .get("doctype")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string();
-        if !metas.contains_key(&doctype) {
-            fail(format!("{}: no DocType {doctype:?}", file.display()));
-        }
-        let name = doc
-            .get("name")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string();
-        let name = name.as_str();
-        if db.exists(&doctype, name) {
-            // import_file_by_path (frappe:frappe/modules/import_file.py:124-153): a record whose
-            // row is not older than its file is left alone. Otherwise import_doc replaces it.
-            let stored: Option<String> = db
-                .conn
-                .exec_first(
-                    format!("select cast(`modified` as char) from `tab{doctype}` where `name` = ?"),
-                    (name,),
-                )
-                .unwrap_or(None);
-            let file_modified = doc.get("modified").and_then(Value::as_str).unwrap_or("");
-            if stored.as_deref().is_some_and(|m| file_modified <= m) {
-                continue;
+        let imported_doctype =
+            import_record(&mut db, &metas, &mut new_name, &file).unwrap_or_else(|e| fail(e));
+        if let Some(doctype) = imported_doctype {
+            match imported.iter_mut().find(|(d, _)| *d == doctype) {
+                Some((_, n)) => *n += 1,
+                None => imported.push((doctype, 1)),
             }
-            db.conn
-                .exec_drop(
-                    format!("delete from `tab{doctype}` where `name` = ?"),
-                    (name,),
-                )
-                .unwrap_or_else(|e| fail(e.to_string()));
-            let children: Vec<String> = metas[&doctype]
-                .tables
-                .iter()
-                .map(|(_, c)| c.clone())
-                .collect();
-            for child in children {
-                db.conn
-                    .exec_drop(
-                        format!("delete from `tab{child}` where `parenttype` = ? and `parent` = ?"),
-                        (doctype.clone(), name),
-                    )
-                    .unwrap_or_else(|e| fail(e.to_string()));
-            }
-        }
-        // What the controllers and `Document.insert` change on the way in (controllers.rs).
-        match doctype.as_str() {
-            "Sidebar" => {
-                let types: Vec<(String, Option<String>)> = db
-                    .conn
-                    .query("select `name`, `target_doctype` from `tabSidebar Item Type`")
-                    .unwrap_or_else(|e| fail(e.to_string()));
-                controllers::prepare_sidebar(&mut doc, &types.into_iter().collect());
-            }
-            "Workspace" => {
-                let markup = controllers::sanitize_workspace(&mut doc);
-                if !markup.is_empty() {
-                    println!(
-                        "    note  Workspace {name}: {} string(s) with markup kept as is; \
-                         sanitize_html (nh3) is not ported",
-                        markup.len()
-                    );
-                }
-            }
-            _ => {}
-        }
-        controllers::sync_autoname_field(&mut doc, &metas[&doctype]).unwrap_or_else(|e| fail(e));
-        let now = db.now();
-        let no_columns = |_: &str| Vec::new();
-        let mut ctx = Context {
-            metas: &metas,
-            columns: &no_columns,
-            now,
-            user: "Administrator".into(),
-            new_name: &mut new_name,
-        };
-        let rows = records::import_rows(&doc, &mut ctx);
-        for row in &rows {
-            db.insert(row).unwrap_or_else(|e| fail(e));
-        }
-        match imported.iter_mut().find(|(d, _)| *d == doctype) {
-            Some((_, n)) => *n += 1,
-            None => imported.push((doctype, 1)),
         }
     }
     for (doctype, n) in &imported {
@@ -939,17 +955,43 @@ fn main() {
     if add.is_none() {
         init_singles(&mut db, &metas, &mut new_name).unwrap_or_else(|e| fail(e));
     }
+    // What only Python can evaluate (decision 0003): the hooks, the version, Flow's tools and
+    // skills. A full run needs the bench's Python.
+    let flag = |name: &str| {
+        args.iter()
+            .position(|a| a == name)
+            .and_then(|i| args.get(i + 1))
+            .cloned()
+            .unwrap_or_else(|| fail(format!("installing Frappe needs {name}")))
+    };
+    let inputs = if add.is_none() {
+        install_inputs(&flag("--python"), &app).unwrap_or_else(|e| fail(e))
+    } else {
+        Value::Null
+    };
+    // add_to_installed_apps and Portal Settings.sync_menu (frappe:frappe/installer.py:368-371).
+    if add.is_none() {
+        let mut install = app_install::Install {
+            db: &mut db,
+            metas: &metas,
+            new_name: &mut new_name,
+            app: &app,
+            app_name: "frappe",
+            inputs: &inputs,
+            written: Vec::new(),
+        };
+        install.add_to_installed_apps().unwrap_or_else(|e| fail(e));
+        install.sync_portal_menu().unwrap_or_else(|e| fail(e));
+        let summary: Vec<String> = install
+            .written
+            .iter()
+            .map(|(d, n)| format!("{d} x{n}"))
+            .collect();
+        println!("    apps   {}", summary.join(", "));
+    }
     // after_install (BOT-04 piece 4): needs the hooks, which Python evaluates (decision 0003), and
     // the Administrator password, read from a file so it is never on a command line.
     if add.is_none() {
-        let flag = |name: &str| {
-            args.iter()
-                .position(|a| a == name)
-                .and_then(|i| args.get(i + 1))
-                .cloned()
-                .unwrap_or_else(|| fail(format!("after_install needs {name}")))
-        };
-        let python = flag("--python");
         let password_file = flag("--admin-password-file");
         let password = std::fs::read_to_string(&password_file)
             .map(|s| s.trim_end_matches(['\n', '\r']).to_string())
@@ -957,17 +999,61 @@ fn main() {
         if password.is_empty() {
             fail(format!("{password_file} is empty"));
         }
-        let hooks = app_hooks(&python, &app).unwrap_or_else(|e| fail(e));
-        let inputs = after_install::Inputs {
-            hooks: &hooks,
+        let users = after_install::Inputs {
+            hooks: &inputs["hooks"],
             admin_password: &password,
         };
-        after_install::after_install(&mut db, &metas, &app, &mut new_name, &inputs)
+        after_install::after_install(&mut db, &metas, &app, &mut new_name, &users)
             .unwrap_or_else(|e| fail(e));
+        // The other after_install hooks: Flow's role, tools and skills (BOT-04 piece 5).
+        let mut install = app_install::Install {
+            db: &mut db,
+            metas: &metas,
+            new_name: &mut new_name,
+            app: &app,
+            app_name: "frappe",
+            inputs: &inputs,
+            written: Vec::new(),
+        };
+        install.flow_after_install().unwrap_or_else(|e| fail(e));
+        let summary: Vec<String> = install
+            .written
+            .iter()
+            .map(|(d, n)| format!("{d} x{n}"))
+            .collect();
+        println!("    flow   {}", summary.join(", "));
     }
     // after_install's geo data and languages, then set_all_patches_as_completed (BOT-04 piece 2).
     if add.is_none() {
         install_data(&mut db, &metas, &app, &mut new_name).unwrap_or_else(|e| fail(e));
+    }
+    // after_app_install, sync_jobs, fixtures, customizations, dashboards (frappe:frappe/installer.py:
+    // 379-388), then _new_site's toggle_scheduler (`:115`) (BOT-04 piece 5).
+    if add.is_none() {
+        let mut install = app_install::Install {
+            db: &mut db,
+            metas: &metas,
+            new_name: &mut new_name,
+            app: &app,
+            app_name: "frappe",
+            inputs: &inputs,
+            written: Vec::new(),
+        };
+        install.after_app_install().unwrap_or_else(|e| fail(e));
+        install.sync_jobs().unwrap_or_else(|e| fail(e));
+        install
+            .fixtures_and_customizations(&module_names)
+            .unwrap_or_else(|e| fail(e));
+        install
+            .sync_dashboards(&module_names)
+            .unwrap_or_else(|e| fail(e));
+        install.toggle_scheduler().unwrap_or_else(|e| fail(e));
+        let summary: Vec<String> = install
+            .written
+            .iter()
+            .map(|(d, n)| format!("{d} x{n}"))
+            .collect();
+        println!("    tail   {}", summary.join(", "));
     }
     let tables = db.tables().len();
     println!(
@@ -1427,25 +1513,27 @@ fn security_txt(db: &mut Db) -> Result<String, String> {
     ))
 }
 
-/// The app's `hooks.py` as Python evaluates it (decision 0003): every public name whose value is
-/// plain data, as JSON. Only Frappe is installed here, so no merging across apps is needed yet.
-fn app_hooks(python: &str, app: &Path) -> Result<Value, String> {
+/// What installing the app needs that only Python can evaluate, from `install_inputs.py` run
+/// with the bench's Python (decision 0003).
+fn install_inputs(python: &str, app: &Path) -> Result<Value, String> {
     let apps_dir = app
         .parent()
-        .ok_or("the frappe package folder has no parent")?;
-    let script = "import importlib, json, sys\n\
-        sys.path.insert(0, sys.argv[1])\n\
-        m = importlib.import_module('frappe.hooks')\n\
-        plain = (str, int, float, bool, list, dict, tuple, type(None))\n\
-        print(json.dumps({k: v for k, v in vars(m).items() if not k.startswith('_') and isinstance(v, plain)}))";
+        .and_then(Path::parent)
+        .ok_or("the app folder has no apps folder")?;
+    let name = app
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or("the app folder has no name")?;
     let out = std::process::Command::new(python)
-        .args(["-I", "-c", script])
+        .args(["-I", "-c", include_str!("frappe_schema/install_inputs.py")])
         .arg(apps_dir)
+        .arg(name)
+        .current_dir(std::env::temp_dir())
         .output()
         .map_err(|e| format!("{python}: {e}"))?;
     if !out.status.success() {
         return Err(format!(
-            "evaluating hooks.py failed: {}",
+            "install_inputs.py failed: {}",
             String::from_utf8_lossy(&out.stderr)
                 .lines()
                 .last()
@@ -1453,6 +1541,6 @@ fn app_hooks(python: &str, app: &Path) -> Result<Value, String> {
         ));
     }
     let text = String::from_utf8_lossy(&out.stdout);
-    let line = text.lines().last().unwrap_or("");
-    serde_json::from_str(line).map_err(|e| format!("hooks.py output: {e}"))
+    serde_json::from_str(text.lines().last().unwrap_or(""))
+        .map_err(|e| format!("install_inputs.py output: {e}"))
 }

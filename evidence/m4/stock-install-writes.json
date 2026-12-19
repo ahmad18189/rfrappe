@@ -1,0 +1,709 @@
+[
+ [
+  "before_install (frappe/utils/install.py)",
+  "insert",
+  "tabDocType",
+  "",
+  8
+ ],
+ [
+  "before_install (frappe/utils/install.py)",
+  "insert",
+  "tabDocField",
+  "",
+  261
+ ],
+ [
+  "before_install (frappe/utils/install.py)",
+  "update",
+  "tabDocType",
+  "",
+  16
+ ],
+ [
+  "before_install (frappe/utils/install.py)",
+  "insert",
+  "tabDocPerm",
+  "",
+  4
+ ],
+ [
+  "before_install (frappe/utils/install.py)",
+  "insert",
+  "tabDocType Link",
+  "",
+  14
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabDocType",
+  "",
+  325
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabDocField",
+  "",
+  3547
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabDocPerm",
+  "",
+  347
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabRole",
+  "frappe/core/doctype/doctype/doctype.py:make_module_and_roles",
+  29
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "update",
+  "tabDocType",
+  "",
+  649
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabDocType Link",
+  "",
+  38
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabPermission Type",
+  "",
+  1
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabCustom Field",
+  "frappe/custom/doctype/custom_field/custom_field.py:create_custom_field",
+  3
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "update",
+  "tabPermission Type",
+  "",
+  1
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabDocType State",
+  "",
+  21
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabDocType Action",
+  "",
+  5
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabModule Def",
+  "frappe/core/doctype/doctype/doctype.py:make_module_and_roles",
+  13
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabPage",
+  "",
+  15
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabHas Role",
+  "",
+  25
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "update",
+  "tabPage",
+  "",
+  15
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabReport",
+  "",
+  9
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "update",
+  "tabReport",
+  "",
+  9
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabWeb Form",
+  "",
+  3
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabWeb Form Field",
+  "",
+  13
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "update",
+  "tabWeb Form",
+  "",
+  3
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabWebsite Theme",
+  "",
+  1
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "update",
+  "tabWebsite Theme",
+  "",
+  1
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabWeb Template",
+  "",
+  23
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "update",
+  "tabWeb Template",
+  "",
+  23
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabWeb Template Field",
+  "",
+  153
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabWorkspace",
+  "",
+  9
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabWorkspace Number Card",
+  "",
+  9
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabWorkspace Chart",
+  "",
+  4
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabWorkspace Link",
+  "",
+  73
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "update",
+  "tabWorkspace",
+  "",
+  8
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabSidebar",
+  "",
+  14
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabSidebar Item",
+  "",
+  165
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "update",
+  "tabSidebar",
+  "",
+  14
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabSidebar Item Type",
+  "",
+  9
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "update",
+  "tabSidebar Item Type",
+  "",
+  9
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabWorkspace Shortcut",
+  "",
+  9
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabPrint Style",
+  "",
+  5
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "update",
+  "tabPrint Style",
+  "",
+  5
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabDock",
+  "",
+  1
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "insert",
+  "tabDock Item",
+  "",
+  14
+ ],
+ [
+  "sync_for (frappe/model/sync.py)",
+  "update",
+  "tabDock",
+  "",
+  1
+ ],
+ [
+  "add_module_defs (frappe/installer.py)",
+  "insert",
+  "tabModule Def",
+  "",
+  4
+ ],
+ [
+  "add_to_installed_apps (frappe/installer.py)",
+  "insert",
+  "tabDefaultValue",
+  "",
+  1
+ ],
+ [
+  "init_singles (frappe/installer.py)",
+  "delete",
+  "__Auth",
+  "",
+  6
+ ],
+ [
+  "init_singles (frappe/installer.py)",
+  "delete",
+  "tabSingles",
+  "",
+  32
+ ],
+ [
+  "init_singles (frappe/installer.py)",
+  "insert",
+  "tabSingles",
+  "",
+  553
+ ],
+ [
+  "init_singles (frappe/installer.py)",
+  "insert",
+  "tabDefaultValue",
+  "frappe/core/doctype/system_settings/system_settings.py:set_defaults",
+  69
+ ],
+ [
+  "init_singles (frappe/installer.py)",
+  "delete",
+  "tabSingles",
+  "frappe/custom/doctype/customize_form/customize_form.py:on_update",
+  1
+ ],
+ [
+  "init_singles (frappe/installer.py)",
+  "delete",
+  "tabCustomize Form Field",
+  "frappe/custom/doctype/customize_form/customize_form.py:on_update",
+  1
+ ],
+ [
+  "add_to_installed_apps (frappe/installer.py)",
+  "delete",
+  "tabSingles",
+  "frappe/core/doctype/installed_applications/installed_applications.py:update_versions",
+  2
+ ],
+ [
+  "add_to_installed_apps (frappe/installer.py)",
+  "insert",
+  "tabSingles",
+  "frappe/core/doctype/installed_applications/installed_applications.py:update_versions",
+  8
+ ],
+ [
+  "add_to_installed_apps (frappe/installer.py)",
+  "delete",
+  "tabInstalled Application",
+  "frappe/core/doctype/installed_applications/installed_applications.py:update_versions",
+  1
+ ],
+ [
+  "add_to_installed_apps (frappe/installer.py)",
+  "insert",
+  "tabInstalled Application",
+  "frappe/core/doctype/installed_applications/installed_applications.py:update_versions",
+  1
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "insert",
+  "tabUser Type",
+  "",
+  2
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "delete",
+  "__Auth",
+  "",
+  2
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "insert",
+  "tabUser",
+  "frappe/core/doctype/user/user.py:db_insert",
+  2
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "insert",
+  "tabHas Role",
+  "",
+  2
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "insert",
+  "tabNotification Settings",
+  "frappe/desk/doctype/notification_settings/notification_settings.py:create_notification_settings",
+  2
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "delete",
+  "tabDefaultValue",
+  "frappe/core/doctype/user/user.py:on_update",
+  8
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "insert",
+  "tabWorkflow State",
+  "",
+  3
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "insert",
+  "tabWorkflow Action Master",
+  "",
+  3
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "insert",
+  "tabEmail Unsubscribe",
+  "",
+  2
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "insert",
+  "tabFile",
+  "frappe/core/doctype/file/utils.py:make_home_folder",
+  2
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "insert",
+  "tabCountry",
+  "frappe/geo/doctype/country/country.py:import_country_and_currency",
+  1
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "insert",
+  "tabCurrency",
+  "frappe/geo/doctype/country/country.py:import_country_and_currency",
+  1
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "update",
+  "tabCurrency",
+  "frappe/geo/doctype/currency/currency.py:enable_default_currencies",
+  1
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "insert",
+  "tabLanguage",
+  "frappe/core/doctype/language/language.py:sync_languages",
+  82
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "delete",
+  "tabSingles",
+  "",
+  2
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "insert",
+  "tabSingles",
+  "",
+  37
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "delete",
+  "__Auth",
+  "frappe/core/doctype/user/user.py:add_roles",
+  1
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "update",
+  "tabUser",
+  "frappe/core/doctype/user/user.py:add_roles",
+  1
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "delete",
+  "tabUser Role Profile",
+  "frappe/core/doctype/user/user.py:add_roles",
+  1
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "delete",
+  "tabHas Role",
+  "frappe/core/doctype/user/user.py:add_roles",
+  1
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "update",
+  "tabHas Role",
+  "frappe/core/doctype/user/user.py:add_roles",
+  1
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "insert",
+  "tabHas Role",
+  "frappe/core/doctype/user/user.py:add_roles",
+  28
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "delete",
+  "tabBlock Module",
+  "frappe/core/doctype/user/user.py:add_roles",
+  1
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "delete",
+  "tabUser Email",
+  "frappe/core/doctype/user/user.py:add_roles",
+  1
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "delete",
+  "tabDefaultValue",
+  "frappe/core/doctype/user/user.py:add_roles",
+  1
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "delete",
+  "tabUser Social Login",
+  "frappe/core/doctype/user/user.py:add_roles",
+  1
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "insert",
+  "__Auth",
+  "",
+  1
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "insert",
+  "tabDefaultValue",
+  "",
+  1
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "delete",
+  "tabNavbar Item",
+  "",
+  2
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "insert",
+  "tabNavbar Item",
+  "",
+  3
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "insert",
+  "tabNotification Type",
+  "frappe/desk/doctype/notification_type/notification_type.py:install_notification_types",
+  5
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "insert",
+  "tabNotification",
+  "frappe/email/doctype/notification/notification.py:create_notifications",
+  2
+ ],
+ [
+  "after_install (frappe/utils/install.py)",
+  "insert",
+  "tabNotification Recipient",
+  "frappe/email/doctype/notification/notification.py:create_notifications",
+  2
+ ],
+ [
+  "install_app (frappe/installer.py)",
+  "insert",
+  "tabFlow Tool",
+  "frappe/flow/lib/agent.py:_ensure_tool",
+  25
+ ],
+ [
+  "install_app (frappe/installer.py)",
+  "insert",
+  "tabFlow Skill",
+  "frappe/flow/doctype/flow_skill/flow_skill.py:_ensure_skill",
+  1
+ ],
+ [
+  "set_all_patches_as_completed (frappe/installer.py)",
+  "insert",
+  "tabPatch Log",
+  "",
+  326
+ ],
+ [
+  "sync_jobs (scheduled_job_type/scheduled_job_type.py)",
+  "insert",
+  "tabScheduled Job Type",
+  "frappe/core/doctype/scheduled_job_type/scheduled_job_type.py:insert_single_event",
+  43
+ ],
+ [
+  "sync_dashboards (frappe/utils/dashboard.py)",
+  "insert",
+  "tabDashboard Chart",
+  "",
+  6
+ ],
+ [
+  "sync_dashboards (frappe/utils/dashboard.py)",
+  "update",
+  "tabDashboard Chart",
+  "",
+  6
+ ],
+ [
+  "sync_dashboards (frappe/utils/dashboard.py)",
+  "insert",
+  "tabNumber Card",
+  "",
+  10
+ ],
+ [
+  "sync_dashboards (frappe/utils/dashboard.py)",
+  "update",
+  "tabNumber Card",
+  "",
+  10
+ ],
+ [
+  "_new_site (frappe/installer.py)",
+  "delete",
+  "tabSingles",
+  "",
+  1
+ ],
+ [
+  "_new_site (frappe/installer.py)",
+  "insert",
+  "tabSingles",
+  "",
+  1
+ ]
+]

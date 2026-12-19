@@ -101,6 +101,13 @@ the setup-wizard default, navbar items, notification types and templates. 83 of 
 identical to two stock installs, `__Auth` the same shape with a password that verifies, and all
 6,040 rows of M4.2 and pieces 1-4 identical (`users-compare-final.txt`, `STEPS.md` step 16).
 
+## M4.3: initial records, piece 5
+
+The rest of `install_app` and `_new_site`: the installed-apps record, Flow's built-in tools and
+skill, 43 scheduled job types, the dashboards and the scheduler switch. 86 of 86 rows identical
+to two stock installs; all 6,126 compared rows, all Singles and defaults, and the row count of
+every one of the 295 tables equal (`install-compare-final.txt`, `STEPS.md` step 17).
+
 ## Files
 
 - [STEPS.md](STEPS.md): each step with its command and output.
@@ -123,6 +130,10 @@ identical to two stock installs, `__Auth` the same shape with a password that ve
   [stock-after-install-writes.json](stock-after-install-writes.json), [users-run.log](users-run.log),
   [users-compare.sh](users-compare.sh), [users-check.py](users-check.py),
   [users-compare-final.txt](users-compare-final.txt): M4.3 piece 4.
+- [record_writes.py](record_writes.py), [stock-install-writes.json](stock-install-writes.json),
+  [install-run.log](install-run.log), [install-compare.sh](install-compare.sh),
+  [install-check.py](install-check.py), [install-compare-final.txt](install-compare-final.txt):
+  M4.3 piece 5.
 - [stock-rows.json.gz](stock-rows.json.gz), [rust-rows.json.gz](rust-rows.json.gz): the rows,
   in `tools/rows-dump` form; [rows-run.log](rows-run.log): the run that wrote them.
 - [rows-compare-history.txt](rows-compare-history.txt): the three rows comparisons in order

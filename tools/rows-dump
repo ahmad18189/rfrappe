@@ -86,6 +86,16 @@ TABLES = {
 	"Notification Type": "name",
 	"Notification": "name",
 	"Notification Recipient": "auto",
+	# BOT-04 piece 5: the rest of install_app. Scheduled Job Type is named by hash, so it is keyed
+	# by its method (frappe:frappe/core/doctype/scheduled_job_type/scheduled_job_type.json).
+	"Installed Application": "child",
+	"Scheduled Job Type": "field:method",
+	"Flow Tool": "name",
+	"Flow Skill": "name",
+	"Dashboard Chart": "name",
+	"Dashboard Chart Field": "auto",
+	"Dashboard Chart Link": "auto",
+	"Number Card": "name",
 }
 
 HASH = re.compile(r"^[0-9a-z]{10}$")
@@ -104,9 +114,10 @@ NO_TIMES_IN_FILE = {("DocType", "MCP Access Role"), ("Workspace", "Flow")}
 # Records stock creates at install rather than imports: creation and modified are install times.
 CREATED_AT_INSTALL = {"Module Def", "Custom Field", "Role", "Country", "Currency", "Language", "Patch Log",
 	"User Type", "User", "Notification Settings", "Workflow State", "Workflow Action Master",
-	"Email Unsubscribe", "File", "Notification Type", "Notification"}
+	"Email Unsubscribe", "File", "Notification Type", "Notification", "Scheduled Job Type", "Flow Tool",
+	"Flow Skill"}
 # Child rows of records created at install: their creation is the install's time as well.
-CHILD_CREATED_AT_INSTALL = {"Navbar Item", "Notification Recipient", "Has Role"}
+CHILD_CREATED_AT_INSTALL = {"Navbar Item", "Notification Recipient", "Has Role", "Installed Application"}
 
 
 def is_volatile(table, column, kind, key):

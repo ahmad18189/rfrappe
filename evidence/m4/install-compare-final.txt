@@ -1,0 +1,22 @@
+=== stock core-ref vs Rust, piece 5 tables
+rows: compared 86, identical 86; differences: 0
+=== stock core-ref vs Rust, all rows-dump tables
+rows: compared 6126, identical 6126; differences: 0
+=== stock core-ref vs Rust, DefaultValue, Singles, row counts
+DefaultValue: stock 71, Rust 71; only in stock []; only in Rust []; differ []
+Singles of System Settings, Installed Applications, Portal Settings, Desktop Settings: stock 121, Rust 121; differ []
+tables: stock 295, Rust 295; row counts differ in []
+=== stock core-ref4 vs Rust, piece 5 tables
+rows: compared 86, identical 86; differences: 0
+=== stock core-ref4 vs Rust, all rows-dump tables
+rows: compared 6126, identical 6126; differences: 0
+=== stock core-ref4 vs Rust, DefaultValue, Singles, row counts
+DefaultValue: stock 71, Rust 71; only in stock []; only in Rust []; differ []
+Singles of System Settings, Installed Applications, Portal Settings, Desktop Settings: stock 121, Rust 121; differ []
+tables: stock 295, Rust 295; row counts differ in []
+=== all Singles and __default defaults, stock core-ref vs Rust
+Singles rows compared 503, DefaultValue __default rows compared 70; differences: 0
+=== all Singles and __default defaults, stock core-ref4 vs Rust
+Singles rows compared 503, DefaultValue __default rows compared 70; differences: 0
+=== stock core-ref vs stock core-ref4, all rows-dump tables
+rows: compared 6126, identical 6126; differences: 0

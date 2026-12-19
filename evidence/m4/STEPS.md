@@ -410,3 +410,48 @@ made at install have install times.
 
 Planted checks: Guest's user type set to System User, Administrator's System Manager role
 removed, and a help item's route changed were reported as 3 differences.
+
+## Step 17: initial records, piece 5 (the rest of `install_app` and `_new_site`)
+
+The last writes of a stock `new-site`. `record_writes.py` ran one more stock install (core-ref9)
+and recorded every insert, update and delete with the install step and controller that made it
+(`stock-install-writes.json`). After the users of step 16, these wrote rows:
+
+| Step | Rows | Rule ported | Source |
+| --- | --- | --- | --- |
+| `add_to_installed_apps` | DefaultValue 1, Installed Application 1 | `installed_apps` global default; `update_versions`: version from `__version__`, branch from git, setup wizard flags; `setup_complete` written with `set_single_value` (with `modified_by`) | frappe:frappe/installer.py:368,402-413; frappe:frappe/core/doctype/installed_applications/installed_applications.py:29-70; frappe:frappe/utils/change_log.py:105-164 |
+| `sync_builtin_assistant` (an `after_install` hook, run again by `sync_assistant_skills`) | Flow Tool 25, Flow Skill 1 | Flow's built-in tools as Imported tools; the app's `skills/*/SKILL.md`; the Assistant agent needs an enabled Flow Model, which a new site has none of | frappe:frappe/flow/assistant/assistant.py:96-132; frappe:frappe/flow/tools/builtins.py:1367-1372; frappe:frappe/flow/lib/agent.py:173-238; frappe:frappe/flow/doctype/flow_skill/flow_skill.py:164-225 |
+| `sync_jobs` | Scheduled Job Type 43 | one per `scheduler_events` method that resolves; frequency from the event name, `create_log` for all but All and Cron | frappe:frappe/core/doctype/scheduled_job_type/scheduled_job_type.py:55-58,224-315 |
+| `sync_dashboards` | Dashboard Chart 6, Number Card 10 | imported like the record files of step 13 (the import is now one function for both) | frappe:frappe/utils/dashboard.py:96-127 |
+| `toggle_scheduler` | Singles | `enable_scheduler` 0: the site did not exist before | frappe:frappe/installer.py:26-37,73-77,115 |
+
+Python evaluates what only Python can (`install_inputs.py`, decision 0003): the hooks, Frappe's
+`__version__`, the built-in tools' definitions (each is a Python object), whether each scheduler
+method resolves, and the skill's frontmatter, read with Flow's own loader. Rust writes the rows.
+
+Hooks that write nothing on a new Frappe site are checked for it, and the tool stops if their
+inputs would make them write: `Portal Settings.sync_menu` (no `standard_portal_menu_items`),
+`ensure_flow_role` (Flow User exists), `create_desktop_icons_for_app` (Desktop Settings is not on
+Desktop Icons), Studio's `after_app_install` (no exported Studio apps), `sync_agents`,
+`sync_tools` and `sync_triggers` (no hooks), `sync_fixtures`, `sync_customizations` and
+`after_sync` (no folders or hooks). One install hook is not about records:
+`frappe.flow.daemon.lifecycle.after_install` writes `flow_server_secret` to `site_config.json`
+(site files, BOT-01) and starts the flow daemon (a process). The tool prints that it skips it.
+
+`tools/rows-dump` gained the piece 5 tables. Scheduled Job Type is named by hash, so it is keyed
+by its method.
+
+    install-compare-final.txt:
+    stock core-ref vs Rust, piece 5 tables:   rows compared 86, identical 86; differences: 0
+    stock core-ref4 vs Rust, piece 5 tables:  rows compared 86, identical 86; differences: 0
+    stock vs Rust, all rows-dump tables:       6,126 of 6,126 identical (both references)
+    DefaultValue: 71 of 71 equal; Singles of the four doctypes written here: 121 of 121 equal
+    all Singles and __default defaults:        503 and 70 equal (both references)
+    row count of every table:                  295 tables, all equal (both references)
+    stock core-ref vs stock core-ref4:         6,126 of 6,126 identical
+
+Planted checks: a job's frequency changed, a Flow Tool removed and the Installed Application's
+branch changed were reported as 3 differences.
+
+With this step every table of a Rust-built Frappe database has the same number of rows as a
+stock install's, and every compared row is identical.
