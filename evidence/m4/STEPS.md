@@ -108,3 +108,126 @@ Planted differences, to show the comparison catches them (each exits 1):
 Started 07:45:56 UTC, schema matched at 07:56, write-up after. This is Claude's time on the
 easiest kind of piece (pure, declarative, with an exact oracle), so it is not an engineer's rate
 and the M3.5 estimate is not rerun from it. See the README.
+
+# M4.2: the metadata rows
+
+## Step 7: what stock writes, and what varies
+
+`tools/rows-dump` keys rows by what identifies them: a DocType or Module Def by name, a child
+row by (parenttype, parent, parentfield, idx), because child names are random.
+
+    stock install 1: DocType 333, DocField 3808, DocPerm 351, DocType Action 5, DocType Link 52,
+                     DocType State 21, Module Def 17, Custom Field 3, Permission Type 1
+    stock install 2: the same counts
+
+Columns that differ between the two stock installs (`--volatile`): child `name` (a random
+10-character hash), child `modified` (the install time), and `creation` of rows made at install
+(Module Def, Custom Field, and MCP Access Role, whose file has no times). Everything else is
+equal. These, and only these, are compared by shape instead of value:
+
+    stock vs stock: rows compared 4591, identical 4591; differences: 0
+
+## Step 8: how stock writes a DocType's rows (pinned source)
+
+- `import_doc` inserts the file as a document with validation off
+  (`frappe:frappe/modules/import_file.py:214-251`), then puts back the file's `modified` and
+  stores `migration_hash`, the md5 of the file (`:164-178`).
+- No defaults during an import (`frappe:frappe/model/document.py:1352-1354`). Values pass through
+  `get_valid_dict` (`:2611-2694`): Check to 0/1, Int and Float coerced, empty dates to NULL.
+- For the DocType tables NULLs are left out of the INSERT (`DOCTYPES_FOR_DOCTYPE`, `:94`), so the
+  column default applies, and the columns are the table's own at that moment
+  (`frappe:frappe/model/meta.py:258-273`). A row written before its table is widened gets the
+  new columns' defaults.
+- Children take the parent's creation and owner, and the install time as `modified`
+  (`set_user_and_timestamp`, `:1039-1064`).
+- Module Def rows come from `make_module_and_roles` during the sync
+  (`frappe:frappe/core/doctype/doctype/doctype.py:2092-2124`), the rest from `add_module_defs`
+  after it (`frappe:frappe/installer.py:352-366`).
+
+## Step 9: the Rust code and the first comparison
+
+`crates/frappe-core/src/records.rs` (pure: document and current columns in, rows out); the tool
+writes each DocType's rows before syncing its table, as stock does.
+
+    [6] done in 30.4s: ... 4951 statements, 4587 rows
+    rows: compared 4587, identical 4583; differences: 20
+
+16 differences sat on four DocType rows: Role and Has Role had the column defaults where stock
+had the file's values, Form Tour and Form Tour Step the reverse. Stock's own import order
+(recorded with the import replaced by a recorder) did not explain it. A MariaDB general query
+log of one stock install did: the first file imported is DocType State, not DocField.
+
+The cause is Frappe's `before_install` hook (`frappe:frappe/utils/install.py:13-22`). It reloads
+DocType State, DocField, DocPerm, DocType Action, DocType Link, Form Tour Step, Form Tour and
+DocType before `sync_for` starts, and the sync then skips them because their hash matches.
+
+## Step 10: final comparison
+
+With that order, plus the Permission Type record and its three Custom Fields (named, placed and
+numbered as the Custom Field controller does, `frappe:frappe/custom/doctype/custom_field/custom_field.py:131-193`):
+
+    [6] done in 31.3s: 280 created, 7 altered, 35 keys; 295 tables; 4955 statements, 4591 rows
+    tables: reference 293, candidate 293, identical 293; differences: 0
+    rows, stock install 1 vs Rust: compared 4591, identical 4591; differences: 0
+    rows, stock install 2 vs Rust: compared 4591, identical 4591; differences: 0
+    rows, stock install 3 vs Rust: compared 4591, identical 4591; differences: 0
+
+Planted differences, each caught (exit 1):
+
+    DocType ToDo: modified '2024-03-23 16:03:58.758787' != '2024-03-23 16:03:58'
+    DocField DocType/ToDo/fields/2: label 'Status' != 'State'
+    DocPerm DocType/ToDo/permissions/1: name '7j5h9lf34q' != 'NOT-A-HASH'
+    Module Def: missing row Geo
+
+## Step 11: a DocType made in Chrome, then edited
+
+On a stock test site (core-ref3, served by stock bench, developer mode on, signed in as
+Administrator) the DocType **M4 Demo Note** was created in Desk as a standard DocType, with six
+fields. Stock wrote `frappe/desk/doctype/m4_demo_note/m4_demo_note.json`. Rust imported that
+file into its own database with `frappe-schema ... --add FILE`.
+
+The copy Desk made differs from the imported copy, and that is stock's own behaviour, not Rust's:
+Desk creates the table at the first save, before any field exists, and then appends the fields
+(column positions differ). A form save also stores '' where an import leaves NULL, and has no
+migration_hash. The comparison that matters is stock's importer against Rust's importer on the
+same file (`import_file_by_path` on a second stock site):
+
+    create:  table identical 1/1; rows compared 9,  identical 9;  differences: 0
+
+Then a Priority field (Int, default 3) was added in Desk and saved. The first Rust run failed
+(duplicate key): Rust had no rule for a DocType already in the database. Stock's rule
+(`frappe:frappe/modules/import_file.py:139-178,240-241`, `frappe:frappe/model/delete_doc.py:273-293`):
+an equal migration_hash skips the file; otherwise the old row and its child rows are deleted and
+the file is inserted again, then the table is altered. With that ported:
+
+    reload M4 Demo Note (old rows deleted)
+    alter  ALTER TABLE `tabM4 Demo Note` ADD COLUMN `priority` int(11) NOT NULL DEFAULT 3
+    edit:    table identical 1/1; rows compared 10, identical 10; differences: 0
+    again:   same   M4 Demo Note (migration_hash unchanged)
+
+Records made and edited in the form were read back with `rbench mariadb` (priority 3 filled in
+by the new column's default on both records) and edited with `rbench console` (priority 1,
+shown in the form after reload).
+
+## Step 12: harder edits, and migrate through rbench
+
+One Desk save made Title unique with length 200, indexed Status, changed Amount from Currency
+to Float and removed Due Date. Stock wrote all of it to the JSON file and to the DocField rows.
+Rust ran the same changes as stock's importer:
+
+    alter  ALTER TABLE `tabM4 Demo Note` MODIFY `title` varchar(200), ADD UNIQUE INDEX IF NOT EXISTS `title` (`title`)
+    alter  ALTER TABLE `tabM4 Demo Note` ADD INDEX `status_index`(`status`)
+    table identical 1/1; rows compared 9, identical 9; differences: 0
+
+(Currency and Float are both decimal(21,9), so no column change; a removed field's column is
+kept, in stock and in Rust.)
+
+Then a Category field was added to the JSON file by hand, as a `git pull` would bring it, and
+`rbench --site core-ref3.localhost migrate` ran (exit 0, 7.6 s). The migrated site has the
+`category varchar(80)` column, the file's modified time and hash, and the field in the form.
+Rust on the same file ran `ADD COLUMN category varchar(80)`, and its rows equal the migrated
+site's rows:
+
+    rows, stock migrate vs Rust: compared 10, identical 10; differences: 0
+
+The tables differ only in column positions, because Desk created the site's first table (step 11).

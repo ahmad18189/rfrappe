@@ -1,6 +1,10 @@
 //! Build Frappe's core schema on an empty database, in Rust, the way a fresh install does (M4, BOT-02).
 //!
 //!     frappe-schema <frappe package folder> <database> [--sql-log FILE]
+//!     frappe-schema <frappe package folder> <database> --add DOCTYPE.json
+//!
+//! With --add, the database is kept and only that one DocType is imported into it: its rows,
+//! its table and its module, as `import_file_by_path` does for a new file.
 //!
 //! Steps, in stock's order (`frappe:frappe/installer.py:166-182`, `frappe:frappe/model/sync.py:75-176`):
 //! create the database, run Frappe's bootstrap SQL file, create the three fixed tables, then
@@ -10,7 +14,9 @@
 //! Root login from $DB_HOST and $DB_ROOT_PASSWORD. The database name must start with
 //! `_rbench_`, and an existing one of that name is dropped first: this is a test tool.
 
+use frappe_core::records::{self, Context, Meta, Row};
 use frappe_core::schema::{self, CurrentColumn, DocType, Key, TableState};
+use md5::{Digest, Md5};
 use mysql::prelude::Queryable;
 use mysql::{Conn, OptsBuilder};
 use serde_json::Value;
@@ -27,6 +33,7 @@ struct Db {
     database: String,
     log: Option<std::fs::File>,
     statements: usize,
+    rows: usize,
 }
 
 impl Db {
@@ -80,6 +87,100 @@ impl Db {
                 },
             )
             .collect()
+    }
+
+    fn column_names(&mut self, table: &str) -> Vec<String> {
+        let db = self.database.clone();
+        self.conn
+            .exec(
+                "select column_name from information_schema.columns where table_schema = ? and table_name = ? order by ordinal_position",
+                (db, table),
+            )
+            .unwrap_or_default()
+    }
+
+    fn now(&mut self) -> String {
+        self.conn
+            .query_first("select cast(now(6) as char)")
+            .ok()
+            .flatten()
+            .unwrap_or_default()
+    }
+
+    fn insert(&mut self, row: &Row) -> Result<(), String> {
+        let columns: Vec<String> = row.values.iter().map(|(c, _)| format!("`{c}`")).collect();
+        let marks = vec!["?"; columns.len()].join(", ");
+        let sql = format!(
+            "INSERT INTO `tab{}` ({}) VALUES ({marks})",
+            row.doctype,
+            columns.join(", ")
+        );
+        let params: Vec<mysql::Value> = row
+            .values
+            .iter()
+            .map(|(_, v)| {
+                v.as_ref()
+                    .map(|s| mysql::Value::Bytes(s.clone().into_bytes()))
+                    .unwrap_or(mysql::Value::NULL)
+            })
+            .collect();
+        self.statements += 1;
+        self.rows += 1;
+        if let Some(log) = &mut self.log {
+            let _ = writeln!(log, "{sql}; -- {:?}\n", row.values);
+        }
+        self.conn
+            .exec_drop(&sql, params)
+            .map_err(|e| format!("{e}\n  in: {sql}"))
+    }
+
+    fn exists(&mut self, doctype: &str, name: &str) -> bool {
+        let found: Option<String> = self
+            .conn
+            .exec_first(
+                format!("select name from `tab{doctype}` where name = ?"),
+                (name,),
+            )
+            .ok()
+            .flatten();
+        found.is_some()
+    }
+
+    fn insert_module(
+        &mut self,
+        metas: &HashMap<String, Meta>,
+        module: &str,
+        new_name: &mut dyn FnMut() -> String,
+    ) -> Result<(), String> {
+        let now = self.now();
+        let module_columns = self.column_names("tabModule Def");
+        let columns_of = |t: &str| {
+            if t == "Module Def" {
+                module_columns.clone()
+            } else {
+                vec![]
+            }
+        };
+        let mut ctx = Context {
+            metas,
+            columns: &columns_of,
+            now,
+            user: "Administrator".into(),
+            new_name,
+        };
+        // frappe.local.module_app maps every module of modules.txt to its app: frappe here.
+        for row in records::new_rows(
+            "Module Def",
+            &[
+                ("name", module),
+                ("module_name", module),
+                ("app_name", "frappe"),
+            ],
+            &mut ctx,
+        ) {
+            self.insert(&row)?;
+        }
+        Ok(())
     }
 
     fn indexes(&mut self, table: &str) -> Vec<(String, bool, String, i64)> {
@@ -141,16 +242,20 @@ impl TableState for Indexes {
     }
 }
 
-/// DocType JSON files in `sync_for("frappe")` order: the fixed first list, then each module of
+/// DocType JSON files in install order: `before_install`'s reloads, then `sync_for("frappe")`'s fixed first list, then each module of
 /// `modules.txt` in order, its `doctype/*/` folders by name (stock uses `os.listdir` order).
 fn doctype_files(app: &Path) -> Vec<PathBuf> {
-    let mut files: Vec<PathBuf> = schema::FIRST_DOCTYPES
+    let mut files: Vec<PathBuf> = Vec::new();
+    for p in schema::BEFORE_INSTALL_DOCTYPES
         .iter()
-        .map(|p| {
-            let leaf = p.rsplit('/').next().unwrap();
-            app.join(p).join(format!("{leaf}.json"))
-        })
-        .collect();
+        .chain(schema::FIRST_DOCTYPES)
+    {
+        let leaf = p.rsplit('/').next().unwrap();
+        let file = app.join(p).join(format!("{leaf}.json"));
+        if !files.contains(&file) {
+            files.push(file);
+        }
+    }
     let modules = std::fs::read_to_string(app.join("modules.txt")).unwrap_or_default();
     for module in modules.lines().map(str::trim).filter(|m| !m.is_empty()) {
         let folder = app
@@ -226,6 +331,7 @@ fn main() {
         database: database.clone(),
         log,
         statements: 0,
+        rows: 0,
     };
     let started = Instant::now();
     let fail = |e: String| -> ! {
@@ -233,37 +339,110 @@ fn main() {
         std::process::exit(1)
     };
 
-    println!("[1] database {database}");
-    db.run(&format!("drop database if exists `{database}`"))
+    let add: Option<PathBuf> = args
+        .iter()
+        .position(|a| a == "--add")
+        .and_then(|i| args.get(i + 1))
+        .map(PathBuf::from);
+    if add.is_some() {
+        db.run(&format!("use `{database}`"))
+            .unwrap_or_else(|e| fail(e));
+        println!("[1-3] keeping database {database}");
+    } else {
+        println!("[1] database {database}");
+        db.run(&format!("drop database if exists `{database}`"))
+            .unwrap_or_else(|e| fail(e));
+        db.run(&format!(
+            "create database `{database}` character set utf8mb4 collate utf8mb4_unicode_ci"
+        ))
         .unwrap_or_else(|e| fail(e));
-    db.run(&format!(
-        "create database `{database}` character set utf8mb4 collate utf8mb4_unicode_ci"
-    ))
-    .unwrap_or_else(|e| fail(e));
-    db.run(&format!("use `{database}`"))
-        .unwrap_or_else(|e| fail(e));
+        db.run(&format!("use `{database}`"))
+            .unwrap_or_else(|e| fail(e));
 
-    let statements = bootstrap_statements(&app);
-    println!("[2] bootstrap SQL: {} statements", statements.len());
-    for sql in &statements {
-        db.run(sql).unwrap_or_else(|e| fail(e));
-    }
-    println!("    tables now: {}", db.tables().join(", "));
-
-    println!("[3] fixed tables: __Auth, __global_search, __UserSettings");
-    for sql in schema::FIXED_TABLES {
-        let skip = sql.starts_with("create table __global_search")
-            && db.tables().iter().any(|t| t == "__global_search");
-        if !skip {
+        let statements = bootstrap_statements(&app);
+        println!("[2] bootstrap SQL: {} statements", statements.len());
+        for sql in &statements {
             db.run(sql).unwrap_or_else(|e| fail(e));
+        }
+        println!("    tables now: {}", db.tables().join(", "));
+
+        println!("[3] fixed tables: __Auth, __global_search, __UserSettings");
+        for sql in schema::FIXED_TABLES {
+            let skip = sql.starts_with("create table __global_search")
+                && db.tables().iter().any(|t| t == "__global_search");
+            if !skip {
+                db.run(sql).unwrap_or_else(|e| fail(e));
+            }
         }
     }
 
     let files = doctype_files(&app);
-    println!("[4] DocType sync: {} files", files.len());
+    let mut metas: HashMap<String, Meta> = HashMap::new();
+    for file in &files {
+        if let Ok(doc) =
+            serde_json::from_str::<Value>(&std::fs::read_to_string(file).unwrap_or_default())
+        {
+            if doc.get("doctype").and_then(Value::as_str) == Some("DocType") {
+                metas.insert(
+                    doc["name"].as_str().unwrap_or_default().to_string(),
+                    Meta::from_json(&doc),
+                );
+            }
+        }
+    }
+    let module_names: Vec<String> = std::fs::read_to_string(app.join("modules.txt"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::trim)
+        .filter(|m| !m.is_empty())
+        .map(String::from)
+        .collect();
+    let mut seed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos() as u64
+        | 1;
+    let mut new_name = move || {
+        // A 10-character lowercase base-36 name, like stock's child names.
+        let mut out = String::new();
+        for _ in 0..10 {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            out.push(std::char::from_digit((seed % 36) as u32, 36).unwrap());
+        }
+        out
+    };
+    println!(
+        "[4] DocType sync: {} files (rows, then table, then module)",
+        files.len()
+    );
     let mut synced: HashMap<String, String> = HashMap::new();
     let (mut created, mut altered, mut unchanged, mut no_table, mut keys) = (0, 0, 0, 0, 0);
-    for file in &files {
+    if add.is_some() {
+        let existing: Vec<(String, Option<String>)> = db
+            .conn
+            .query("select name, autoname from `tabDocType`")
+            .unwrap_or_default();
+        for (name, autoname) in existing {
+            synced.insert(name, autoname.unwrap_or_default());
+        }
+    }
+    let sync_files: Vec<PathBuf> = match &add {
+        Some(file) => {
+            let doc: Value =
+                serde_json::from_str(&std::fs::read_to_string(file).unwrap_or_default())
+                    .unwrap_or_else(|e| fail(format!("{}: {e}", file.display())));
+            metas.insert(
+                doc["name"].as_str().unwrap_or_default().to_string(),
+                Meta::from_json(&doc),
+            );
+            synced.remove(doc["name"].as_str().unwrap_or_default());
+            vec![file.clone()]
+        }
+        None => files.clone(),
+    };
+    for file in &sync_files {
         let Ok(doc) = std::fs::read_to_string(file)
             .map_err(|_| ())
             .and_then(|t| serde_json::from_str::<Value>(&t).map_err(|_| ()))
@@ -276,6 +455,96 @@ fn main() {
         };
         if synced.contains_key(&dt.name) {
             continue;
+        }
+        // A DocType already in the database (import_file_by_path,
+        // frappe:frappe/modules/import_file.py:139-153): an equal migration_hash skips the
+        // file; otherwise delete_old_doc removes the row and its child rows (`:240-241`,
+        // frappe:frappe/model/delete_doc.py:273-293) and the file is inserted again.
+        let file_hash = format!("{:x}", Md5::digest(std::fs::read(file).unwrap_or_default()));
+        let has_hash_column = db
+            .column_names("tabDocType")
+            .iter()
+            .any(|c| c == "migration_hash");
+        let stored: Option<(Option<String>, Option<String>)> = if has_hash_column {
+            db.conn
+                .exec_first(
+                    "select cast(`modified` as char), `migration_hash` from `tabDocType` where `name` = ?",
+                    (dt.name.clone(),),
+                )
+                .unwrap_or_else(|e| fail(e.to_string()))
+        } else {
+            None
+        };
+        let mut db_is_newer = false;
+        if let Some((db_modified, stored_hash)) = &stored {
+            if stored_hash.as_deref() == Some(file_hash.as_str()) {
+                println!("    same   {} (migration_hash unchanged)", dt.name);
+                synced.insert(dt.name.clone(), dt.autoname.clone());
+                continue;
+            }
+            // is_db_timestamp_latest (`:125-127`); the fixed-width text compares as time.
+            let file_modified = doc.get("modified").and_then(Value::as_str).unwrap_or("");
+            db_is_newer = db_modified
+                .as_deref()
+                .is_some_and(|m| !file_modified.is_empty() && file_modified <= m);
+            db.conn
+                .exec_drop(
+                    "delete from `tabDocType` where `name` = ?",
+                    (dt.name.clone(),),
+                )
+                .unwrap_or_else(|e| fail(e.to_string()));
+            let children: Vec<String> = metas
+                .get("DocType")
+                .map(|m| m.tables.iter().map(|(_, c)| c.clone()).collect())
+                .unwrap_or_default();
+            for child in children {
+                db.conn
+                    .exec_drop(
+                        format!(
+                            "delete from `tab{child}` where `parenttype` = 'DocType' and `parent` = ?"
+                        ),
+                        (dt.name.clone(),),
+                    )
+                    .unwrap_or_else(|e| fail(e.to_string()));
+            }
+            println!("    reload {} (old rows deleted)", dt.name);
+        }
+        // import_doc: the DocType's rows first, into the columns that exist now.
+        let now = db.now();
+        let column_cache: HashMap<String, Vec<String>> = records::DOCTYPES_FOR_DOCTYPE
+            .iter()
+            .map(|t| (t.to_string(), db.column_names(&format!("tab{t}"))))
+            .collect();
+        let columns = |t: &str| column_cache.get(t).cloned().unwrap_or_default();
+        let rows = {
+            let mut ctx = Context {
+                metas: &metas,
+                columns: &columns,
+                now,
+                user: "Administrator".into(),
+                new_name: &mut new_name,
+            };
+            records::import_rows(&doc, &mut ctx)
+        };
+        for row in &rows {
+            db.insert(row).unwrap_or_else(|e| fail(e));
+        }
+        if has_hash_column {
+            db.conn
+                .exec_drop(
+                    "update `tabDocType` set `migration_hash` = ? where `name` = ?",
+                    (file_hash.clone(), dt.name.clone()),
+                )
+                .unwrap_or_else(|e| fail(e.to_string()));
+        }
+        if db_is_newer {
+            // The hash changed but the file is not newer: stock stamps the time now (`:174-178`).
+            db.conn
+                .exec_drop(
+                    "update `tabDocType` set `modified` = now(6) where `name` = ?",
+                    (dt.name.clone(),),
+                )
+                .unwrap_or_else(|e| fail(e.to_string()));
         }
         let autonames = synced.clone();
         let uuid_link = move |target: &str| autonames.get(target).is_some_and(|a| a == "UUID");
@@ -307,6 +576,21 @@ fn main() {
             }
         }
         synced.insert(dt.name.clone(), dt.autoname.clone());
+        // make_module_and_roles (frappe:frappe/core/doctype/doctype/doctype.py:2092-2124): the
+        // module's row, once its table exists.
+        let module = doc
+            .get("module")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        if !module.is_empty()
+            && db.tables().iter().any(|t| t == "tabModule Def")
+            && !db.exists("Module Def", &module)
+        {
+            db.insert_module(&metas, &module, &mut new_name)
+                .unwrap_or_else(|e| fail(e));
+            println!("    module {module}");
+        }
         if dt.has_table() {
             let table = dt.table_name();
             if dt.name == "Automation Trigger Queue" {
@@ -343,8 +627,13 @@ fn main() {
     }
     // Frappe's Permission Type records, imported in the module walk after the DocTypes.
     let mut ptypes: Vec<PathBuf> = Vec::new();
+    let skip_frappe_records = add.is_some();
     let modules = std::fs::read_to_string(app.join("modules.txt")).unwrap_or_default();
-    for module in modules.lines().map(str::trim).filter(|m| !m.is_empty()) {
+    for module in modules
+        .lines()
+        .map(str::trim)
+        .filter(|m| !m.is_empty() && !skip_frappe_records)
+    {
         let folder = app
             .join(module.to_lowercase().replace([' ', '-'], "_"))
             .join("permission_type");
@@ -370,6 +659,75 @@ fn main() {
         let Some(perm) = doc.get("perm_type").and_then(Value::as_str) else {
             continue;
         };
+        let doc_type = doc
+            .get("doc_type")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        // import_doc of the record, then its on_update: a Custom Field per target
+        // (frappe:frappe/core/doctype/permission_type/permission_type.py:64-111), made by
+        // create_custom_field and named, placed and numbered by the Custom Field controller
+        // (frappe:frappe/custom/doctype/custom_field/custom_field.py:131-193,305-322).
+        let now = db.now();
+        let no_columns = |_: &str| Vec::new();
+        let mut ctx = Context {
+            metas: &metas,
+            columns: &no_columns,
+            now,
+            user: "Administrator".into(),
+            new_name: &mut new_name,
+        };
+        let mut rows = records::import_rows(&doc, &mut ctx);
+        for target in schema::PERMISSION_TYPE_TARGETS {
+            let field = if target == "DocShare" {
+                "share_doctype"
+            } else {
+                "parent"
+            };
+            // frappe.as_json: indent 1.
+            let depends_on = format!(
+                "eval:[\n {}\n].includes(doc.{field})",
+                serde_json::to_string(&doc_type).unwrap()
+            );
+            let last = metas
+                .get(target)
+                .and_then(|m| m.order.last().cloned())
+                .unwrap_or_default();
+            let idx = metas
+                .get(target)
+                .map(|m| m.order.len())
+                .unwrap_or(0)
+                .to_string();
+            let name = format!("{target}-{perm}");
+            let mut label = perm.replace('_', " ");
+            if let Some(first) = label.get(0..1) {
+                label = first.to_uppercase() + &label[1..];
+            }
+            rows.extend(records::new_rows(
+                "Custom Field",
+                &[
+                    ("name", &name),
+                    ("dt", target),
+                    ("permlevel", "0"),
+                    ("fieldtype", "Check"),
+                    ("hidden", "0"),
+                    ("is_system_generated", "1"),
+                    ("fieldname", perm),
+                    ("label", &label),
+                    ("insert_after", &last),
+                    ("idx", &idx),
+                    ("depends_on", &depends_on),
+                ],
+                &mut ctx,
+            ));
+        }
+        for row in &rows {
+            db.insert(row).unwrap_or_else(|e| fail(e));
+        }
+        println!(
+            "    rows   Permission Type {perm}, Custom Field x{}",
+            rows.len() - 1
+        );
         for target in schema::PERMISSION_TYPE_TARGETS {
             if !db
                 .columns(&format!("tab{target}"))
@@ -382,10 +740,19 @@ fn main() {
             }
         }
     }
+    // add_module_defs("frappe") after the sync (frappe:frappe/installer.py:352-366,807-817).
+    for module in module_names.iter().filter(|_| add.is_none()) {
+        if !db.exists("Module Def", module) {
+            db.insert_module(&metas, module, &mut new_name)
+                .unwrap_or_else(|e| fail(e));
+            println!("    module {module} (add_module_defs)");
+        }
+    }
     let tables = db.tables().len();
     println!(
-        "[6] done in {:.1}s: {created} created, {altered} altered, {unchanged} unchanged, {no_table} without a table, {keys} keys; {tables} tables; {} statements",
+        "[6] done in {:.1}s: {created} created, {altered} altered, {unchanged} unchanged, {no_table} without a table, {keys} keys; {tables} tables; {} statements, {} rows",
         started.elapsed().as_secs_f64(),
-        db.statements
+        db.statements,
+        db.rows
     );
 }

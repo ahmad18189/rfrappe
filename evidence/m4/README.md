@@ -1,7 +1,7 @@
-# M4.1: Frappe's core schema built in Rust
+# M4.1 and M4.2: Frappe's core schema and metadata rows built in Rust
 
-Part of M4 (empty site, G1 exit). Requirement: BOT-02, first half ("Record the first schema
-operations on an empty database"). The process, step by step with real output, is in
+Part of M4 (empty site, G1 exit). Requirement: BOT-02 ("Record the first schema operations on an
+empty database. Compare the resulting metadata"). The process, step by step with real output, is in
 [STEPS.md](STEPS.md).
 
 ## Result
@@ -46,6 +46,31 @@ Run it:
     tools/schema-dump _rbench_m4 rust.json
     tools/schema-dump --compare stock.json rust.json
 
+## M4.2: the metadata rows
+
+The same run writes the rows a sync writes: DocType, DocField, DocPerm, DocType Action,
+DocType Link, DocType State, Module Def, and the Permission Type record with its three Custom
+Fields. **4,591 of 4,591 rows identical** against each of three stock installs
+([rows-compare-final.txt](rows-compare-final.txt)).
+
+`tools/rows-dump` keys child rows by (parenttype, parent, parentfield, idx), because their names
+are random. The columns that differ between two stock installs (child names, install times)
+are checked by shape, not value; every other column must be equal. Planted differences are
+caught.
+
+- `crates/frappe-core/src/records.rs`, pure: a DocType file and the table's current columns in,
+  rows out, following `import_doc` and `get_valid_dict` (citations in STEPS.md, steps 8-10).
+- The import order includes Frappe's `before_install` reloads
+  (`frappe:frappe/utils/install.py:13-22`). Without them four DocTypes got different values.
+- `frappe-schema ... --add FILE` imports one DocType file into an existing database, the way
+  `migrate` does: an equal `migration_hash` skips it; otherwise the old rows are deleted, the
+  file is inserted again and the table altered.
+
+Checked in a browser on a stock site (steps 11-12): a DocType created in Desk, edited
+(new field, unique key, index, length, type change, removed field) and changed in its file
+then migrated with `rbench migrate`. Each time, Rust on the same file gave the same table and
+rows as stock's importer (9/9 and 10/10 rows, identical tables, same ALTER statements).
+
 ## Files
 
 - [STEPS.md](STEPS.md): each step with its command and output.
@@ -56,11 +81,14 @@ Run it:
 - [first-compare-by-table.txt](first-compare-by-table.txt),
   [first-compare-not-position.txt](first-compare-not-position.txt): the first comparison,
   1,233 differences, and what was not column order.
+- [stock-rows.json.gz](stock-rows.json.gz), [rust-rows.json.gz](rust-rows.json.gz): the rows,
+  in `tools/rows-dump` form; [rows-run.log](rows-run.log): the run that wrote them.
+- [rows-compare-history.txt](rows-compare-history.txt): the three rows comparisons in order
+  (20 differences, then 4, then 0); [rows-compare-final.txt](rows-compare-final.txt).
+- [m4_demo_note.json](m4_demo_note.json): the DocType made in Desk, as stock last wrote it.
 
 ## Not covered yet
 
-- **Rows:** the DocType, DocField, DocPerm and Module Def records a sync writes. That is the
-  second half of BOT-02, "Compare the resulting metadata".
 - **Anything beyond the schema:** the site directory, its config and encryption key (BOT-01);
   Administrator, Guest, roles and settings (BOT-04). M4 is done only when the whole site
   matches.

@@ -1,0 +1,6 @@
+== stock core-ref vs Rust
+rows: compared 4591, identical 4591; differences: 0
+== stock core-ref2 vs Rust
+rows: compared 4591, identical 4591; differences: 0
+== stock core-ref3 vs Rust
+rows: compared 4591, identical 4591; differences: 0

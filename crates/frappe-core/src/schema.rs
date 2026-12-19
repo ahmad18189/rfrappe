@@ -238,7 +238,7 @@ impl DocType {
 }
 
 /// `prepare_for_import`: the first field of each name in `field_order`, then the fields left.
-fn ordered_fields(doc: &Value) -> Vec<&Value> {
+pub fn ordered_fields(doc: &Value) -> Vec<&Value> {
     let fields: Vec<&Value> = doc
         .get("fields")
         .and_then(Value::as_array)
@@ -1052,6 +1052,21 @@ pub const FIXED_TABLES: [&str; 3] = [
     "create table if not exists `__Auth` (\n\t\t\t\t`doctype` VARCHAR(140) NOT NULL,\n\t\t\t\t`name` VARCHAR(255) NOT NULL,\n\t\t\t\t`fieldname` VARCHAR(140) NOT NULL,\n\t\t\t\t`password` TEXT NOT NULL,\n\t\t\t\t`encrypted` TINYINT NOT NULL DEFAULT 0,\n\t\t\t\tPRIMARY KEY (`doctype`, `name`, `fieldname`)\n\t\t\t) ENGINE=InnoDB ROW_FORMAT=DYNAMIC CHARACTER SET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     "create table __global_search(\n\t\t\t\tdoctype varchar(100),\n\t\t\t\tname varchar(140),\n\t\t\t\ttitle varchar(140),\n\t\t\t\tcontent text,\n\t\t\t\tfulltext(content),\n\t\t\t\troute varchar(140),\n\t\t\t\tpublished TINYINT not null default 0,\n\t\t\t\tunique `doctype_name` (doctype, name))\n\t\t\t\tCOLLATE=utf8mb4_unicode_ci\n\t\t\t\tENGINE=MyISAM\n\t\t\t\tCHARACTER SET=utf8mb4",
     "create table if not exists __UserSettings (\n\t\t\t`user` VARCHAR(180) NOT NULL,\n\t\t\t`doctype` VARCHAR(180) NOT NULL,\n\t\t\t`data` TEXT,\n\t\t\tUNIQUE(user, doctype)\n\t\t\t) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+];
+
+/// Frappe's `before_install` hook reloads these before `sync_for` runs
+/// (`frappe:frappe/utils/install.py:13-22`, called from `frappe:frappe/installer.py:336-339`).
+/// The sync then skips them: their `migration_hash` matches the file
+/// (`frappe:frappe/modules/import_file.py:139-150`).
+pub const BEFORE_INSTALL_DOCTYPES: &[&str] = &[
+    "core/doctype/doctype_state",
+    "core/doctype/docfield",
+    "core/doctype/docperm",
+    "core/doctype/doctype_action",
+    "core/doctype/doctype_link",
+    "desk/doctype/form_tour_step",
+    "desk/doctype/form_tour",
+    "core/doctype/doctype",
 ];
 
 /// The DocTypes `sync_for("frappe")` imports first, in order (`frappe:frappe/model/sync.py:83-133`),

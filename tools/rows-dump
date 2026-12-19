@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Dump and compare the metadata rows of a site's database (M4.2, BOT-02).
+
+    tools/rows-dump <database> <out.json>
+    tools/rows-dump --compare <reference.json> <candidate.json> [--volatile]
+
+Rows are keyed by what identifies them, not by `name`, because child rows get random names:
+a DocType or Module Def by name, a child row by (parenttype, parent, parentfield, idx).
+
+Volatile columns, which differ between two stock installs of the same baseline, are compared by
+shape, not value: VOLATILE below. --volatile instead lists every column whose values differ, to
+find that set from two stock dumps.
+"""
+
+import json
+import os
+import re
+import sys
+
+TABLES = {
+	"DocType": "name",
+	"DocField": "child",
+	"DocPerm": "child",
+	"DocType Action": "child",
+	"DocType Link": "child",
+	"DocType State": "child",
+	"Module Def": "name",
+	"Custom Field": "name",
+	"Permission Type": "name",
+}
+
+HASH = re.compile(r"^[0-9a-z]{10}$")
+INSTALL_TIME = re.compile(r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(\.\d+)?$")
+# Found by comparing two stock installs of the same baseline (evidence/m4/STEPS.md, step 7).
+VOLATILE = {
+	("*", "name"): ("random 10-character hash on child rows", lambda v: bool(HASH.match(v or ""))),
+	("*", "modified"): ("child rows: time of the install", lambda v: bool(INSTALL_TIME.match(v or ""))),
+	("Module Def", "creation"): ("created at install", lambda v: bool(INSTALL_TIME.match(v or ""))),
+	("Custom Field", "creation"): ("created at install", lambda v: bool(INSTALL_TIME.match(v or ""))),
+}
+# Rows whose source file has no times, so stock stamps the install time (mcp_access_role.json).
+NO_TIMES_IN_FILE = {("DocType", "MCP Access Role"), ("DocField", "DocType/MCP Access Role/fields/1")}
+
+
+def is_volatile(table, column, kind, key):
+	if (table, key) in NO_TIMES_IN_FILE and column in ("creation", "modified"):
+		return True
+	if kind == "child":
+		return column in ("name", "modified")
+	return table in ("Module Def", "Custom Field") and column in ("creation", "modified")
+
+
+def check(table, column):
+	found = VOLATILE.get((table, column)) or VOLATILE.get(("*", column))
+	return found or ("install time", lambda v: bool(INSTALL_TIME.match(v or "")))
+
+
+if sys.argv[1] == "--compare":
+	reference, candidate = (json.load(open(p)) for p in sys.argv[2:4])
+	list_volatile = "--volatile" in sys.argv
+	problems, volatile_seen, rows_same, rows_total = [], {}, 0, 0
+	for table, kind in TABLES.items():
+		a, b = reference.get(table, {}), candidate.get(table, {})
+		for key in sorted(set(a) - set(b)):
+			problems.append(f"{table}: missing row {key}")
+		for key in sorted(set(b) - set(a)):
+			problems.append(f"{table}: extra row {key}")
+		for key in sorted(set(a) & set(b)):
+			rows_total += 1
+			before = len(problems)
+			for column in sorted(set(a[key]) | set(b[key])):
+				x, y = a[key].get(column), b[key].get(column)
+				if x == y:
+					continue
+				if list_volatile:
+					volatile_seen.setdefault((table, column), []).append((x, y))
+					continue
+				if is_volatile(table, column, kind, key):
+					_, ok = check(table, column)
+					if ok(x) and ok(y):
+						continue
+				problems.append(f"{table} {key}: {column} {x!r} != {y!r}")
+			rows_same += len(problems) == before
+	if list_volatile:
+		for (table, column), pairs in sorted(volatile_seen.items()):
+			print(f"{table}.{column}: {len(pairs)} rows differ, e.g. {pairs[0][0]!r} / {pairs[0][1]!r}")
+		sys.exit(0)
+	for p in problems[:400]:
+		print(p)
+	if len(problems) > 400:
+		print(f"... {len(problems) - 400} more")
+	print(f"rows: compared {rows_total}, identical {rows_same}; differences: {len(problems)}")
+	sys.exit(1 if problems else 0)
+
+import pymysql  # noqa: E402
+
+database, out = sys.argv[1:3]
+connection = pymysql.connect(host=os.environ.get("DB_HOST", "127.0.0.1"), user="root",
+	password=os.environ.get("DB_ROOT_PASSWORD", ""), database=database)
+dump = {}
+with connection.cursor(pymysql.cursors.DictCursor) as cursor:
+	for table, kind in TABLES.items():
+		cursor.execute(f"select * from `tab{table}`")
+		rows = {}
+		for row in cursor.fetchall():
+			row = {k: (None if v is None else str(v)) for k, v in row.items()}
+			if kind == "name":
+				key = row["name"]
+			else:
+				key = f"{row['parenttype']}/{row['parent']}/{row['parentfield']}/{row['idx']}"
+			rows[key] = row
+		dump[table] = rows
+connection.close()
+with open(out, "w") as handle:
+	json.dump(dump, handle, indent=1, sort_keys=True)
+print(", ".join(f"{t} {len(r)}" for t, r in dump.items()))

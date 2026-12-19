@@ -1,0 +1,27 @@
+DocType Form Tour: allow_bulk_edit '1' != '0'
+DocType Form Tour: documentation None != 'https://docs.frappe.io/framework/user/en/form-tours'
+DocType Form Tour: grid_page_length '50' != '0'
+DocType Form Tour: rows_threshold_for_grid_search '20' != '0'
+DocType Form Tour Step: allow_bulk_edit '1' != '0'
+DocType Form Tour Step: grid_page_length '50' != '0'
+DocType Form Tour Step: rows_threshold_for_grid_search '20' != '0'
+DocType Has Role: allow_bulk_edit '0' != '1'
+DocType Has Role: grid_page_length '0' != '50'
+DocType Has Role: index_web_pages_for_search '0' != '1'
+DocType Has Role: rows_threshold_for_grid_search '0' != '20'
+DocType Role: allow_bulk_edit '0' != '1'
+DocType Role: documentation 'https://docs.frappe.io/erpnext/role-and-role-profile' != None
+DocType Role: grid_page_length '0' != '50'
+DocType Role: quick_entry '1' != '0'
+DocType Role: rows_threshold_for_grid_search '0' != '20'
+Custom Field: missing row Custom DocPerm-impersonate
+Custom Field: missing row DocPerm-impersonate
+Custom Field: missing row DocShare-impersonate
+Permission Type: missing row user_impersonate
+rows: compared 4587, identical 4583; differences: 20
+Custom Field: missing row Custom DocPerm-impersonate
+Custom Field: missing row DocPerm-impersonate
+Custom Field: missing row DocShare-impersonate
+Permission Type: missing row user_impersonate
+rows: compared 4587, identical 4587; differences: 4
+rows: compared 4591, identical 4591; differences: 0
