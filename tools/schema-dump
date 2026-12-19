@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Dump a MariaDB database's schema in a stable, comparable form (M4, BOT-02).
+
+    tools/schema-dump <database> <out.json>
+    tools/schema-dump --compare <reference.json> <candidate.json>
+
+Reads information_schema with the root account ($DB_HOST, $DB_ROOT_PASSWORD). For each table:
+engine, row format, collation, every column (position, type, nullability, default, extra,
+collation, generation expression) and every index (name, unique, type, columns in order); plus
+each sequence's settings. --compare prints
+every difference and exits 1 if there is any.
+"""
+
+import json
+import os
+import sys
+
+if sys.argv[1] == "--compare":
+	reference, candidate = (json.load(open(p)) for p in sys.argv[2:4])
+	problems = []
+	ref_tables, cand_tables = reference["tables"], candidate["tables"]
+	for name in sorted(set(ref_tables) - set(cand_tables)):
+		problems.append(f"missing table: {name}")
+	for name in sorted(set(cand_tables) - set(ref_tables)):
+		problems.append(f"extra table: {name}")
+	same = 0
+	for name in sorted(set(ref_tables) & set(cand_tables)):
+		a, b = ref_tables[name], cand_tables[name]
+		before = len(problems)
+		for key in ("engine", "row_format", "collation"):
+			if a[key] != b[key]:
+				problems.append(f"{name}: {key} {a[key]!r} != {b[key]!r}")
+		a_cols = {c["name"]: c for c in a["columns"]}
+		b_cols = {c["name"]: c for c in b["columns"]}
+		for col in a_cols.keys() - b_cols.keys():
+			problems.append(f"{name}: missing column {col}")
+		for col in b_cols.keys() - a_cols.keys():
+			problems.append(f"{name}: extra column {col}")
+		for col in a_cols.keys() & b_cols.keys():
+			for key in ("type", "nullable", "default", "extra", "collation", "position", "generated"):
+				if a_cols[col][key] != b_cols[col][key]:
+					problems.append(f"{name}.{col}: {key} {a_cols[col][key]!r} != {b_cols[col][key]!r}")
+		a_idx = {i["name"]: i for i in a["indexes"]}
+		b_idx = {i["name"]: i for i in b["indexes"]}
+		for idx in a_idx.keys() - b_idx.keys():
+			problems.append(f"{name}: missing index {idx} {a_idx[idx]['columns']}")
+		for idx in b_idx.keys() - a_idx.keys():
+			problems.append(f"{name}: extra index {idx} {b_idx[idx]['columns']}")
+		for idx in a_idx.keys() & b_idx.keys():
+			if a_idx[idx] != b_idx[idx]:
+				problems.append(f"{name}: index {idx} {a_idx[idx]} != {b_idx[idx]}")
+		same += len(problems) == before
+	if reference["sequences"] != candidate["sequences"]:
+		problems.append(f"sequences {reference['sequences']} != {candidate['sequences']}")
+	print("\n".join(problems))
+	print(f"tables: reference {len(ref_tables)}, candidate {len(cand_tables)}, identical {same}; differences: {len(problems)}")
+	sys.exit(1 if problems else 0)
+
+import pymysql  # noqa: E402
+
+database, out = sys.argv[1:3]
+connection = pymysql.connect(host=os.environ.get("DB_HOST", "127.0.0.1"), user="root",
+	password=os.environ.get("DB_ROOT_PASSWORD", ""), database="information_schema")
+with connection.cursor() as cursor:
+	cursor.execute("select table_name, engine, row_format, table_collation, table_type from tables where table_schema = %s", (database,))
+	tables, sequences = {}, []
+	for name, engine, row_format, collation, kind in cursor.fetchall():
+		if kind == "SEQUENCE":
+			sequences.append(name)
+			continue
+		tables[name] = {"engine": engine, "row_format": row_format, "collation": collation, "columns": [], "indexes": []}
+	cursor.execute(
+		"select table_name, column_name, ordinal_position, column_type, is_nullable, column_default, extra, collation_name, generation_expression"
+		" from columns where table_schema = %s order by table_name, ordinal_position", (database,))
+	for table, name, position, kind, nullable, default, extra, collation, generated in cursor.fetchall():
+		if table in tables:
+			tables[table]["columns"].append({"name": name, "position": position, "type": kind, "nullable": nullable,
+				"default": default, "extra": extra, "collation": collation, "generated": generated})
+	cursor.execute(
+		"select table_name, index_name, non_unique, column_name, seq_in_index, sub_part, index_type from statistics"
+		" where table_schema = %s order by table_name, index_name, seq_in_index", (database,))
+	indexes = {}
+	for table, name, non_unique, column, _, sub_part, index_type in cursor.fetchall():
+		entry = indexes.setdefault((table, name), {"name": name, "unique": not non_unique, "type": index_type, "columns": []})
+		entry["columns"].append(column if sub_part is None else f"{column}({sub_part})")
+	for (table, _), entry in sorted(indexes.items()):
+		if table in tables:
+			tables[table]["indexes"].append(entry)
+	settings = {}
+	for name in sequences:
+		cursor.execute(f"select start_value, minimum_value, maximum_value, increment, cycle_option, cache_size from `{database}`.`{name}`")
+		settings[name] = [str(v) for v in cursor.fetchone()]
+	sequences = settings
+connection.close()
+with open(out, "w") as handle:
+	json.dump({"database": "(not recorded)", "tables": tables, "sequences": sequences}, handle, indent=1, sort_keys=True)
+print(f"{len(tables)} tables, {sum(len(t['columns']) for t in tables.values())} columns, "
+	f"{sum(len(t['indexes']) for t in tables.values())} indexes, {len(sequences)} sequences")

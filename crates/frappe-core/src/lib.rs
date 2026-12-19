@@ -3,8 +3,9 @@
 //! This crate will own site binding, metadata lookup, document operation
 //! sequencing, database transaction state and permission decisions, and will
 //! be loaded into CPython workers through PyO3 as the single provider of the
-//! `frappe` package (see `crates/frappe-py`). Only the transaction state exists so far.
+//! `frappe` package (see `crates/frappe-py`). So far: transaction state and the table schema.
 
+pub mod schema;
 pub mod txn;
 
 /// Version of this replacement build, reported separately from the target (ARC-02).

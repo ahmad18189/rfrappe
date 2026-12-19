@@ -1,0 +1,5 @@
+tabCustom DocPerm: missing column impersonate
+tabDocPerm: missing column impersonate
+tabDocShare: missing column impersonate
+tabEmail Group Member: missing index unique_email_group_email ['email_group', 'email']
+tables: reference 293, candidate 293, identical 176; differences: 1233

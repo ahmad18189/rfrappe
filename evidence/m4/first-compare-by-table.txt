@@ -1,0 +1,118 @@
+     60 tabUser
+     59 tabEmail Account
+     58 tabCustom Field
+     56 tabCustomize Form Field
+     38 tabWeb Form
+     35 tabPrint Format
+     31 tabDashboard Chart
+     28 tabEvent
+     27 tabNotification
+     25 tabDocType
+     24 tabOnboarding Step
+     22 tabWeb Page
+     22 tabNumber Card
+     22 tabForm Tour Step
+     21 tabContact
+     20 tabCustom DocPerm
+     19 tabCommunication
+     18 tabStudio Page Resource
+     17 tabForm Tour
+     16 tabWorkspace Sidebar Item
+     16 tabWorkspace
+     16 tabWebsite Theme
+     16 tabLetter Head
+     16 tabAuto Repeat
+     16 tabAuto Email Report
+     15 tabOAuth Client
+     15 tabDocField
+     14 tabSidebar Item
+     14 tabReport
+     13 tabIntegration Request
+     12 tabWeb Form Field
+     12 tabServer Script
+     12 tabDesktop Icon
+     12 tabActivity Log
+     11 tabWebhook
+     11 tabFile
+     11 tabData Import
+     10 tabWorkspace Shortcut
+     10 tabWorkspace Link
+     10 tabSocial Login Key
+     10 tabEmail Domain
+     10 tabAssignment Rule
+      9 tabWebhook Request Log
+      9 tabWeb Page Block
+      9 tabToDo
+      9 tabPage
+      9 tabList Filter
+      8 tabWorkflow Document State
+      8 tabUser Invitation
+      8 tabScheduled Job Type
+      8 tabProperty Setter
+      8 tabList View Settings
+      8 tabGoogle Calendar
+      7 tabTranslation
+      7 tabToken Cache
+      7 tabStudio Page
+      7 tabPrepared Report
+      7 tabKanban Board
+      7 tabEmail Queue
+      7 tabData Import Log
+      6 tabStudio App
+      6 tabPackage Release
+      6 tabNotification Settings
+      6 tabNavbar Item
+      6 tabError Log
+      6 tabAccess Log
+      5 tabSubmission Queue
+      5 tabStudio Component
+      5 tabSidebar
+      5 tabReport Filter
+      5 tabNotification Recipient
+      5 tabLanguage
+      4 tabWorkspace Sidebar
+      4 tabWorkflow Transition
+      4 tabWeb Page View
+      4 tabUser Document Type
+      4 tabTag Link
+      4 tabStudio Component Input
+      4 tabReminder
+      4 tabGoogle Contacts
+      4 tabDocument Naming Rule
+      4 tabDocType Link
+      4 tabDocShare
+      4 tabCustom HTML Block
+      4 tabCountry
+      4 tabClient Script
+      3 tabWorkflow Transition Task
+      3 tabWorkflow Action
+      3 tabWeb Template
+      3 tabWeb Form Request
+      3 tabTop Bar Item
+      3 tabPrint Format Field Template
+      3 tabInstalled Application
+      3 tabEmail Template
+      3 tabDashboard
+      2 tabWebsite Route Redirect
+      2 tabWeb Form List Column
+      2 tabUser Email
+      2 tabUTM Source
+      2 tabUTM Medium
+      2 tabUTM Campaign
+      2 tabScheduled Job Log
+      2 tabPrint Format Snippet
+      2 tabPermission Log
+      2 tabPackage Import
+      2 tabPackage
+      2 tabModule Def
+      2 tabDuckDB Sync
+      2 tabDocType Settings Map
+      2 tabDocType Layout Field
+      2 tabDocType Layout
+      2 tabDiscussion Reply
+      2 tabCurrency
+      2 tabAmended Document Naming Settings
+      2 tabAPI Request Log
+      1 tabEmail Group Member
+      1 tabDocPerm
+tables: reference 293, candidate 293, identical 176; differences: 1233

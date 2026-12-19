@@ -8,3 +8,13 @@ publish.workspace = true
 
 [dependencies]
 bench-protocol.workspace = true
+serde_json.workspace = true
+# Only the `frappe-schema` tool talks to MariaDB; the library stays free of a driver.
+mysql = { version = "28", default-features = false, features = ["minimal-rust"], optional = true }
+
+[features]
+db = ["dep:mysql"]
+
+[[bin]]
+name = "frappe-schema"
+required-features = ["db"]
