@@ -34,12 +34,12 @@ moves inside the running site.
 
 ```mermaid
 flowchart TD
-    A["frappe-new-site<br/><small>folders, config, database, user</small>"]:::rust
-    J["App JSON files<br/><small>DocTypes, records</small>"]:::data
-    H["Python helper<br/><small>reads hooks.py</small>"]:::py
-    S["frappe-schema<br/><small>tables, records, install steps</small>"]:::rust
-    D[("MariaDB<br/><small>same rows as stock</small>")]:::data
-    F["Stock Frappe<br/><small>serves Desk and the REST API</small>"]:::py
+    A["frappe-new-site<br/>folders, config, database, user"]:::rust
+    J["App JSON files<br/>DocTypes, records"]:::data
+    H["Python helper<br/>reads hooks.py"]:::py
+    S["frappe-schema<br/>tables, records, install steps"]:::rust
+    D[("MariaDB<br/>same rows as stock")]:::data
+    F["Stock Frappe<br/>serves Desk and the REST API"]:::py
     A --> S
     J --> S
     H --> S
@@ -69,9 +69,9 @@ flowchart TD
 flowchart TD
     R["HTTP request"]:::data
     subgraph W["Python worker, same process model as Frappe"]
-        A["App code<br/><small>ERPNext, CRM, HRMS, unchanged</small>"]:::py
-        P["Thin frappe package<br/><small>the names apps import</small>"]:::py
-        C["frappe._core in Rust<br/><small>metadata, documents, transactions, permissions</small>"]:::rust
+        A["App code<br/>ERPNext, CRM, HRMS, unchanged"]:::py
+        P["Thin frappe package<br/>the names apps import"]:::py
+        C["frappe._core in Rust<br/>metadata, documents, transactions, permissions"]:::rust
         A --> P --> C
     end
     D[("MariaDB")]:::data
