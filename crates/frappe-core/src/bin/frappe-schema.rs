@@ -430,7 +430,7 @@ fn bootstrap_statements(app: &Path) -> Vec<String> {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.len() < 2 {
-        eprintln!("usage: frappe-schema <frappe package folder> <database> [--sql-log FILE] [--python PYTHON --admin-password-file FILE]");
+        eprintln!("usage: frappe-schema <frappe package folder> <database> [--sql-log FILE] [--python PYTHON --admin-password-file FILE] [--site-path SITE]");
         std::process::exit(2);
     }
     let app = PathBuf::from(&args[0]);
@@ -964,6 +964,19 @@ fn main() {
             .cloned()
             .unwrap_or_else(|| fail(format!("installing Frappe needs {name}")))
     };
+    let site_path: Option<PathBuf> = args
+        .iter()
+        .position(|a| a == "--site-path")
+        .and_then(|i| args.get(i + 1))
+        .map(PathBuf::from);
+    if let Some(site) = &site_path {
+        if !site.join("site_config.json").exists() {
+            fail(format!(
+                "{}: no site_config.json (create the site with frappe-new-site)",
+                site.display()
+            ));
+        }
+    }
     let inputs = if add.is_none() {
         install_inputs(&flag("--python"), &app).unwrap_or_else(|e| fail(e))
     } else {
@@ -978,6 +991,7 @@ fn main() {
             app: &app,
             app_name: "frappe",
             inputs: &inputs,
+            site_path: site_path.as_deref(),
             written: Vec::new(),
         };
         install.add_to_installed_apps().unwrap_or_else(|e| fail(e));
@@ -1013,6 +1027,7 @@ fn main() {
             app: &app,
             app_name: "frappe",
             inputs: &inputs,
+            site_path: site_path.as_deref(),
             written: Vec::new(),
         };
         install.flow_after_install().unwrap_or_else(|e| fail(e));
@@ -1037,6 +1052,7 @@ fn main() {
             app: &app,
             app_name: "frappe",
             inputs: &inputs,
+            site_path: site_path.as_deref(),
             written: Vec::new(),
         };
         install.after_app_install().unwrap_or_else(|e| fail(e));

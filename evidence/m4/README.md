@@ -115,6 +115,14 @@ with the encryption key BOT-01 asks for. Two sites get different keys, each site
 out of the other's database, and a repeated creation is refused with the site's files and
 database unchanged (`site-create-final.txt`, `STEPS.md` step 18).
 
+## M4 exit: a whole site built by Rust
+
+A site created and built by Rust is served by stock Frappe. Over HTTP it behaves as a stock
+site does in all 20 outcomes of BOT-04's check (Guest restrictions, sign-in, setup, reload),
+Desk boots into the setup wizard before setup and into the desktop after it, and after the
+same setup the two databases differ only in run times and a random id
+(`g1-compare-final.txt`, `STEPS.md` step 19).
+
 ## Files
 
 - [STEPS.md](STEPS.md): each step with its command and output.
@@ -143,6 +151,8 @@ database unchanged (`site-create-final.txt`, `STEPS.md` step 18).
   M4.3 piece 5.
 - [site-create.sh](site-create.sh), [site-check.py](site-check.py),
   [site-create-final.txt](site-create-final.txt): BOT-01.
+- [g1-flow.py](g1-flow.py), [g1-boot.py](g1-boot.py), [g1-build.log](g1-build.log),
+  [g1-compare-final.txt](g1-compare-final.txt): the M4 exit check.
 - [stock-rows.json.gz](stock-rows.json.gz), [rust-rows.json.gz](rust-rows.json.gz): the rows,
   in `tools/rows-dump` form; [rows-run.log](rows-run.log): the run that wrote them.
 - [rows-compare-history.txt](rows-compare-history.txt): the three rows comparisons in order

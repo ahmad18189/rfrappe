@@ -504,3 +504,39 @@ install, not by site creation: `locks/site_config.lock` (from install-time confi
 Planted checks: a file added to site a and a row changed in its database each changed the
 fingerprint; undoing them restored it. Without `--db-name` the database is named `_` and 16 hex
 characters, as stock names it.
+
+## Step 19: M4 exit check, a whole site built by Rust
+
+`frappe-new-site` created `rust-g1.localhost` in bench b's sites folder, and `frappe-schema`
+built Frappe into it with `--site-path`, which now also writes the install-time config:
+`installed_apps` (`_sync_installed_apps_to_site_config`, frappe:frappe/installer.py:413,713-718)
+and `flow_server_secret` (`provision_site`, frappe:frappe/flow/daemon/lifecycle.py:96-99), each
+under the `site_config` lock. Its config then has stock's keys after an install, plus the
+encryption key of step 18. A stock `new-site` made `stock-g1.localhost` as the reference.
+Stock Frappe's development server served both sites.
+
+BOT-04's pass condition ("Sign in, complete setup and reload. Inspect Guest restrictions and
+confirm the setup flow does not repeat") ran over HTTP on both sites with the same steps
+(`g1-flow.py`): Guest's requests, Administrator's sign-in, `setup_complete` with the same
+answers, a fresh sign-in, the settings and users it left, and Guest again.
+
+    g1-compare-final.txt:
+    BOT-04 flow: 20 of 20 outcomes the same. Guest gets 403 for who-am-I and the User list,
+    before and after setup; Administrator signs in; setup completes and sets Egypt, EGP,
+    Africa/Cairo and English; setup_complete goes from 0 to 1; the setup's user is a System User
+    Desk boot data: home_page "setup-wizard" before setup (stock core-ref4 and Rust rust-g1b),
+    "desktop" after it (stock-g1 and rust-g1), so the setup flow does not repeat
+    databases after the same setup: 6,148 of 6,158 rows identical; the 10 others are the times
+    of the two runs (last login, last active, creation of the setup's rows) and the random
+    social-login id; all 503 Singles values and 75 defaults equal; every table's row count equal
+
+A Rust-built site is served by stock Frappe, signs in, completes setup and boots into Desk the
+same way a stock site does. The login page renders in a browser
+(`http://rust-g1.localhost:8016/login`).
+
+Where the G1 gate stands (SRS p.29 lists ARC, BOT, CLI and ENV): CLI-01 to CLI-06 are
+implemented; BOT-01 and BOT-04 now pass against stock, and BOT-02 and BOT-03's metadata and
+records are identical to stock (steps 1-17) but their own verification cases (recording the
+first schema operations; walking Link targets, imports and routes) have not been run; BOT-05
+(site context), BOT-06 (recovery), ARC-01 to ARC-06 and ENV-01 to ENV-06 are not done. M4's own
+exit ("the new framework creates a site whose core tables match stock Frappe's") is met.

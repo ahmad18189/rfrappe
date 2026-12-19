@@ -1,0 +1,44 @@
+=== BOT-04 flow over HTTP, stock-g1 vs rust-g1 (g1-flow.py)
+/app after setup (reload)        same      {"location": "/desk", "status": 301}
+/app before setup                same      {"location": "/desk", "status": 301}
+/app/setup-wizard after setup    same      {"location": "/desk/setup-wizard", "status": 301}
+System Settings country          same      "Egypt"
+System Settings currency         same      "EGP"
+System Settings language         same      "en"
+System Settings time_zone        same      "Africa/Cairo"
+complete setup                   same      {"exc_type": null, "message": "dict", "status": 200}
+guest lists users                same      {"exc_type": "PermissionError", "message": null, "status": 403}
+guest lists users after          same      {"exc_type": "PermissionError", "message": null, "status": 403}
+guest opens /app                 same      {"location": "/desk", "status": 301}
+guest opens /app after           same      {"location": "/desk", "status": 301}
+guest opens /login               same      {"location": null, "status": 200}
+guest who am i                   same      {"exc_type": "PermissionError", "message": null, "status": 403}
+setup_complete after             same      1
+setup_complete before            same      0
+sign in                          same      {"exc_type": null, "message": "Logged In", "status": 200}
+sign in again                    same      {"exc_type": null, "message": "Logged In", "status": 200}
+users after setup                same      [["Administrator", "System User", 1], ["Guest", "Website User", 1], ["g1-tester@example.com", "Syste
+who am i                         same      {"exc_type": null, "message": "Administrator", "status": 200}
+20 of 20 outcomes the same
+
+=== Desk boot data for a signed-in Administrator (g1-boot.py)
+core-ref4 {"home_page": "\"setup-wizard\"", "setup_complete": "\"0\""}
+rust-g1b {"home_page": "\"setup-wizard\"", "setup_complete": "\"0\""}
+stock-g1 {"home_page": "\"desktop\"", "setup_complete": "\"0\""}
+rust-g1 {"home_page": "\"desktop\"", "setup_complete": "\"0\""}
+(core-ref4: stock, setup not done; rust-g1b: Rust, setup not done; stock-g1 and rust-g1: after setup)
+
+=== databases after the same setup, stock-g1 vs rust-g1
+User Administrator: last_active '2026-12-19 13:51:11.772212' != '2026-12-19 13:51:11.962360'
+User Administrator: last_login '2026-12-19 13:51:11.652425' != '2026-12-19 13:51:11.838821'
+User g1-tester@example.com: last_active '2026-12-19 13:49:39.471893' != '2026-12-19 13:49:42.720081'
+User g1-tester@example.com: last_login '2026-12-19 13:49:39.471893' != '2026-12-19 13:49:42.720081'
+User Social Login User/g1-tester@example.com/social_logins/1: creation '2026-12-19 13:49:38.998646' != '2026-12-19 13:49:42.281489'
+User Social Login User/g1-tester@example.com/social_logins/1: userid '8359a5af0f1f5678d3de1ae9161e65145c632e0' != '3aac624606f6923d60d2d501778b98636dc7116'
+Notification Type Preference Notification Settings/g1-tester@example.com/email_notification_types/1: creation '2026-12-19 13:49:39.006889' != '2026-12-19 13:49:42.287636'
+Notification Type Preference Notification Settings/g1-tester@example.com/email_notification_types/2: creation '2026-12-19 13:49:39.006889' != '2026-12-19 13:49:42.287636'
+Notification Type Preference Notification Settings/g1-tester@example.com/email_notification_types/3: creation '2026-12-19 13:49:39.006889' != '2026-12-19 13:49:42.287636'
+Notification Type Preference Notification Settings/g1-tester@example.com/email_notification_types/4: creation '2026-12-19 13:49:39.006889' != '2026-12-19 13:49:42.287636'
+rows: compared 6158, identical 6151; differences: 10
+Singles rows compared 503, DefaultValue __default rows compared 75; differences: 0
+tables: stock 295, Rust 295; row counts differ in []

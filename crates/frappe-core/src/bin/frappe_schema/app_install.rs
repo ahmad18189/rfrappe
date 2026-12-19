@@ -20,6 +20,9 @@ pub struct Install<'a, 'n> {
     pub app: &'a Path,
     pub app_name: &'a str,
     pub inputs: &'a Value,
+    /// The site folder, whose `site_config.json` the install updates; None builds only the
+    /// database.
+    pub site_path: Option<&'a Path>,
     pub written: Vec<(String, usize)>,
 }
 
@@ -273,7 +276,12 @@ impl Install<'_, '_> {
             "select count(*) from `tabInstalled Application` where `app_name` in ('frappe', 'erpnext')",
         )?;
         let complete = if any > 0 && incomplete == 0 { "1" } else { "0" };
-        self.set_single_value("System Settings", &[("setup_complete", complete)])
+        self.set_single_value("System Settings", &[("setup_complete", complete)])?;
+        // _sync_installed_apps_to_site_config (frappe:frappe/installer.py:413,713-718).
+        if let Some(site) = self.site_path {
+            frappe_core::site::update_config(site, "installed_apps", Value::from(apps))?;
+        }
+        Ok(())
     }
 
     /// `Portal Settings.sync_menu` (frappe:frappe/website/doctype/portal_settings/portal_settings.py):
@@ -312,7 +320,21 @@ impl Install<'_, '_> {
         // frappe.flow.daemon.lifecycle.after_install (frappe:frappe/flow/daemon/lifecycle.py:65-68,
         // 96-99) writes no record: it adds `flow_server_secret` to site_config.json (BOT-01) and
         // starts the flow daemon, a process (`rbench start`).
-        println!("    skip   flow daemon after_install: flow_server_secret is a site file (BOT-01); the daemon is a process");
+        // provision_site: the site's flow server secret, generate_hash(length=48).
+        match self.site_path {
+            Some(site) => {
+                let text = std::fs::read_to_string(site.join("site_config.json")).map_err(err)?;
+                let config: serde_json::Map<String, Value> = serde_json::from_str(&text).map_err(err)?;
+                if config.get("flow_server_secret").is_none_or(|v| v.as_str().is_none_or(str::is_empty)) {
+                    let secret = frappe_core::site::generate_hash(48)?;
+                    frappe_core::site::update_config(site, "flow_server_secret", Value::from(secret))?;
+                }
+                println!("    skip   flow daemon after_install: starting the daemon is a process (rbench start)");
+            }
+            None => println!(
+                "    skip   flow daemon after_install: no --site-path, so no flow_server_secret; the daemon is a process"
+            ),
+        }
         Ok(())
     }
 
