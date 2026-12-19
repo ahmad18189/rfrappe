@@ -9,9 +9,18 @@ ERPNext, CRM, HRMS and other Frappe apps unmodified, behaving the same way stock
 ## Status
 
 Beta, and early. Every part is checked against stock Frappe before it counts as done: the same
-install, compared table by table and row by row. So far a fresh site's schema and its
-first records match stock exactly; see [docs/status.md](docs/status.md) for what works today
-and what doesn't yet. Don't run it on a production site.
+install, compared table by table and row by row. So far:
+
+- **Building a site works.** A fresh site's 293 tables, metadata and first records match stock
+  exactly, and a Rust-built site served by stock Frappe signs in and completes setup as stock does.
+- **Four first-gate requirements have passed** (BOT-01, BOT-02, BOT-04, BOT-06): creating a
+  site, its first schema operations, its initial users and setup, and recovering a build that
+  was interrupted. Each was compared with stock and signed off.
+- **Running a site does not work yet.** Stock Frappe still serves the sites Rust builds; the
+  Python package the apps import is a prototype (BOT-03 fails: 784 of 805 names missing).
+
+See [docs/status.md](docs/status.md) for what works today and what doesn't. Don't run it on a
+production site.
 
 ## Why
 

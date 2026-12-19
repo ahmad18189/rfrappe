@@ -20,13 +20,32 @@ Rust Bench CLI, on 2026-12-19, with its history.
   site's folders, config, encryption key, database and user. A site created and built by Rust,
   served by stock Frappe, signs in, completes setup and boots into Desk as a stock site does
   ([evidence/m4](../evidence/m4/README.md)).
+- **Recovery (BOT-06).** `frappe-new-site --install` builds a site out of sight in
+  `sites/.provisioning/`, keeps a journal of each stage beside it, and moves the site in only
+  when it is whole. A build killed halfway is invisible to Frappe; `--recover --retry` finishes
+  it and `--recover --cleanup` removes only what it made, leaving other sites untouched. Stock
+  Frappe, killed the same way, leaves a half-built site that it opens with 53 of 333 DocTypes
+  ([evidence/m4](../evidence/m4/README.md), step 22).
+- **The first gate (G1), first part.** BOT-01 (site creation), BOT-02 (the first schema
+  operations: the same 359 as stock, in the same order), BOT-04 (Administrator, Guest and setup)
+  and BOT-06 (recovery) have passed: each compared with stock, recorded and signed off by the
+  project owner on 2026-12-19. rbench's
+  [G1 results](https://github.com/ahmad18189/rbench/blob/main/requirements/g1-results.md) have
+  where every G1 requirement stands.
 
 ## Not yet
 
 - Serving requests, running jobs and the document lifecycle in Rust: today stock Frappe serves
   the sites that Rust builds.
 - Installing ERPNext, CRM and HRMS on a Rust-built site.
-- For the first gate (G1): site context (BOT-05), recovery (BOT-06), the runtime architecture
-  (ARC) and workspace (ENV) requirements, and the verification cases of BOT-02 and BOT-03.
+- For G1:
+  - **BOT-03 fails.** Every DocType the apps link to is there, but the Python package is still
+    the prototype: of the 805 framework names ERPNext, CRM and HRMS import, 784 are missing, and
+    so are all 65 routes they call ([evidence/m4](../evidence/m4/README.md), step 21).
+  - Site context (BOT-05) and the runtime architecture (ARC-01 to ARC-06) need the runtime. The
+    prototype's 25 probes pass, but they show the design can work, not that it matches stock.
+  - Pair C, stock `bench new-site` creating a replacement site, needs `frappe.commands` in
+    Python, which comes with the runtime.
+- Runs on Linux arm64 only so far.
 
 Don't run RFrappe on a production site.
