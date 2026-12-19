@@ -264,6 +264,7 @@ dependencies = [
  "md-5",
  "mysql",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
