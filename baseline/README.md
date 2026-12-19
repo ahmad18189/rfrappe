@@ -72,8 +72,7 @@ Things stock software does at the pinned commits that a comparison must expect. 
 | Where | What |
 | --- | --- |
 | ERPNext 16.63.0 | every asset build rewrites the tracked file `islands/yarn.lock`, so the next `bench update` is refused for local changes (seen in both runs, `js-tree-changes.txt`) |
-| ERPNext 16.63.0, `regional/italy.js` | posts to `frappe.core.doctype.file.file.download_file`, which Frappe 16.66.0 no longer has (it is `frappe.handler.download_file`); found by the symbol ledger, not run |
-| HRMS 16.60.3, frontend `translationsPlugin.js` | without Desk's boot messages, calls `frappe.translate.load_all_translations`, which Frappe 16.66.0 does not have; found by the symbol ledger, not run |
+| HRMS 16.60.3, frontend `translationsPlugin.js` | if the page has no boot data, calls `frappe.translate.load_all_translations`, which Frappe 16.66.0 does not have (fails with HTTP 417 on the demo site). Normal use sets the boot data first. Fixed on HRMS `develop` (frappe/hrms#5148) |
 | Bench 5.31.1 `init` | on a folder that is already a bench: prints an error and exits 0 |
 | Bench 5.31.1 `drop` | run from another folder, deletes a bench that still has sites |
 | Bench 5.31.1 `config set-common-config` | crashes on a value such as a URL |

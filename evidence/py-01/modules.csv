@@ -42,6 +42,7 @@ frappe.utils.password,5,259,126
 frappe.utils.user,5,497,65
 frappe.automation_engine.actions.base,4,149,64
 frappe.core.doctype.data_import.importer,4,2350,1043
+frappe.handler,4,361,102
 frappe.custom.doctype.custom_field.custom_field,4,504,164
 frappe.desk.form.linked_with,4,1085,156
 frappe.model.rename_doc,4,729,258
@@ -60,7 +61,6 @@ frappe.desk.page.setup_wizard.install_fixtures,3,54,33
 frappe.desk.page.setup_wizard.setup_wizard,3,736,60
 frappe.desk.search,3,684,274
 frappe.utils.formatters,3,153,128
-frappe.handler,3,361,85
 frappe.integrations.frappe_providers.cloud_settings,3,519,89
 frappe.model.workflow,3,460,46
 frappe.modules.utils,3,466,129

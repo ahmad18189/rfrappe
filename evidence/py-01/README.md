@@ -27,9 +27,9 @@ tree; browser code, templates and hook values by pattern.
 | | |
 | --- | --- |
 | Server-side symbols | 1,061 distinct: 579 imports, 487 attribute chains, 63 browser RPC paths, 52 dotted paths in Python strings, 40 template names (a symbol can be several kinds) |
-| Resolved in stock Frappe | 867, of which 813 are defined in Frappe and 54 in libraries it re-exports (pypika 35, werkzeug 8, others) |
+| Resolved in stock Frappe | 868, of which 814 are defined in Frappe and 54 in libraries it re-exports (pypika 35, werkzeug 8, others); one browser path through a redirect in Frappe's `override_whitelisted_methods` |
 | Set per request or job | 186: members of `frappe.flags` (79), `frappe.local` (59), `form_dict`, `conf`, `session`, `response` |
-| Not resolved | 6, plus 2 test-only imports that need a site to import; see below |
+| Not resolved | 5, plus 2 test-only imports that need a site to import; see below |
 | Used only in tests | 177 |
 | Hooks | 117 names set; 75 read by Frappe, 20 read only by one of the apps, 22 with no reader found |
 | Browser RPC paths | 63, every one that resolves is whitelisted |
@@ -57,17 +57,21 @@ the apps use), then `frappe.utils.data`, `frappe.database.database` and the Mari
 
 | Symbol | Where | What it is |
 | --- | --- | --- |
-| `frappe.core.doctype.file.file.download_file` | ERPNext `accounts/doctype/sales_invoice/regional/italy.js` | **Reachable.** The Italy e-invoice download posts to this method; in Frappe 16.66.0 `download_file` is in `frappe.handler` instead. A defect of the reference, not checked at run time |
-| `frappe.translate.load_all_translations` | HRMS `frontend/src/plugins/translationsPlugin.js` | **Reachable** when the HRMS app loads without Desk's boot messages. No such method in Frappe 16.66.0. A defect of the reference, not checked at run time |
+| `frappe.translate.load_all_translations` | HRMS `frontend/src/plugins/translationsPlugin.js` | A fallback for when the page has no boot data. No such method in Frappe 16.66.0: on the demo site the call fails exactly as a made-up method name does (`Failed to get method for command`, HTTP 417). Not reached in normal use: the production page and the development page both set the boot data with the translations first (`frontend/index.html`, `frontend/src/main.js`). Fixed on HRMS `develop` by frappe/hrms#5148, which calls an endpoint that Frappe 16 does not have |
 | `frappe.config.get_modules_from_all_apps_for_user` | CRM `crm/api/__init__.py` | behind `is_frappe_version("15")`; not reached on v16 |
 | `frappe.uploaded_file` | ERPNext `bank_transaction_upload.py` | read through `getattr(frappe, "uploaded_file", None)`; absent is handled |
 | `frappe.Document` | an ERPNext test | a return type written as a string; never evaluated |
 | `frappe.datetime.str_to_user` | HRMS `attendance_warnings.html` | a browser template with `{{ }}`, scanned as a server template by mistake |
 | `frappe.contacts…test_contact.create_contact`, `frappe.tests.test_translate.verify_translation_files` | ERPNext tests | test modules that read `frappe.local` when imported; resolvable with a site |
 
-PY-01 asks that unresolved reachable entries fail. On the stock reference two do, and they are
-ERPNext and HRMS calling names Frappe no longer has; the replacement must fail them the same way,
-not "fix" them.
+PY-01 asks that unresolved reachable entries fail. On the stock reference one name can be reached,
+and only in a fallback that normal use does not hit; the replacement must fail it the same way.
+
+A correction: the first version of this ledger also listed ERPNext's Italy e-invoice download
+(`frappe.core.doctype.file.file.download_file`) as a missing method. It is not: Frappe 16 redirects
+that old path to `frappe.handler.download_file` through `override_whitelisted_methods` in its own
+`hooks.py`. On the demo site the call reaches `download_file`. The ledger now follows these
+redirects.
 
 ## Limits
 
