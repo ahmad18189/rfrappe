@@ -93,6 +93,14 @@ The values of the 34 Single DocTypes `init_singles` saves, and the 69 defaults S
 writes: 503 of 503 Singles rows and 69 of 69 defaults identical to two stock snapshots taken
 right after that step (`singles-compare-final.txt`, `STEPS.md` step 15).
 
+## M4.3: initial records, piece 4
+
+`after_install`'s users and basic records: user types, Administrator and Guest with their roles
+and notification settings, workflow states and actions, the home folders, the admin password,
+the setup-wizard default, navbar items, notification types and templates. 83 of 83 rows
+identical to two stock installs, `__Auth` the same shape with a password that verifies, and all
+6,040 rows of M4.2 and pieces 1-4 identical (`users-compare-final.txt`, `STEPS.md` step 16).
+
 ## Files
 
 - [STEPS.md](STEPS.md): each step with its command and output.
@@ -111,6 +119,10 @@ right after that step (`singles-compare-final.txt`, `STEPS.md` step 15).
   [singles-compare.sh](singles-compare.sh), [singles-compare-final.txt](singles-compare-final.txt),
   [stock-singles-6.json.gz](stock-singles-6.json.gz), [stock-singles-7.json.gz](stock-singles-7.json.gz),
   [rust-singles.json.gz](rust-singles.json.gz): M4.3 piece 3.
+- [record_after_install.py](record_after_install.py),
+  [stock-after-install-writes.json](stock-after-install-writes.json), [users-run.log](users-run.log),
+  [users-compare.sh](users-compare.sh), [users-check.py](users-check.py),
+  [users-compare-final.txt](users-compare-final.txt): M4.3 piece 4.
 - [stock-rows.json.gz](stock-rows.json.gz), [rust-rows.json.gz](rust-rows.json.gz): the rows,
   in `tools/rows-dump` form; [rows-run.log](rows-run.log): the run that wrote them.
 - [rows-compare-history.txt](rows-compare-history.txt): the three rows comparisons in order

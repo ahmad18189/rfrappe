@@ -363,3 +363,50 @@ Planted checks: System Settings `date_format` changed, Print Settings `font_size
 
 The `__global` `installed_apps` default and the Singles written by later steps
 (`add_to_installed_apps`, `after_install`, `_new_site`) belong to pieces 4 and 5.
+
+## Step 16: initial records, piece 4 (users and `after_install`)
+
+The rest of Frappe's `after_install` (frappe:frappe/utils/install.py:25-65), without the geo data
+and languages of step 14. `record_after_install.py` ran a stock `new-site` (core-ref8) and
+recorded every insert, update and delete this step makes, with the sub-step and controller that
+made it (`stock-after-install-writes.json`; table names are cut at the first space).
+
+| Sub-step | Rows | Rule ported | Source |
+| --- | --- | --- | --- |
+| `create_user_type` | User Type 2 | standard System User and Website User | install.py:68-73 |
+| `install_basic_docs` | User 2, Has Role 2, Notification Settings 2, Workflow State 3, Workflow Action Master 3, Email Unsubscribe 2 | `User.validate` for these users: `new_password` stored empty, email trimmed and lower-cased, user type from the roles' desk access, full name, free username from the first name; `after_insert` makes the Notification Settings | install.py:76-130; frappe:frappe/core/doctype/user/user.py:228-278,391-392,445-482,864-890 |
+| `make_home_folder` | File 2 | a folder is named after its path and stores an empty `file_url` | frappe:frappe/core/doctype/file/utils.py:26-39; frappe:frappe/core/doctype/file/file.py:94-124 |
+| `add_roles` | Has Role 28 | every Role to Administrator | install.py:40-41 |
+| `update_password` | `__Auth` 1 | passlib `pbkdf2_sha256`, 29,000 rounds, 16-byte salt (`frappe_core::password`, tested against passlib's own hashes) | frappe:frappe/utils/password.py:15-20,137-170 |
+| setup wizard | DefaultValue 1 | `desktop:home_page` = `setup-wizard` | install.py:46-49 |
+| `add_standard_navbar_items` | Navbar Item 3 | the `standard_navbar_items` and `standard_help_items` hooks | install.py:173-189 |
+| notification types and templates | Notification Type 5, Notification 2, Notification Recipient 2 | built-in types; templates from `email/doctype/notification/templates` | frappe:frappe/desk/doctype/notification_type/notification_type.py:14-20,48-60; frappe:frappe/email/doctype/notification/notification.py:976-1045 |
+
+The navbar items are the first values read from hooks. As decision 0003 says, Python evaluates
+`hooks.py` (`--python`, the bench's interpreter) and Rust uses the result; with Frappe alone
+there is nothing to merge. The Administrator password is read from a file
+(`--admin-password-file`), never from the command line, and is not printed.
+
+The rules that fail rather than guess: User with a role profile, restricted IPs, a username,
+middle or last name, markup in a name, a non-standard user type or a taken username; File that
+is not a folder.
+
+Saving Print Settings and Navbar Settings again leaves their values as they were except
+`modified`, so Rust does not rewrite them: all 37 of their Singles values equal stock's.
+`toggle_notifications`, cache clears and the `doc_events` hooks write nothing here.
+
+`tools/rows-dump` gained the piece 4 tables. A user's Has Role rows are keyed by role, since
+`add_roles` adds them in random order (`list(set(...))`), so `idx` is volatile there; records
+made at install have install times.
+
+    users-compare-final.txt:
+    stock core-ref vs Rust, piece 4 tables:   rows compared 83, identical 83; differences: 0
+    stock core-ref4 vs Rust, piece 4 tables:  rows compared 83, identical 83; differences: 0
+    stock vs Rust, all rows-dump tables:       6,040 of 6,040 identical (both references)
+    stock core-ref vs stock core-ref4:         6,040 of 6,040 identical
+    __Auth: same row shape in stock and Rust; the admin password verifies with passlib in both
+    DefaultValue: equal, except `__global installed_apps`, which is piece 5
+    Print Settings and Navbar Settings: 37 of 37 values equal
+
+Planted checks: Guest's user type set to System User, Administrator's System Manager role
+removed, and a help item's route changed were reported as 3 differences.

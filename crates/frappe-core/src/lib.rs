@@ -7,6 +7,7 @@
 //! the rows a fresh install writes.
 
 pub mod controllers;
+pub mod password;
 pub mod records;
 pub mod schema;
 pub mod txn;

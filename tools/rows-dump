@@ -65,6 +65,27 @@ TABLES = {
 	"Currency": "name",
 	"Language": "name",
 	"Patch Log": "field:patch",
+	# BOT-04 piece 4: after_install's users and basic records.
+	"User Type": "name",
+	"User Document Type": "auto",
+	"User Select Document Type": "auto",
+	"User Type Module": "auto",
+	"User": "name",
+	"User Email": "auto",
+	"Block Module": "auto",
+	"User Social Login": "auto",
+	"User Role Profile": "auto",
+	"Notification Settings": "name",
+	"Notification Subscribed Document": "auto",
+	"Notification Type Preference": "auto",
+	"Workflow State": "name",
+	"Workflow Action Master": "name",
+	"Email Unsubscribe": "field:email",
+	"File": "name",
+	"Navbar Item": "auto",
+	"Notification Type": "name",
+	"Notification": "name",
+	"Notification Recipient": "auto",
 }
 
 HASH = re.compile(r"^[0-9a-z]{10}$")
@@ -75,12 +96,17 @@ VOLATILE = {
 	("*", "modified"): ("child rows: time of the install", lambda v: bool(INSTALL_TIME.match(v or ""))),
 	("Module Def", "creation"): ("created at install", lambda v: bool(INSTALL_TIME.match(v or ""))),
 	("Custom Field", "creation"): ("created at install", lambda v: bool(INSTALL_TIME.match(v or ""))),
+	("Has Role", "idx"): ("a user's roles come in random order", lambda v: (v or "").isdigit()),
 }
 # Records whose source file has no times, so stock stamps the install time; their child rows
 # inherit it (mcp_access_role.json, frappe/flow/workspace/flow/flow.json).
 NO_TIMES_IN_FILE = {("DocType", "MCP Access Role"), ("Workspace", "Flow")}
 # Records stock creates at install rather than imports: creation and modified are install times.
-CREATED_AT_INSTALL = {"Module Def", "Custom Field", "Role", "Country", "Currency", "Language", "Patch Log"}
+CREATED_AT_INSTALL = {"Module Def", "Custom Field", "Role", "Country", "Currency", "Language", "Patch Log",
+	"User Type", "User", "Notification Settings", "Workflow State", "Workflow Action Master",
+	"Email Unsubscribe", "File", "Notification Type", "Notification"}
+# Child rows of records created at install: their creation is the install's time as well.
+CHILD_CREATED_AT_INSTALL = {"Navbar Item", "Notification Recipient", "Has Role"}
 
 
 def is_volatile(table, column, kind, key):
@@ -93,6 +119,13 @@ def is_volatile(table, column, kind, key):
 	if kind == "auto":
 		kind = "child" if key.count("/") >= 3 else "name"
 	if kind == "child":
+		if column == "creation" and table in CHILD_CREATED_AT_INSTALL and (
+			table != "Has Role" or key.startswith("User/")
+		):
+			return True
+		# a user's roles are added from `list(set(...))`, so their order is random in stock
+		if table == "Has Role" and key.startswith("User/") and column == "idx":
+			return True
 		return column in ("name", "modified")
 	if kind.startswith("field:") and column == "name":
 		return True
@@ -164,6 +197,8 @@ with connection.cursor(pymysql.cursors.DictCursor) as cursor:
 			row = {k: (None if v is None else str(v)) for k, v in row.items()}
 			if kind.startswith("field:"):
 				key = row[kind[6:]]
+			elif table == "Has Role" and row.get("parenttype") == "User":
+				key = f"User/{row['parent']}/{row['parentfield']}/{row['role']}"
 			elif kind == "name" or (kind == "auto" and not row.get("parenttype")):
 				key = row["name"]
 			else:

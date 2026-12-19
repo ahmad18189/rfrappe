@@ -1,0 +1,15 @@
+=== stock core-ref vs Rust, piece 4 tables
+rows: compared 83, identical 83; differences: 0
+=== stock core-ref vs Rust, all rows-dump tables (M4.2 and pieces 1-4)
+rows: compared 6040, identical 6040; differences: 0
+=== stock core-ref4 vs Rust, piece 4 tables
+rows: compared 83, identical 83; differences: 0
+=== stock core-ref4 vs Rust, all rows-dump tables (M4.2 and pieces 1-4)
+rows: compared 6040, identical 6040; differences: 0
+=== stock core-ref vs stock core-ref4, all rows-dump tables
+rows: compared 6040, identical 6040; differences: 0
+=== __Auth, DefaultValue, Print and Navbar Settings (stock core-ref vs Rust)
+__Auth stock: [('User', 'Administrator', 'password', 0, '$pbkdf2-sha256$29000$')]; password verifies: [True]
+__Auth Rust: [('User', 'Administrator', 'password', 0, '$pbkdf2-sha256$29000$')]; password verifies: [True]
+DefaultValue: stock 71, Rust 70; only in stock [('__global', 'installed_apps')]; only in Rust []; differ []
+Singles of Print Settings and Navbar Settings: stock 37, Rust 37; differ []

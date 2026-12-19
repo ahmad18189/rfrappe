@@ -302,6 +302,108 @@ fn py_float(f: f64) -> String {
     format!("{mantissa}e{sign}{digits:0>2}")
 }
 
+/// `frappe.scrub`: spaces and hyphens to underscores, lower case.
+pub fn scrub(text: &str) -> String {
+    text.replace([' ', '-'], "_").to_lowercase()
+}
+
+/// What `User.validate` sets on a new user made at install (frappe:frappe/core/doctype/user/
+/// user.py:233-278), for the inputs `install_basic_docs` gives: no role profiles, emails,
+/// restricted IPs or markup in the names. Anything else fails rather than being stored wrong.
+///
+/// - `new_password` is always stored empty (`:234-236`).
+/// - the email is trimmed and lower-cased (`:245-246`).
+/// - `set_system_user`: with a standard user type, System User if any role has desk access,
+///   else Website User (`:445-456,473-482`).
+/// - `set_full_name` joins the first, middle and last names (`:391-392`).
+/// - `validate_username`: a new user gets a free username from its scrubbed first name
+///   (`:864-890`).
+///
+/// `desk_roles` says whether any of the roles has desk access, `user_type_is_standard` whether
+/// a User Type is standard, and `username_taken` whether another user has a username.
+pub fn validate_new_user(
+    user: &mut Map<String, Value>,
+    roles: &[String],
+    desk_roles: &dyn Fn(&[String]) -> bool,
+    user_type_is_standard: &dyn Fn(&str) -> bool,
+    username_taken: &dyn Fn(&str) -> bool,
+) -> Result<(), String> {
+    for unported in [
+        "role_profile_name",
+        "restrict_ip",
+        "username",
+        "middle_name",
+        "last_name",
+    ] {
+        if text(user, unported).is_some() {
+            return Err(format!("User.validate with {unported} set is not ported"));
+        }
+    }
+    for name in ["first_name", "middle_name", "last_name"] {
+        if text(user, name).is_some_and(|v| v.contains('<') || v.contains('>')) {
+            return Err(format!(
+                "User.clean_name on {name} with markup is not ported"
+            ));
+        }
+    }
+    put(user, "new_password", Some(String::new()));
+    if let Some(email) = text(user, "email") {
+        put(user, "email", Some(email.trim().to_lowercase()));
+    }
+    let user_type = text(user, "user_type");
+    if user_type
+        .as_deref()
+        .is_some_and(|t| !user_type_is_standard(t))
+    {
+        return Err("User.set_system_user with a non-standard user type is not ported".into());
+    }
+    let kind = if !roles.is_empty() && desk_roles(roles) {
+        "System User"
+    } else {
+        "Website User"
+    };
+    put(user, "user_type", Some(kind.into()));
+    let full_name: Vec<String> = ["first_name", "middle_name", "last_name"]
+        .iter()
+        .filter_map(|f| text(user, f))
+        .collect();
+    put(user, "full_name", Some(full_name.join(" ")));
+    if let Some(first) = text(user, "first_name") {
+        let base = scrub(&first);
+        if username_taken(&base) {
+            return Err(format!(
+                "username {base} is taken; free_username's numbering is not ported"
+            ));
+        }
+        put(
+            user,
+            "username",
+            Some(base.trim_matches([' ', '@']).to_string()),
+        );
+    }
+    Ok(())
+}
+
+/// A folder made with `File.insert` (frappe:frappe/core/doctype/file/file.py:94-124): named
+/// after its parent folder's path, or after itself for the home folder, with an empty
+/// `file_url`. Files that are not folders are not ported.
+pub fn prepare_folder(file: &mut Map<String, Value>) -> Result<(), String> {
+    if text(file, "is_folder").as_deref() != Some("1") {
+        return Err("File.insert for a file that is not a folder is not ported".into());
+    }
+    if text(file, "file_url").is_some() {
+        return Err("A folder cannot have a File URL".into());
+    }
+    let file_name = text(file, "file_name").ok_or("a folder needs a file_name")?;
+    let name = match text(file, "folder") {
+        Some(parent) => format!("{parent}/{file_name}"),
+        None => file_name,
+    };
+    put(file, "name", Some(name));
+    put(file, "file_url", Some(String::new()));
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -358,5 +460,37 @@ mod tests {
             doc["content"],
             r#"[{"data": {"text": "\u003cspan class=\"h4\"\u003eHi\u003c/span\u003e"}}]"#
         );
+    }
+
+    #[test]
+    fn install_users_get_their_derived_fields() {
+        let mut guest: Map<String, Value> = json!({"name": "Guest", "first_name": "Guest",
+            "email": " Guest@Example.com", "user_type": "System User"})
+        .as_object()
+        .cloned()
+        .unwrap();
+        validate_new_user(
+            &mut guest,
+            &["Guest".into()],
+            &|_| false,
+            &|t| t == "System User",
+            &|_| false,
+        )
+        .unwrap();
+        assert_eq!(guest["user_type"], "Website User");
+        assert_eq!(guest["full_name"], "Guest");
+        assert_eq!(guest["username"], "guest");
+        assert_eq!(guest["email"], "guest@example.com");
+        assert_eq!(guest["new_password"], "");
+        let mut taken = guest.clone();
+        taken.remove("username");
+        assert!(validate_new_user(&mut taken, &[], &|_| false, &|_| true, &|_| true).is_err());
+        let mut folder = json!({"is_folder": "1", "folder": "Home", "file_name": "Attachments"})
+            .as_object()
+            .cloned()
+            .unwrap();
+        prepare_folder(&mut folder).unwrap();
+        assert_eq!(folder["name"], "Home/Attachments");
+        assert_eq!(folder["file_url"], "");
     }
 }

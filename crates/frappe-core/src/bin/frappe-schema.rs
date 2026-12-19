@@ -14,6 +14,9 @@
 //! Root login from $DB_HOST and $DB_ROOT_PASSWORD. The database name must start with
 //! `_rbench_`, and an existing one of that name is dropped first: this is a test tool.
 
+#[path = "frappe_schema/after_install.rs"]
+mod after_install;
+
 use frappe_core::controllers;
 use frappe_core::records::{self, Context, Meta, Row};
 use frappe_core::schema::{self, CurrentColumn, DocType, Key, TableState};
@@ -29,11 +32,11 @@ use std::time::Instant;
 /// name, type, default, index, unique, not_nullable, is_generated
 type ColumnRow = (String, String, Option<String>, i64, i64, i64, i64);
 
-struct Db {
-    conn: Conn,
+pub(crate) struct Db {
+    pub(crate) conn: Conn,
     database: String,
     log: Option<std::fs::File>,
-    statements: usize,
+    pub(crate) statements: usize,
     rows: usize,
 }
 
@@ -108,7 +111,7 @@ impl Db {
             .unwrap_or_default()
     }
 
-    fn insert(&mut self, row: &Row) -> Result<(), String> {
+    pub(crate) fn insert(&mut self, row: &Row) -> Result<(), String> {
         let columns: Vec<String> = row.values.iter().map(|(c, _)| format!("`{c}`")).collect();
         let marks = vec!["?"; columns.len()].join(", ");
         let sql = format!(
@@ -135,7 +138,7 @@ impl Db {
             .map_err(|e| format!("{e}\n  in: {sql}"))
     }
 
-    fn exists(&mut self, doctype: &str, name: &str) -> bool {
+    pub(crate) fn exists(&mut self, doctype: &str, name: &str) -> bool {
         let found: Option<String> = self
             .conn
             .exec_first(
@@ -329,7 +332,7 @@ fn bootstrap_statements(app: &Path) -> Vec<String> {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.len() < 2 {
-        eprintln!("usage: frappe-schema <frappe package folder> <database> [--sql-log FILE]");
+        eprintln!("usage: frappe-schema <frappe package folder> <database> [--sql-log FILE] [--python PYTHON --admin-password-file FILE]");
         std::process::exit(2);
     }
     let app = PathBuf::from(&args[0]);
@@ -936,6 +939,32 @@ fn main() {
     if add.is_none() {
         init_singles(&mut db, &metas, &mut new_name).unwrap_or_else(|e| fail(e));
     }
+    // after_install (BOT-04 piece 4): needs the hooks, which Python evaluates (decision 0003), and
+    // the Administrator password, read from a file so it is never on a command line.
+    if add.is_none() {
+        let flag = |name: &str| {
+            args.iter()
+                .position(|a| a == name)
+                .and_then(|i| args.get(i + 1))
+                .cloned()
+                .unwrap_or_else(|| fail(format!("after_install needs {name}")))
+        };
+        let python = flag("--python");
+        let password_file = flag("--admin-password-file");
+        let password = std::fs::read_to_string(&password_file)
+            .map(|s| s.trim_end_matches(['\n', '\r']).to_string())
+            .unwrap_or_else(|e| fail(format!("{password_file}: {e}")));
+        if password.is_empty() {
+            fail(format!("{password_file} is empty"));
+        }
+        let hooks = app_hooks(&python, &app).unwrap_or_else(|e| fail(e));
+        let inputs = after_install::Inputs {
+            hooks: &hooks,
+            admin_password: &password,
+        };
+        after_install::after_install(&mut db, &metas, &app, &mut new_name, &inputs)
+            .unwrap_or_else(|e| fail(e));
+    }
     // after_install's geo data and languages, then set_all_patches_as_completed (BOT-04 piece 2).
     if add.is_none() {
         install_data(&mut db, &metas, &app, &mut new_name).unwrap_or_else(|e| fail(e));
@@ -949,7 +978,7 @@ fn main() {
     );
 }
 
-fn new_ctx<'a>(
+pub(crate) fn new_ctx<'a>(
     db: &mut Db,
     metas: &'a HashMap<String, Meta>,
     columns: &'a dyn Fn(&str) -> Vec<String>,
@@ -1317,7 +1346,7 @@ fn init_singles(
 /// `frappe.defaults.set_default` (frappe:frappe/defaults.py:153-197): a value equal to the stored
 /// one is left alone, a different one replaced, and a new one added with `add_default`, a
 /// DefaultValue inserted as a document. Returns the number of rows written.
-fn set_default(
+pub(crate) fn set_default(
     db: &mut Db,
     metas: &HashMap<String, Meta>,
     new_name: &mut dyn FnMut() -> String,
@@ -1396,4 +1425,34 @@ fn security_txt(db: &mut Db) -> Result<String, String> {
          # We prefer talking in\nPreferred-Languages: en\n\n\
          Expires: {expires}\n"
     ))
+}
+
+/// The app's `hooks.py` as Python evaluates it (decision 0003): every public name whose value is
+/// plain data, as JSON. Only Frappe is installed here, so no merging across apps is needed yet.
+fn app_hooks(python: &str, app: &Path) -> Result<Value, String> {
+    let apps_dir = app
+        .parent()
+        .ok_or("the frappe package folder has no parent")?;
+    let script = "import importlib, json, sys\n\
+        sys.path.insert(0, sys.argv[1])\n\
+        m = importlib.import_module('frappe.hooks')\n\
+        plain = (str, int, float, bool, list, dict, tuple, type(None))\n\
+        print(json.dumps({k: v for k, v in vars(m).items() if not k.startswith('_') and isinstance(v, plain)}))";
+    let out = std::process::Command::new(python)
+        .args(["-I", "-c", script])
+        .arg(apps_dir)
+        .output()
+        .map_err(|e| format!("{python}: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "evaluating hooks.py failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+                .lines()
+                .last()
+                .unwrap_or("")
+        ));
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let line = text.lines().last().unwrap_or("");
+    serde_json::from_str(line).map_err(|e| format!("hooks.py output: {e}"))
 }
