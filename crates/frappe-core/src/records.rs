@@ -93,6 +93,10 @@ pub struct Meta {
     pub value_fields: Vec<String>,
     /// (fieldname, child doctype) of each Table and Table MultiSelect field, in order.
     pub tables: Vec<(String, String)>,
+    /// fieldname -> first option, for each Select field with options (`new_doc`'s fallback).
+    pub select_first: HashMap<String, String>,
+    /// The DocType's `autoname`, such as `field:page_name` or `hash`.
+    pub autoname: String,
 }
 
 impl Meta {
@@ -104,6 +108,11 @@ impl Meta {
                 .unwrap_or_default()
                 .to_string(),
             istable: cint(doc.get("istable")) != 0,
+            autoname: doc
+                .get("autoname")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
             ..Default::default()
         };
         for df in ordered_fields(doc) {
@@ -126,6 +135,13 @@ impl Meta {
                     default,
                 ),
             );
+            if fieldtype == "Select" {
+                let options = df.get("options").and_then(Value::as_str).unwrap_or("");
+                if !options.is_empty() && !matches!(options, "[Select]" | "Loading...") {
+                    let first = options.split('\n').next().unwrap_or("").to_string();
+                    meta.select_first.insert(name.into(), first);
+                }
+            }
             if matches!(fieldtype.as_str(), "Table" | "Table MultiSelect") {
                 if let Some(options) = df.get("options").and_then(Value::as_str) {
                     meta.tables.push((name.into(), options.into()));
@@ -377,6 +393,54 @@ pub fn new_rows(doctype: &str, values: &[(&str, &str)], ctx: &mut Context) -> Ve
         set.remove(key);
     }
     vec![row_for(meta, &doc, &set, ctx)]
+}
+
+/// A document made with `frappe.new_doc` and inserted during the install: as [`new_rows`], plus
+/// the defaults `new_doc` fills in from the DocType: a field's literal default, else a Select
+/// field's first option (`get_static_default_value`, `frappe:frappe/model/create_new.py:99-118`).
+/// User defaults and user permissions (`:50-97`) are empty on a fresh install.
+/// Only literal defaults are applied; a dynamic one (`Today`, `__user`, `:Link`) is an error, so
+/// a caller that needs it fails visibly rather than writing a wrong value.
+pub fn new_doc_rows(
+    doctype: &str,
+    values: &[(&str, &str)],
+    ctx: &mut Context,
+) -> Result<Vec<Row>, String> {
+    let Some(meta) = ctx.metas.get(doctype) else {
+        return Err(format!("no DocType {doctype}"));
+    };
+    let mut all: Vec<(String, String)> = values
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+    for fieldname in &meta.value_fields {
+        if values.iter().any(|(k, _)| k == fieldname) {
+            continue;
+        }
+        let default = meta
+            .fields
+            .get(fieldname)
+            .and_then(|f| f.3.clone())
+            .filter(|d| !d.is_empty());
+        if default.is_none() {
+            if let Some(first) = meta.select_first.get(fieldname) {
+                all.push((fieldname.clone(), first.clone()));
+            }
+            continue;
+        }
+        if let Some(default) = default {
+            let dynamic = default.starts_with(':')
+                || matches!(default.as_str(), "Today" | "Now" | "__user" | "user");
+            if dynamic {
+                return Err(format!(
+                    "{doctype}.{fieldname}: dynamic default {default:?} is not supported"
+                ));
+            }
+            all.push((fieldname.clone(), default));
+        }
+    }
+    let pairs: Vec<(&str, &str)> = all.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    Ok(new_rows(doctype, &pairs, ctx))
 }
 
 #[cfg(test)]

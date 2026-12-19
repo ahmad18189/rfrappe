@@ -71,6 +71,16 @@ Checked in a browser on a stock site (steps 11-12): a DocType created in Desk, e
 then migrated with `rbench migrate`. Each time, Rust on the same file gave the same table and
 rows as stock's importer (9/9 and 10/10 rows, identical tables, same ALTER statements).
 
+## M4.3: initial records, piece 1
+
+The 89 record files in Frappe's module folders (Pages, Reports, Web Forms and Templates, the
+Website Theme, Workspaces, Sidebars, Sidebar Item Types, Print Styles, the Dock) and the 29 Roles
+that importing the DocTypes creates: 558 of 558 rows identical to two stock installs, with the
+4,591 M4.2 rows still identical (`records-compare-final.txt`, steps in `STEPS.md` step 13).
+Three stock rules applied on the way in are ported in `crates/frappe-core/src/controllers.rs`.
+Known gap: the HTML sanitizer (nh3) that runs on Workspace strings is not ported; it changes
+nothing in Frappe's own Workspaces.
+
 ## Files
 
 - [STEPS.md](STEPS.md): each step with its command and output.
@@ -81,6 +91,8 @@ rows as stock's importer (9/9 and 10/10 rows, identical tables, same ALTER state
 - [first-compare-by-table.txt](first-compare-by-table.txt),
   [first-compare-not-position.txt](first-compare-not-position.txt): the first comparison,
   1,233 differences, and what was not column order.
+- [records-run.log](records-run.log), [records-compare.sh](records-compare.sh),
+  [records-compare-final.txt](records-compare-final.txt): M4.3 piece 1, the run and its comparison.
 - [stock-rows.json.gz](stock-rows.json.gz), [rust-rows.json.gz](rust-rows.json.gz): the rows,
   in `tools/rows-dump` form; [rows-run.log](rows-run.log): the run that wrote them.
 - [rows-compare-history.txt](rows-compare-history.txt): the three rows comparisons in order

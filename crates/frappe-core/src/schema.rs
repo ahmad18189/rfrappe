@@ -1054,6 +1054,38 @@ pub const FIXED_TABLES: [&str; 3] = [
     "create table if not exists __UserSettings (\n\t\t\t`user` VARCHAR(180) NOT NULL,\n\t\t\t`doctype` VARCHAR(180) NOT NULL,\n\t\t\t`data` TEXT,\n\t\t\tUNIQUE(user, doctype)\n\t\t\t) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 ];
 
+/// The record folders `sync_for` walks in each module, in order: `IMPORTABLE_DOCTYPES`
+/// (`frappe:frappe/model/sync.py:18-47`), without `doctype` (the DocType sync) and
+/// `permission_type` (the Permission Type step), plus the `importable_doctypes` hook, which no
+/// app on a Frappe-only site sets. Inside a folder stock takes `os.listdir` order (`:192-200`).
+pub const RECORD_FOLDERS: &[&str] = &[
+    "page",
+    "report",
+    "dashboard_chart_source",
+    "print_format",
+    "web_page",
+    "website_theme",
+    "web_form",
+    "web_template",
+    "notification",
+    "print_style",
+    "workspace",
+    "workspace_sidebar",
+    "sidebar_item_type",
+    "sidebar",
+    "onboarding_step",
+    "module_onboarding",
+    "form_tour",
+    "client_script",
+    "server_script",
+    "custom_field",
+    "property_setter",
+];
+/// The folders walked again at the top of the app (`APP_ROOTED_DOCTYPES`, `:62,153`).
+pub const APP_ROOTED_FOLDERS: &[&str] = &["dock", "sidebar"];
+/// `AUTOMATIC_ROLES` (`frappe:frappe/permissions.py:33-40`): every DocType's import makes them.
+pub const AUTOMATIC_ROLES: &[&str] = &["Guest", "All", "Desk User", "Administrator"];
+
 /// Frappe's `before_install` hook reloads these before `sync_for` runs
 /// (`frappe:frappe/utils/install.py:13-22`, called from `frappe:frappe/installer.py:336-339`).
 /// The sync then skips them: their `migration_hash` matches the file

@@ -6,6 +6,7 @@
 //! `frappe` package (see `crates/frappe-py`). So far: transaction state, the table schema and
 //! the rows a fresh install writes.
 
+pub mod controllers;
 pub mod records;
 pub mod schema;
 pub mod txn;

@@ -14,6 +14,7 @@
 //! Root login from $DB_HOST and $DB_ROOT_PASSWORD. The database name must start with
 //! `_rbench_`, and an existing one of that name is dropped first: this is a test tool.
 
+use frappe_core::controllers;
 use frappe_core::records::{self, Context, Meta, Row};
 use frappe_core::schema::{self, CurrentColumn, DocType, Key, TableState};
 use md5::{Digest, Md5};
@@ -275,6 +276,36 @@ fn doctype_files(app: &Path) -> Vec<PathBuf> {
                 files.push(file);
             }
         }
+    }
+    files
+}
+
+/// The record files of the module walk, in stock's order: each module of `modules.txt`, its
+/// record folders in `RECORD_FOLDERS` order, each folder in directory order (as `os.listdir`),
+/// then the app-rooted folders (frappe:frappe/model/sync.py:141-153,177-200).
+fn record_files(app: &Path, modules: &[String]) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = Vec::new();
+    let walk = |folder: PathBuf, files: &mut Vec<PathBuf>| {
+        for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+            let dir = entry.path();
+            if !dir.is_dir() {
+                continue;
+            }
+            let leaf = entry.file_name().to_string_lossy().into_owned();
+            let file = dir.join(format!("{leaf}.json"));
+            if file.exists() && !files.contains(&file) {
+                files.push(file);
+            }
+        }
+    };
+    for module in modules {
+        let module_dir = app.join(module.to_lowercase().replace([' ', '-'], "_"));
+        for folder in schema::RECORD_FOLDERS {
+            walk(module_dir.join(folder), &mut files);
+        }
+    }
+    for folder in schema::APP_ROOTED_FOLDERS {
+        walk(app.join(folder), &mut files);
     }
     files
 }
@@ -591,6 +622,53 @@ fn main() {
                 .unwrap_or_else(|e| fail(e));
             println!("    module {module}");
         }
+        // ...and a Role for each role in its permissions and each automatic role, once Role's
+        // table exists (`:2122-2130`): `new_doc("Role")`, so with Role's defaults, then Role's
+        // validate, which takes desk access from Guest (frappe:frappe/core/doctype/role/role.py:59-62).
+        if db.tables().iter().any(|t| t == "tabRole") {
+            let mut roles: Vec<String> = doc
+                .get("permissions")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|p| p.get("role").and_then(Value::as_str).map(String::from))
+                .collect();
+            roles.extend(schema::AUTOMATIC_ROLES.iter().map(|r| r.to_string()));
+            roles.dedup();
+            let mut made = Vec::new();
+            for role in roles {
+                if made.contains(&role) || db.exists("Role", &role) {
+                    continue;
+                }
+                let now = db.now();
+                let no_columns = |_: &str| Vec::new();
+                let mut ctx = Context {
+                    metas: &metas,
+                    columns: &no_columns,
+                    now,
+                    user: "Administrator".into(),
+                    new_name: &mut new_name,
+                };
+                let desk_access = if role == "Guest" { "0" } else { "1" };
+                let rows = records::new_doc_rows(
+                    "Role",
+                    &[
+                        ("name", &role),
+                        ("role_name", &role),
+                        ("desk_access", desk_access),
+                    ],
+                    &mut ctx,
+                )
+                .unwrap_or_else(|e| fail(e));
+                for row in &rows {
+                    db.insert(row).unwrap_or_else(|e| fail(e));
+                }
+                made.push(role);
+            }
+            if !made.is_empty() {
+                println!("    roles  {}", made.join(", "));
+            }
+        }
         if dt.has_table() {
             let table = dt.table_name();
             if dt.name == "Automation Trigger Queue" {
@@ -739,6 +817,112 @@ fn main() {
                 db.run(&sql).unwrap_or_else(|e| fail(e));
             }
         }
+    }
+    // The records `sync_for` imports from the module folders (Page, Report, Workspace, ...) and,
+    // at the top of the app, the Dock and Sidebar files (frappe:frappe/model/sync.py:136-218).
+    // Stock interleaves them with the DocTypes, module by module; their rows do not depend on
+    // when they are written, apart from install times, so they are written here, in that order.
+    let record_files = if add.is_some() {
+        Vec::new()
+    } else {
+        record_files(&app, &module_names)
+    };
+    println!("[5b] records from module folders: {}", record_files.len());
+    let mut imported: Vec<(String, usize)> = Vec::new();
+    for file in record_files {
+        let mut doc: Value =
+            serde_json::from_str(&std::fs::read_to_string(&file).unwrap_or_default())
+                .unwrap_or_else(|e| fail(format!("{}: {e}", file.display())));
+        let doctype = doc
+            .get("doctype")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        if !metas.contains_key(&doctype) {
+            fail(format!("{}: no DocType {doctype:?}", file.display()));
+        }
+        let name = doc
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let name = name.as_str();
+        if db.exists(&doctype, name) {
+            // import_file_by_path (frappe:frappe/modules/import_file.py:124-153): a record whose
+            // row is not older than its file is left alone. Otherwise import_doc replaces it.
+            let stored: Option<String> = db
+                .conn
+                .exec_first(
+                    format!("select cast(`modified` as char) from `tab{doctype}` where `name` = ?"),
+                    (name,),
+                )
+                .unwrap_or(None);
+            let file_modified = doc.get("modified").and_then(Value::as_str).unwrap_or("");
+            if stored.as_deref().is_some_and(|m| file_modified <= m) {
+                continue;
+            }
+            db.conn
+                .exec_drop(
+                    format!("delete from `tab{doctype}` where `name` = ?"),
+                    (name,),
+                )
+                .unwrap_or_else(|e| fail(e.to_string()));
+            let children: Vec<String> = metas[&doctype]
+                .tables
+                .iter()
+                .map(|(_, c)| c.clone())
+                .collect();
+            for child in children {
+                db.conn
+                    .exec_drop(
+                        format!("delete from `tab{child}` where `parenttype` = ? and `parent` = ?"),
+                        (doctype.clone(), name),
+                    )
+                    .unwrap_or_else(|e| fail(e.to_string()));
+            }
+        }
+        // What the controllers and `Document.insert` change on the way in (controllers.rs).
+        match doctype.as_str() {
+            "Sidebar" => {
+                let types: Vec<(String, Option<String>)> = db
+                    .conn
+                    .query("select `name`, `target_doctype` from `tabSidebar Item Type`")
+                    .unwrap_or_else(|e| fail(e.to_string()));
+                controllers::prepare_sidebar(&mut doc, &types.into_iter().collect());
+            }
+            "Workspace" => {
+                let markup = controllers::sanitize_workspace(&mut doc);
+                if !markup.is_empty() {
+                    println!(
+                        "    note  Workspace {name}: {} string(s) with markup kept as is; \
+                         sanitize_html (nh3) is not ported",
+                        markup.len()
+                    );
+                }
+            }
+            _ => {}
+        }
+        controllers::sync_autoname_field(&mut doc, &metas[&doctype]).unwrap_or_else(|e| fail(e));
+        let now = db.now();
+        let no_columns = |_: &str| Vec::new();
+        let mut ctx = Context {
+            metas: &metas,
+            columns: &no_columns,
+            now,
+            user: "Administrator".into(),
+            new_name: &mut new_name,
+        };
+        let rows = records::import_rows(&doc, &mut ctx);
+        for row in &rows {
+            db.insert(row).unwrap_or_else(|e| fail(e));
+        }
+        match imported.iter_mut().find(|(d, _)| *d == doctype) {
+            Some((_, n)) => *n += 1,
+            None => imported.push((doctype, 1)),
+        }
+    }
+    for (doctype, n) in &imported {
+        println!("    import {doctype} x{n}");
     }
     // add_module_defs("frappe") after the sync (frappe:frappe/installer.py:352-366,807-817).
     for module in module_names.iter().filter(|_| add.is_none()) {

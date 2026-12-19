@@ -5,7 +5,11 @@
     tools/rows-dump --compare <reference.json> <candidate.json> [--volatile]
 
 Rows are keyed by what identifies them, not by `name`, because child rows get random names:
-a DocType or Module Def by name, a child row by (parenttype, parent, parentfield, idx).
+a DocType or Module Def by name, a child row by (parenttype, parent, parentfield, idx). The
+record tables of BOT-04 ("auto") are keyed either way, per row, by whether it has a parent.
+A table the database does not have is left out of the dump.
+
+    tools/rows-dump --compare A B [--tables T1,T2]   compare only the named tables
 
 Volatile columns, which differ between two stock installs of the same baseline, are compared by
 shape, not value: VOLATILE below. --volatile instead lists every column whose values differ, to
@@ -27,6 +31,34 @@ TABLES = {
 	"Module Def": "name",
 	"Custom Field": "name",
 	"Permission Type": "name",
+	# M4.3 (BOT-04): records the sync imports from module folders, and the Roles it creates.
+	"Role": "name",
+	"Has Role": "auto",
+	"Page": "name",
+	"Report": "name",
+	"Report Column": "auto",
+	"Report Filter": "auto",
+	"Web Form": "name",
+	"Web Form Field": "auto",
+	"Web Form List Column": "auto",
+	"Web Template": "name",
+	"Web Template Field": "auto",
+	"Website Theme": "name",
+	"Website Theme Ignore App": "auto",
+	"Workspace": "name",
+	"Workspace Link": "auto",
+	"Workspace Chart": "auto",
+	"Workspace Shortcut": "auto",
+	"Workspace Number Card": "auto",
+	"Workspace Quick List": "auto",
+	"Workspace Custom Block": "auto",
+	"Sidebar": "name",
+	"Sidebar Item": "auto",
+	"Sidebar Item Type": "name",
+	"Sidebar Allowed Item Type": "auto",
+	"Print Style": "name",
+	"Dock": "name",
+	"Dock Item": "auto",
 }
 
 HASH = re.compile(r"^[0-9a-z]{10}$")
@@ -38,16 +70,25 @@ VOLATILE = {
 	("Module Def", "creation"): ("created at install", lambda v: bool(INSTALL_TIME.match(v or ""))),
 	("Custom Field", "creation"): ("created at install", lambda v: bool(INSTALL_TIME.match(v or ""))),
 }
-# Rows whose source file has no times, so stock stamps the install time (mcp_access_role.json).
-NO_TIMES_IN_FILE = {("DocType", "MCP Access Role"), ("DocField", "DocType/MCP Access Role/fields/1")}
+# Records whose source file has no times, so stock stamps the install time; their child rows
+# inherit it (mcp_access_role.json, frappe/flow/workspace/flow/flow.json).
+NO_TIMES_IN_FILE = {("DocType", "MCP Access Role"), ("Workspace", "Flow")}
+# Records stock creates at install rather than imports: creation and modified are install times.
+CREATED_AT_INSTALL = {"Module Def", "Custom Field", "Role"}
 
 
 def is_volatile(table, column, kind, key):
-	if (table, key) in NO_TIMES_IN_FILE and column in ("creation", "modified"):
-		return True
+	if column in ("creation", "modified"):
+		if (table, key) in NO_TIMES_IN_FILE:
+			return True
+		parent = key.split("/")[:2]
+		if len(parent) == 2 and tuple(parent) in NO_TIMES_IN_FILE:
+			return True
+	if kind == "auto":
+		kind = "child" if key.count("/") >= 3 else "name"
 	if kind == "child":
 		return column in ("name", "modified")
-	return table in ("Module Def", "Custom Field") and column in ("creation", "modified")
+	return table in CREATED_AT_INSTALL and column in ("creation", "modified")
 
 
 def check(table, column):
@@ -58,8 +99,13 @@ def check(table, column):
 if sys.argv[1] == "--compare":
 	reference, candidate = (json.load(open(p)) for p in sys.argv[2:4])
 	list_volatile = "--volatile" in sys.argv
+	only = None
+	if "--tables" in sys.argv:
+		only = set(sys.argv[sys.argv.index("--tables") + 1].split(","))
 	problems, volatile_seen, rows_same, rows_total = [], {}, 0, 0
 	for table, kind in TABLES.items():
+		if only is not None and table not in only:
+			continue
 		a, b = reference.get(table, {}), candidate.get(table, {})
 		for key in sorted(set(a) - set(b)):
 			problems.append(f"{table}: missing row {key}")
@@ -99,12 +145,16 @@ connection = pymysql.connect(host=os.environ.get("DB_HOST", "127.0.0.1"), user="
 	password=os.environ.get("DB_ROOT_PASSWORD", ""), database=database)
 dump = {}
 with connection.cursor(pymysql.cursors.DictCursor) as cursor:
+	cursor.execute("select table_name from information_schema.tables where table_schema = %s", (database,))
+	present = {r["table_name"] for r in cursor.fetchall()}
 	for table, kind in TABLES.items():
+		if f"tab{table}" not in present:
+			continue
 		cursor.execute(f"select * from `tab{table}`")
 		rows = {}
 		for row in cursor.fetchall():
 			row = {k: (None if v is None else str(v)) for k, v in row.items()}
-			if kind == "name":
+			if kind == "name" or (kind == "auto" and not row.get("parenttype")):
 				key = row["name"]
 			else:
 				key = f"{row['parenttype']}/{row['parent']}/{row['parentfield']}/{row['idx']}"

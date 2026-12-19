@@ -231,3 +231,51 @@ site's rows:
     rows, stock migrate vs Rust: compared 10, identical 10; differences: 0
 
 The tables differ only in column positions, because Desk created the site's first table (step 11).
+
+## Step 13: initial records, piece 1 (the module record files)
+
+BOT-04 asks for the records a fresh install writes. Stock writes 6,701 rows across 53 tables
+(`stock-install-steps.json`, recorded step by step on core-ref4, which equals core-ref row for
+row). They fall into five pieces; this step is the first: the record files `sync_for` imports
+from each module's folders (frappe:frappe/model/sync.py:18-47,62,75-218), and the Roles that
+importing a DocType creates (`make_module_and_roles`,
+frappe:frappe/core/doctype/doctype/doctype.py:2092-2130).
+
+A second recorder on core-ref5 logged each record file as it was imported: 89 files (15 Pages,
+9 Reports, 3 Web Forms, 1 Website Theme, 23 Web Templates, 9 Workspaces, 14 Sidebars, 9 Sidebar
+Item Types, 5 Print Styles, 1 Dock), each writing its own row, its children and one `modified`
+update. The 6 Dashboard Charts and 10 Number Cards come from `sync_dashboards`, a later piece.
+
+The first Rust run matched 385 of 558 rows. Every difference was a rule stock applies on the way
+in, read from the pinned source and ported in `crates/frappe-core/src/controllers.rs`:
+
+| Rows | Stock rule | Source |
+| --- | --- | --- |
+| Page `page_name` (2) | `_validate` keeps a `field:` autoname field equal to the name, imports included: file `Print`, name `print` | frappe:frappe/model/document.py:1074-1081,3378-3387 |
+| Sidebar Item `item_type`, `link_doctype` (317) | `prepare_for_import` drops old keys, `__setup__` converts old-shape rows, `_validate_links` fills `link_doctype` from the item type's `target_doctype` and the old columns from the new | frappe:frappe/desk/doctype/sidebar/sidebar.py:200-220; frappe:frappe/desk/doctype/sidebar_item/sidebar_item.py:62-183 |
+| Workspace `content` (6) | `before_validate` re-serializes the blocks with Python's `json.dumps` and escapes `<` and `>` | frappe:frappe/desk/doctype/workspace/workspace.py:79-83,594-638 |
+
+`sanitize_content` first runs `sanitize_html` (nh3) on each string. That is not ported. On the
+pinned Frappe it changes none of the 118 strings in the 9 shipped Workspaces (checked by calling
+it on core-ref); Rust prints a note for each Workspace whose strings carry markup (Flow, 2
+strings) and keeps them as they are. An app whose Workspace markup nh3 would change will differ
+until the sanitizer is ported.
+
+`py_dumps` was checked against CPython's `json.dumps` on the same document (spacing, `\uXXXX`
+escapes, surrogate pairs, `1.0`, `1e+16`, `1e-05`).
+
+Volatile columns, as before, are names of child rows and times set at install; two records whose
+files carry no times (DocType `MCP Access Role`, Workspace `Flow`) are compared without them.
+Role is created at install, so its times are volatile too.
+
+    records-compare-final.txt (both stock references):
+    piece 1 tables:  rows compared 558, identical 558; differences: 0
+    Has Role rows from Pages and Reports: stock 25, Rust 25, all equal
+    M4.2 tables:     rows compared 4591, identical 4591; differences: 0
+
+Planted checks: a Sidebar Item `item_type` set to None, and one space removed from Workspace
+Build's content, were each reported as one difference.
+
+Not in this piece: Has Role rows of the Administrator and Guest users (their order is random in
+stock, since roles come from `list(set(...))`; piece 4 compares them as a set), the data files
+and Patch Log (piece 2), singles and defaults (3), users (4), and hook-driven records (5).
