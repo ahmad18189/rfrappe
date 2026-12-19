@@ -1,5 +1,3 @@
-<!-- Draft README for the RFrappe repo, to be split out of rbench at the end of M4 (gate G1). -->
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/rfrappe-header-dark.svg">
   <img alt="rfrappe (beta): a Rust framework that runs Frappe apps" src="docs/images/rfrappe-header-light.svg">
@@ -27,6 +25,22 @@ We built RFrappe as a contribution to the Frappe ecosystem, not a fork that comp
 We hope the Frappe team and community find it useful, and that it can one day become part of
 Frappe itself. Feedback, issues and reviews from Frappe developers are very welcome.
 
+## Try it
+
+RFrappe is developed in Docker. `docker compose up -d`, then:
+
+```bash
+docker compose exec dev cargo test --workspace
+```
+
+```bash
+docker compose exec dev tools/proto-test
+```
+
+The comparisons in `evidence/` read a stock reference bench, installed with
+[rbench](https://github.com/ahmad18189/rbench)'s `tools/baseline-install`. The command-line
+side, `rbench`, is the Bench replacement that drives RFrappe.
+
 ## Not affiliated
 
 RFrappe is an independent project. It is not made, endorsed or supported by Frappe
@@ -35,4 +49,4 @@ Ltd. Rust is a trademark of the Rust Foundation.
 
 ## License
 
-GPL-3.0, the same as rbench.
+GPL-3.0-or-later, the same as rbench. See [LICENSE](LICENSE).

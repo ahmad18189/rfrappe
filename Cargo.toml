@@ -2,33 +2,20 @@
 resolver = "2"
 members = [
     "crates/bench-protocol",
-    "crates/bench-workspace",
-    "crates/rbench",
     "crates/frappe-core",
     "crates/frappe-py",
 ]
 
 [workspace.package]
-version = "0.1.1"
+version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 publish = false
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
-# preserve_order keeps unknown config keys in their original position (ENV-06).
+# preserve_order keeps keys in their original position, as Python's dicts do.
 serde_json = { version = "1", features = ["preserve_order"] }
-# preserve_order keeps pyproject tables in file order, which is the order Bench reports them in.
-toml = { version = "1", features = ["preserve_order"] }
-libc = "0.2"
-# The get-app cache: tar files, optionally gzipped, named by their md5.
-tar = "0.4"
-flate2 = "1"
 md-5 = "0.10"
 sha2 = "0.10"
-# GitHub lookups for `get-app --resolve-deps` and name tags, and `init --apps_path URL`.
-ureq = { version = "2", default-features = false, features = ["tls"] }
-minijinja = { version = "2", features = ["preserve_order"] }
-minijinja-contrib = { version = "2", features = ["pycompat"] }
 bench-protocol = { path = "crates/bench-protocol" }
-bench-workspace = { path = "crates/bench-workspace" }

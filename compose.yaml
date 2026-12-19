@@ -1,6 +1,6 @@
 # Disposable development stack. The database password is a local default for
 # throwaway data only; override MARIADB_ROOT_PASSWORD for anything else.
-name: rbench
+name: rfrappe
 
 services:
   dev:
@@ -12,7 +12,7 @@ services:
       - benches:/benches
     environment:
       DB_HOST: mariadb
-      DB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:-rbench-dev}
+      DB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:-rfrappe-dev}
       REDIS_CACHE: redis://redis-cache:6379
       REDIS_QUEUE: redis://redis-queue:6379
       # The uv cache and the benches are on different volumes, so hardlinks cannot work.
@@ -25,12 +25,12 @@ services:
       redis-queue:
         condition: service_started
     # Web and realtime of a bench run with `rbench start`, reachable from this machine only.
-    # Not 8000 and 9000 on the host: another local bench commonly holds those. The browser
+    # Not 8000 and 9000 (another local bench) nor 8016 and 9016 (rbench's stack). The browser
     # connects to realtime on the bench's own socketio_port, so that port is the same on
-    # both sides: set "socketio_port": 9016 in the bench you want to open in a browser.
+    # both sides: set "socketio_port": 9026 in the bench you want to open in a browser.
     ports:
-      - "127.0.0.1:${RBENCH_WEB_PORT:-8016}:8000"
-      - "127.0.0.1:9016:9016"
+      - "127.0.0.1:${RFRAPPE_WEB_PORT:-8026}:8000"
+      - "127.0.0.1:9026:9026"
     command: sleep infinity
 
   mariadb:
@@ -40,7 +40,7 @@ services:
       - --collation-server=utf8mb4_unicode_ci
       - --skip-character-set-client-handshake
     environment:
-      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:-rbench-dev}
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:-rfrappe-dev}
     volumes:
       - mariadb:/var/lib/mysql
     healthcheck:

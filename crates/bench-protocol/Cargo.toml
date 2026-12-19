@@ -1,5 +1,7 @@
 [package]
 name = "bench-protocol"
+# A copy of rbench's crate of the same name (github.com/ahmad18189/rbench, at 52bfa05).
+# Change both together.
 description = "Versioned operation record shared by the Rust Bench CLI and the Rust framework core (SRS p.3)"
 version.workspace = true
 edition.workspace = true
