@@ -108,6 +108,13 @@ skill, 43 scheduled job types, the dashboards and the scheduler switch. 86 of 86
 to two stock installs; all 6,126 compared rows, all Singles and defaults, and the row count of
 every one of the 295 tables equal (`install-compare-final.txt`, `STEPS.md` step 17).
 
+## BOT-01: site creation
+
+`frappe-new-site` creates a site's folders, config, database and database user as stock does,
+with the encryption key BOT-01 asks for. Two sites get different keys, each site's user is shut
+out of the other's database, and a repeated creation is refused with the site's files and
+database unchanged (`site-create-final.txt`, `STEPS.md` step 18).
+
 ## Files
 
 - [STEPS.md](STEPS.md): each step with its command and output.
@@ -134,6 +141,8 @@ every one of the 295 tables equal (`install-compare-final.txt`, `STEPS.md` step 
   [install-run.log](install-run.log), [install-compare.sh](install-compare.sh),
   [install-check.py](install-check.py), [install-compare-final.txt](install-compare-final.txt):
   M4.3 piece 5.
+- [site-create.sh](site-create.sh), [site-check.py](site-check.py),
+  [site-create-final.txt](site-create-final.txt): BOT-01.
 - [stock-rows.json.gz](stock-rows.json.gz), [rust-rows.json.gz](rust-rows.json.gz): the rows,
   in `tools/rows-dump` form; [rows-run.log](rows-run.log): the run that wrote them.
 - [rows-compare-history.txt](rows-compare-history.txt): the three rows comparisons in order

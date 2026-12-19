@@ -455,3 +455,52 @@ branch changed were reported as 3 differences.
 
 With this step every table of a Rust-built Frappe database has the same number of rows as a
 stock install's, and every compared row is identical.
+
+## Step 18: site creation (BOT-01)
+
+`frappe-new-site <sites folder> <site>` creates a site as stock `new-site` does before it
+installs anything (frappe:frappe/installer.py:40-119,122-160,674-805;
+frappe:frappe/database/mariadb/setup_db.py:15-46; frappe:frappe/database/db_manager.py:14-44):
+
+- the site folder with `public/files`, `private/backups`, `private/files`, `locks` and `logs`;
+- `site_config.json` with `db_name` (`_` and 16 hex characters unless given), a 16-character
+  `db_password`, `db_type`, `db_host`/`db_port`/`db_socket` when given, and `db_user` (the
+  database name unless given), written as `json.dumps(indent=1, sort_keys=True)`;
+- a database user scoped to the host the root connection comes from (or
+  `--mariadb-user-host-login-scope`), a utf8mb4_unicode_ci database, ALL PRIVILEGES on it, and a
+  flush; the `bench_new_site` lock is held the way stock's `filelock` holds it (`flock`).
+
+An existing site is refused unless `--force` is given, and `--force` keeps the existing config,
+as stock does. The root password comes from a file or `DB_ROOT_PASSWORD`; no password or key is
+printed.
+
+Differences from stock, each on purpose (`crates/frappe-core/src/site.rs`):
+
+- `encryption_key` is written at creation, because BOT-01 asks for it and its pass condition
+  needs it. Stock writes the same kind of key, a Fernet key, the first time one is needed
+  (frappe:frappe/utils/password.py:240-251); both sites' keys work with Frappe's Fernet library.
+- Every refusal is checked before anything is written. Stock checks an existing database only
+  after it has made the folder, the config and the user, and leaves them behind.
+- A site name must be one folder name.
+- A run that fails part-way removes what it created; stock asks first.
+
+The files stock has after a whole `new-site` and Rust does not have yet are written by the
+install, not by site creation: `locks/site_config.lock` (from install-time config updates, the
+`installed_apps` and `flow_server_secret` keys) and `logs/database.log*` (Frappe's SQL log).
+
+`site-create.sh` creates two sites in a test sites folder, builds Frappe into the first with
+`frappe-schema`, and runs `site-check.py`:
+
+    site-create-final.txt:
+    1. two sites: encryption keys differ, database passwords differ; each site's user opens its
+       own database and is refused the other's
+    2. repeating the creation of site a is refused; its files and its database (295 tables) are
+       unchanged. A new site naming site a's database is refused, leaves no folder, and site a is
+       unchanged
+    3. against stock core-ref9: the same config keys plus encryption_key, the same value shapes
+       and file format, the same folders and modes, the same user host scope and grants, the
+       same charset and collation
+
+Planted checks: a file added to site a and a row changed in its database each changed the
+fingerprint; undoing them restored it. Without `--db-name` the database is named `_` and 16 hex
+characters, as stock names it.

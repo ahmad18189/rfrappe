@@ -261,6 +261,52 @@ fn dump(value: &Value, out: &mut String) {
     }
 }
 
+/// Python's `json.dumps(value, indent=indent, sort_keys=True)`: `","` between items and a new
+/// line indented one level deeper for each, `": "` after keys, keys sorted, `ensure_ascii`.
+pub fn py_dumps_indented(value: &Value, indent: usize) -> String {
+    let mut out = String::new();
+    dump_indented(value, indent, 0, &mut out);
+    out
+}
+
+fn dump_indented(value: &Value, indent: usize, level: usize, out: &mut String) {
+    let newline = |out: &mut String, level: usize| {
+        out.push('\n');
+        out.push_str(&" ".repeat(indent * level));
+    };
+    match value {
+        Value::Array(items) if !items.is_empty() => {
+            out.push('[');
+            for (i, v) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                newline(out, level + 1);
+                dump_indented(v, indent, level + 1, out);
+            }
+            newline(out, level);
+            out.push(']');
+        }
+        Value::Object(map) if !map.is_empty() => {
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort();
+            out.push('{');
+            for (i, k) in keys.into_iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                newline(out, level + 1);
+                dump_str(k, out);
+                out.push_str(": ");
+                dump_indented(&map[k], indent, level + 1, out);
+            }
+            newline(out, level);
+            out.push('}');
+        }
+        other => dump(other, out),
+    }
+}
+
 /// `json.encoder.py_encode_basestring_ascii`.
 fn dump_str(s: &str, out: &mut String) {
     out.push('"');
@@ -492,5 +538,16 @@ mod tests {
         prepare_folder(&mut folder).unwrap();
         assert_eq!(folder["name"], "Home/Attachments");
         assert_eq!(folder["file_url"], "");
+    }
+
+    #[test]
+    fn dumps_indented_like_python() {
+        // json.dumps(v, indent=1, sort_keys=True), checked against Python 3.
+        let v =
+            json!({"db_type": "mariadb", "installed_apps": ["frappe"], "a": {}, "b": [], "n": 1});
+        assert_eq!(
+            py_dumps_indented(&v, 1),
+            "{\n \"a\": {},\n \"b\": [],\n \"db_type\": \"mariadb\",\n \"installed_apps\": [\n  \"frappe\"\n ],\n \"n\": 1\n}"
+        );
     }
 }

@@ -10,6 +10,7 @@ pub mod controllers;
 pub mod password;
 pub mod records;
 pub mod schema;
+pub mod site;
 pub mod txn;
 
 /// Version of this replacement build, reported separately from the target (ARC-02).

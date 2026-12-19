@@ -1,0 +1,26 @@
+created site /benches/m4/bot01/sites/bot01-a.localhost: folders public/files, private/backups, private/files, locks, logs, site_config.json, database _rbench_bot01_a, user _rbench_bot01_a@172.26.0.5
+created site /benches/m4/bot01/sites/bot01-b.localhost: folders public/files, private/backups, private/files, locks, logs, site_config.json, database _rbench_bot01_b, user _rbench_bot01_b@172.26.0.5
+[6] done in 41.8s: 280 created, 7 altered, 0 unchanged, 46 without a table, 35 keys; 295 tables; 7163 statements, 6750 rows
+1. two sites, different keys: encryption keys differ | db passwords differ
+   site a: its user connects to its database and is refused the other site's database
+   site b: its user connects to its database and is refused the other site's database
+2. repeat creation of site a: exit 1: frappe-new-site: Site bot01-a.localhost already exists, use `--force` to proceed anyway
+   files: unchanged; database (295 tables): unchanged
+   a new site naming site a's database: exit 1: frappe-new-site: Database _rbench_bot01_a already exists, please drop it manually or pass `--force`.; folder left behind: False
+   site a after that: files unchanged, database unchanged
+3. compared with stock core-ref9.localhost
+   config keys at creation: stock ['db_host', 'db_name', 'db_password', 'db_type', 'db_user']; Rust ['db_host', 'db_name', 'db_password', 'db_type', 'db_user', 'encryption_key']; extra in Rust ['encryption_key']
+   db_name: stock shape _xxxxxxxxxxxxxxxx, Rust shape (given)
+   db_password: stock shape xxxxxxxxxxxxxxxx, Rust shape xxxxxxxxxxxxxxxx
+   db_user: stock shape _xxxxxxxxxxxxxxxx, Rust shape _xxxxxx_xxxxx_x
+   db_user equals db_name: stock True, Rust True
+   encryption_key: Rust 44 characters of URL-safe base64, Fernet's form
+   config file format (start, end, indent, trailing newline): stock ('{\n', '\n}', 1, False), Rust ('{\n', '\n}', 1, False)
+   folders and modes equal: True [('.', '0o755'), ('locks', '0o755'), ('logs', '0o755'), ('private', '0o755'), ('private/backups', '0o755'), ('private/files', '0o755'), ('public', '0o755'), ('public/files', '0o755')]
+   files: stock [('./site_config.json', '0o644'), ('locks/bench_new_site.lock', '0o644'), ('locks/site_config.lock', '0o644'), ('logs/database.log', '0o644'), ('logs/database.log.1', '0o644'), ('logs/database.log.2', '0o644')]
+          Rust  [('./site_config.json', '0o644'), ('locks/bench_new_site.lock', '0o644')]
+   user host scope: stock ['172.26.0.5'], Rust ['172.26.0.5']
+   grants equal in form: True ['GRANT USAGE ON *.* TO `USER`@`172.26.0.5`', 'GRANT ALL PRIVILEGES ON `USER`.* TO `USER`@`172.26.0.5`']
+   charset and collation: stock ('utf8mb4', 'utf8mb4_unicode_ci'), Rust ('utf8mb4', 'utf8mb4_unicode_ci')
+   site a: the encryption key works with Fernet
+   site b: the encryption key works with Fernet

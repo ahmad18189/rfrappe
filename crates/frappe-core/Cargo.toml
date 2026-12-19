@@ -18,5 +18,9 @@ md-5 = { workspace = true, optional = true }
 db = ["dep:mysql", "dep:md-5"]
 
 [[bin]]
+name = "frappe-new-site"
+required-features = ["db"]
+
+[[bin]]
 name = "frappe-schema"
 required-features = ["db"]
