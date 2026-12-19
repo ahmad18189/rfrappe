@@ -932,6 +932,10 @@ fn main() {
             println!("    module {module} (add_module_defs)");
         }
     }
+    // after_install's geo data and languages, then set_all_patches_as_completed (BOT-04 piece 2).
+    if add.is_none() {
+        install_data(&mut db, &metas, &app, &mut new_name).unwrap_or_else(|e| fail(e));
+    }
     let tables = db.tables().len();
     println!(
         "[6] done in {:.1}s: {created} created, {altered} altered, {unchanged} unchanged, {no_table} without a table, {keys} keys; {tables} tables; {} statements, {} rows",
@@ -939,4 +943,244 @@ fn main() {
         db.statements,
         db.rows
     );
+}
+
+fn new_ctx<'a>(
+    db: &mut Db,
+    metas: &'a HashMap<String, Meta>,
+    columns: &'a dyn Fn(&str) -> Vec<String>,
+    new_name: &'a mut dyn FnMut() -> String,
+) -> Context<'a> {
+    Context {
+        metas,
+        columns,
+        now: db.now(),
+        user: "Administrator".into(),
+        new_name,
+    }
+}
+
+/// The records `after_install` loads from Frappe's data files, and the Patch Log rows
+/// `install_app` writes once the app is in (frappe:frappe/installer.py:620-628).
+fn install_data(
+    db: &mut Db,
+    metas: &HashMap<String, Meta>,
+    app: &Path,
+    new_name: &mut dyn FnMut() -> String,
+) -> Result<(), String> {
+    let no_columns = |_: &str| Vec::new();
+    let read = |path: PathBuf| {
+        std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))
+    };
+
+    // import_country_and_currency (frappe:frappe/geo/doctype/country/country.py:40-90): one
+    // Country per entry of country_info.json and one Currency per currency not seen before, in
+    // file order, through bulk_insert, which runs no hooks and no defaults
+    // (frappe:frappe/model/document.py:3772-3833); `insert ignore` skips one already there.
+    let geo: Value = serde_json::from_str(&read(app.join("geo/country_info.json"))?)
+        .map_err(|e| format!("country_info.json: {e}"))?;
+    let geo = geo
+        .as_object()
+        .ok_or("country_info.json is not an object")?;
+    let text = |v: &Value, key: &str| -> Option<String> { v.get(key).and_then(records::scalar) };
+    let (mut countries, mut currencies) = (0, 0);
+    let mut seen: Vec<String> = Vec::new();
+    for (name, country) in geo {
+        let zones: Vec<&str> = country
+            .get("timezones")
+            .and_then(Value::as_array)
+            .map(|z| z.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default();
+        let zones = zones.join("\n");
+        let date_format = text(country, "date_format").filter(|s| !s.is_empty());
+        let time_format = text(country, "time_format").filter(|s| !s.is_empty());
+        let code = text(country, "code");
+        let mut values: Vec<(&str, &str)> = vec![
+            ("name", name),
+            ("country_name", name),
+            (
+                "date_format",
+                date_format.as_deref().unwrap_or("dd-mm-yyyy"),
+            ),
+            ("time_format", time_format.as_deref().unwrap_or("HH:mm:ss")),
+            ("time_zones", &zones),
+        ];
+        if let Some(code) = &code {
+            values.push(("code", code));
+        }
+        if !db.exists("Country", name) {
+            let mut ctx = new_ctx(db, metas, &no_columns, new_name);
+            for row in records::new_rows("Country", &values, &mut ctx) {
+                db.insert(&row)?;
+            }
+            countries += 1;
+        }
+        let Some(currency) = text(country, "currency").filter(|s| !s.is_empty()) else {
+            continue;
+        };
+        if seen.contains(&currency) {
+            continue;
+        }
+        seen.push(currency.clone());
+        let fields = [
+            ("fraction", "currency_fraction"),
+            ("symbol", "currency_symbol"),
+            ("fraction_units", "currency_fraction_units"),
+            (
+                "smallest_currency_fraction_value",
+                "smallest_currency_fraction_value",
+            ),
+            ("number_format", "number_format"),
+        ];
+        let given: Vec<(&str, String)> = fields
+            .iter()
+            .filter_map(|(field, key)| text(country, key).map(|v| (*field, v)))
+            .collect();
+        let mut values: Vec<(&str, &str)> = vec![("name", &currency), ("currency_name", &currency)];
+        values.extend(given.iter().map(|(f, v)| (*f, v.as_str())));
+        if !db.exists("Currency", &currency) {
+            let mut ctx = new_ctx(db, metas, &no_columns, new_name);
+            for row in records::new_rows("Currency", &values, &mut ctx) {
+                db.insert(&row)?;
+            }
+            currencies += 1;
+        }
+    }
+    // enable_default_currencies (frappe:frappe/geo/doctype/currency/currency.py:7,46-47):
+    // set_value, which also stamps modified and modified_by.
+    let enabled = [
+        "INR", "USD", "GBP", "EUR", "AED", "AUD", "JPY", "CNY", "CHF",
+    ];
+    let now = db.now();
+    db.conn
+        .exec_drop(
+            format!(
+                "update `tabCurrency` set `enabled` = 1, `modified` = ?, `modified_by` = 'Administrator' \
+                 where `name` in ({})",
+                vec!["?"; enabled.len()].join(", ")
+            ),
+            std::iter::once(now.clone())
+                .chain(enabled.iter().map(|s| s.to_string()))
+                .collect::<Vec<_>>(),
+        )
+        .map_err(|e| e.to_string())?;
+    db.statements += 1;
+    println!("    data   Country x{countries}, Currency x{currencies} (country_info.json)");
+
+    // sync_languages (frappe:frappe/core/doctype/language/language.py:85-95): new_doc, update
+    // with the CSV row, insert. Language.validate checks the code (:48-49,75-80); on_update
+    // only touches the defaults of users with that language, and there are none yet.
+    let csv = read(app.join("geo/languages.csv"))?;
+    let mut lines = csv.lines();
+    let header: Vec<&str> = lines.next().unwrap_or("").split(',').collect();
+    if header != ["language_code", "language_name", "enabled"] {
+        return Err(format!("languages.csv: unexpected header {header:?}"));
+    }
+    let mut languages = 0;
+    for line in lines.filter(|l| !l.is_empty()) {
+        let cells: Vec<&str> = line.split(',').collect();
+        if cells.len() != 3 || line.contains('"') {
+            return Err(format!(
+                "languages.csv: quoted or odd row not supported: {line:?}"
+            ));
+        }
+        let (code, name, enabled) = (cells[0], cells[1], cells[2]);
+        let valid = {
+            // ^[a-zA-Z]+[-_]*[a-zA-Z]+$
+            let b = code.as_bytes();
+            let lead = b.iter().take_while(|c| c.is_ascii_alphabetic()).count();
+            let mid = b[lead..]
+                .iter()
+                .take_while(|c| matches!(c, b'-' | b'_'))
+                .count();
+            let tail = &b[lead + mid..];
+            let ok_tail = !tail.is_empty() && tail.iter().all(u8::is_ascii_alphabetic);
+            lead >= 1 && (ok_tail || (mid == 0 && lead >= 2))
+        };
+        if !valid {
+            return Err(format!("Language Code {code:?} fails Language.validate"));
+        }
+        if db.exists("Language", code) {
+            continue;
+        }
+        let mut ctx = new_ctx(db, metas, &no_columns, new_name);
+        let rows = records::new_doc_rows(
+            "Language",
+            &[
+                ("name", code),
+                ("language_code", code),
+                ("language_name", name),
+                ("enabled", enabled),
+            ],
+            &mut ctx,
+        )?;
+        for row in &rows {
+            db.insert(row)?;
+        }
+        languages += 1;
+    }
+    println!("    data   Language x{languages} (languages.csv)");
+
+    // set_all_patches_as_completed: every patch of the app, pre_model_sync then
+    // post_model_sync (frappe:frappe/modules/patch_handler.py:112-153), one Patch Log each.
+    let patches = patch_lines(&read(app.join("patches.txt"))?)?;
+    let logged: Vec<String> = db
+        .conn
+        .query("select `patch` from `tabPatch Log`")
+        .map_err(|e| e.to_string())?;
+    let mut written = 0;
+    for patch in &patches {
+        if logged.contains(patch) {
+            continue;
+        }
+        let mut ctx = new_ctx(db, metas, &no_columns, new_name);
+        let name = (ctx.new_name)();
+        let rows =
+            records::new_doc_rows("Patch Log", &[("name", &name), ("patch", patch)], &mut ctx)?;
+        for row in &rows {
+            db.insert(row)?;
+        }
+        written += 1;
+    }
+    println!("    patch  Patch Log x{written} (patches.txt)");
+    Ok(())
+}
+
+/// `parse_as_configfile` for a patches.txt with sections: `ConfigParser(allow_no_value=True,
+/// delimiters="\n")`, keys as written. Only the shapes Frappe's file uses are accepted: full-line
+/// `#` or `;` comments, blank lines and one patch per line. A continuation line, a duplicate
+/// or a file without sections fails rather than being read differently from stock.
+fn patch_lines(text: &str) -> Result<Vec<String>, String> {
+    let mut sections: Vec<(String, Vec<String>)> = Vec::new();
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with(';') {
+            continue;
+        }
+        if line.starts_with([' ', '\t']) {
+            return Err(format!(
+                "patches.txt: continuation line not supported: {line:?}"
+            ));
+        }
+        if let Some(name) = trimmed.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+            sections.push((name.to_string(), Vec::new()));
+            continue;
+        }
+        let Some((_, patches)) = sections.last_mut() else {
+            return Err("patches.txt has no sections; the old format is not ported".into());
+        };
+        if patches.iter().any(|p| p == trimmed) {
+            return Err(format!("patches.txt: duplicate patch {trimmed:?}"));
+        }
+        patches.push(trimmed.to_string());
+    }
+    let mut out = Vec::new();
+    for wanted in ["pre_model_sync", "post_model_sync"] {
+        let (_, patches) = sections
+            .iter()
+            .find(|(name, _)| name == wanted)
+            .ok_or_else(|| format!("patches.txt: no [{wanted}] section"))?;
+        out.extend(patches.iter().cloned());
+    }
+    Ok(out)
 }

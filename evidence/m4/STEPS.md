@@ -279,3 +279,34 @@ Build's content, were each reported as one difference.
 Not in this piece: Has Role rows of the Administrator and Guest users (their order is random in
 stock, since roles come from `list(set(...))`; piece 4 compares them as a set), the data files
 and Patch Log (piece 2), singles and defaults (3), users (4), and hook-driven records (5).
+
+## Step 14: initial records, piece 2 (data files and the patch log)
+
+The second piece is 808 rows that stock writes from files rather than from module folders:
+
+| Rows | Stock code | Source |
+| --- | --- | --- |
+| Country 250, Currency 150 | `import_country_and_currency`: one Country per entry of `geo/country_info.json`, one Currency per currency not seen before, through `bulk_insert`, which runs no hooks and fills no defaults; then `enable_default_currencies` sets 9 currencies enabled with `set_value` | frappe:frappe/geo/doctype/country/country.py:40-90; frappe:frappe/model/document.py:3772-3833; frappe:frappe/geo/doctype/currency/currency.py:7,46-47 |
+| Language 82 | `sync_languages`: `new_doc`, the CSV row, `insert`; `Language.validate` checks the code | frappe:frappe/core/doctype/language/language.py:48-49,75-95 |
+| Patch Log 326 | `set_all_patches_as_completed`: one Patch Log per line of `patches.txt`, `[pre_model_sync]` then `[post_model_sync]` | frappe:frappe/installer.py:620-628; frappe:frappe/modules/patch_handler.py:112-153 |
+
+`Language.on_update` updates the defaults of users who have that language; on a fresh install
+there are none yet, so it writes nothing (piece 4 covers users). Rust reads `patches.txt` only
+in the shape Frappe's file has (sections, one patch per line, full-line comments) and fails on a
+continuation line, a duplicate or the old format without sections, rather than reading them
+differently from stock's `configparser`.
+
+`tools/rows-dump` gained the four tables. Patch Log is named by a random hash, so its rows are
+keyed by `patch`; the times are install times. Stock against stock gives 808 of 808 identical
+with these rules. The time shape was checked separately: in stock and in Rust, exactly the 9
+enabled currencies have `modified` later than `creation`, and every row's owner and
+`modified_by` is Administrator.
+
+    data-compare-final.txt:
+    stock core-ref vs Rust:    rows compared 808, identical 808; differences: 0
+    stock core-ref4 vs Rust:   rows compared 808, identical 808; differences: 0
+    (piece 1: 558/558 and M4.2: 4,591/4,591 still identical against both)
+
+Planted checks: Currency USD `symbol_on_right` set to 1, Language pt-BR `date_format` set to
+NULL, and one Patch Log line renamed were reported as 4 differences (the renamed line counts as
+one missing and one extra).

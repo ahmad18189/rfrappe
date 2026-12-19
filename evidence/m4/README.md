@@ -81,6 +81,12 @@ Three stock rules applied on the way in are ported in `crates/frappe-core/src/co
 Known gap: the HTML sanitizer (nh3) that runs on Workspace strings is not ported; it changes
 nothing in Frappe's own Workspaces.
 
+## M4.3: initial records, piece 2
+
+Country 250, Currency 150, Language 82 and Patch Log 326, from Frappe's data files and
+`patches.txt`: 808 of 808 rows identical to two stock installs, with pieces 1 and M4.2 still
+identical (`data-compare-final.txt`, `STEPS.md` step 14).
+
 ## Files
 
 - [STEPS.md](STEPS.md): each step with its command and output.
@@ -93,6 +99,8 @@ nothing in Frappe's own Workspaces.
   1,233 differences, and what was not column order.
 - [records-run.log](records-run.log), [records-compare.sh](records-compare.sh),
   [records-compare-final.txt](records-compare-final.txt): M4.3 piece 1, the run and its comparison.
+- [data-run.log](data-run.log), [data-compare.sh](data-compare.sh),
+  [data-compare-final.txt](data-compare-final.txt): M4.3 piece 2.
 - [stock-rows.json.gz](stock-rows.json.gz), [rust-rows.json.gz](rust-rows.json.gz): the rows,
   in `tools/rows-dump` form; [rows-run.log](rows-run.log): the run that wrote them.
 - [rows-compare-history.txt](rows-compare-history.txt): the three rows comparisons in order

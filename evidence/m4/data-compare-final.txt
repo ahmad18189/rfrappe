@@ -1,0 +1,5 @@
+=== stock core-ref vs Rust, piece 2 tables
+rows: compared 808, identical 808; differences: 0
+=== stock core-ref4 vs Rust, piece 2 tables
+rows: compared 808, identical 808; differences: 0
+=== stock core-ref vs stock core-ref4: rows: compared 808, identical 808; differences: 0

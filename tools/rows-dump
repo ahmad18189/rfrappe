@@ -59,6 +59,12 @@ TABLES = {
 	"Print Style": "name",
 	"Dock": "name",
 	"Dock Item": "auto",
+	# BOT-04 piece 2: geo data and the patch log. Patch Log is named by hash, so it is keyed by its
+	# patch line (frappe:frappe/core/doctype/patch_log/patch_log.json, autoname hash).
+	"Country": "name",
+	"Currency": "name",
+	"Language": "name",
+	"Patch Log": "field:patch",
 }
 
 HASH = re.compile(r"^[0-9a-z]{10}$")
@@ -74,7 +80,7 @@ VOLATILE = {
 # inherit it (mcp_access_role.json, frappe/flow/workspace/flow/flow.json).
 NO_TIMES_IN_FILE = {("DocType", "MCP Access Role"), ("Workspace", "Flow")}
 # Records stock creates at install rather than imports: creation and modified are install times.
-CREATED_AT_INSTALL = {"Module Def", "Custom Field", "Role"}
+CREATED_AT_INSTALL = {"Module Def", "Custom Field", "Role", "Country", "Currency", "Language", "Patch Log"}
 
 
 def is_volatile(table, column, kind, key):
@@ -88,6 +94,8 @@ def is_volatile(table, column, kind, key):
 		kind = "child" if key.count("/") >= 3 else "name"
 	if kind == "child":
 		return column in ("name", "modified")
+	if kind.startswith("field:") and column == "name":
+		return True
 	return table in CREATED_AT_INSTALL and column in ("creation", "modified")
 
 
@@ -154,7 +162,9 @@ with connection.cursor(pymysql.cursors.DictCursor) as cursor:
 		rows = {}
 		for row in cursor.fetchall():
 			row = {k: (None if v is None else str(v)) for k, v in row.items()}
-			if kind == "name" or (kind == "auto" and not row.get("parenttype")):
+			if kind.startswith("field:"):
+				key = row[kind[6:]]
+			elif kind == "name" or (kind == "auto" and not row.get("parenttype")):
 				key = row["name"]
 			else:
 				key = f"{row['parenttype']}/{row['parent']}/{row['parentfield']}/{row['idx']}"
