@@ -1,0 +1,57 @@
+=== 1. site A, provisioned whole
+  provisioning a.localhost in /benches/m4/bot06/sites/.provisioning/a.localhost (journal /benches/m4/bot06/sites/.provisioning/a.localhost.journal.json)
+    stage files
+    stage database
+    stage seed
+    stage publish
+  provisioned site /benches/m4/bot06/sites/a.localhost: database _rbench_bot06_a, user _rbench_bot06_a@172.26.0.5
+  available to stock Frappe:
+  a.localhost: listed by get_sites True; init and connect: opens (333 DocTypes)
+  A fingerprint: 5 files, 295 tables, 2 grants
+
+=== 2. site B, interrupted during seed synchronization
+  killed (SIGKILL) during the seed, with 70 of 295 tables built
+  B in the sites folder: no; staged: yes; journal: yes
+  available to stock Frappe 16.66.0:
+  a.localhost: listed by get_sites True; init and connect: opens (333 DocTypes)
+  b.localhost: listed by get_sites False; init and connect: refused (IncorrectSitePath)
+  a new creation of B:
+    frappe-new-site: b.localhost has an interrupted provisioning (/benches/m4/bot06/sites/.provisioning/b.localhost.journal.json): run `frappe-new-site /benches/m4/bot06/sites b.localhost --recover` t
+  recovery plan:
+    b.localhost: provisioning in progress (journal /benches/m4/bot06/sites/.provisioning/b.localhost.journal.json)
+      stages: files, database, seed (not finished)
+      next stage: seed
+      available as a site: false
+      staging folder /benches/m4/bot06/sites/.provisioning/b.localhost: present
+      database _rbench_bot06_b: present
+      database user _rbench_bot06_b@172.26.0.5
+      other sites, not touched: a.localhost (_rbench_bot06_a)
+    to resume the build:  frappe-new-site /benches/m4/bot06/sites b.localhost --recover --retry
+    to remove what it created:  frappe-new-site /benches/m4/bot06/sites b.localhost --recover --cleanup
+
+=== 3. recover B (retry)
+    stages: files, database, seed (not finished)
+    next stage: seed
+  retrying b.localhost from stage seed
+    stage seed
+    stage publish
+  provisioned site /benches/m4/bot06/sites/b.localhost: database _rbench_bot06_b, user _rbench_bot06_b@172.26.0.5
+  available to stock Frappe:
+  a.localhost: listed by get_sites True; init and connect: opens (333 DocTypes)
+  b.localhost: listed by get_sites True; init and connect: opens (333 DocTypes)
+  B against A, both built by Rust (rows and schema):
+    rows: compared 6126, identical 6126; differences: 0
+    tables: reference 293, candidate 293, identical 293; differences: 0
+  B's config keys: ['db_host', 'db_name', 'db_password', 'db_type', 'db_user', 'encryption_key', 'flow_server_secret', 'installed_apps']
+  A's fingerprint unchanged: yes
+
+=== 4. site C, interrupted, then cleaned up
+  killed (SIGKILL) during the seed, with 62 of 295 tables built
+  cleanup:
+      dropped database _rbench_bot06_c and user _rbench_bot06_c@172.26.0.5
+      removed /benches/m4/bot06/sites/.provisioning/c.localhost
+    cleaned up c.localhost: nothing else was touched
+  C after cleanup: database absent; staged folder absent; journal absent; in the sites folder no
+  database users left: _rbench_bot06_a@172.26.0.5 _rbench_bot06_b@172.26.0.5
+  A's fingerprint unchanged: yes; B's: yes
+  sites folder: .provisioning a.localhost apps.txt b.localhost common_site_config.json 

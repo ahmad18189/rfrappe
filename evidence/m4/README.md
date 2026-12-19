@@ -115,6 +115,16 @@ with the encryption key BOT-01 asks for. Two sites get different keys, each site
 out of the other's database, and a repeated creation is refused with the site's files and
 database unchanged (`site-create-final.txt`, `STEPS.md` step 18).
 
+## BOT-02, BOT-03 and BOT-06: their own cases
+
+- **BOT-02:** stock and Rust run the same 359 schema operations, in the same order, on an empty
+  database (`bot02-final.txt`, `STEPS.md` step 20).
+- **BOT-03 fails:** walking what ERPNext, CRM and HRMS need from the framework finds every
+  DocType, but 784 of 805 Python names and all 65 routes missing from the prototype package
+  (`bot03-final.txt`, step 21).
+- **BOT-06:** an interrupted build is quarantined, retried or cleaned up, and another site's
+  fingerprint stays the same (`bot06-final.txt`, `bot06-stock-final.txt`, step 22).
+
 ## M4 exit: a whole site built by Rust
 
 A site created and built by Rust is served by stock Frappe. Over HTTP it behaves as a stock
@@ -153,6 +163,14 @@ same setup the two databases differ only in run times and a random id
   [site-create-final.txt](site-create-final.txt): BOT-01.
 - [g1-flow.py](g1-flow.py), [g1-boot.py](g1-boot.py), [g1-build.log](g1-build.log),
   [g1-compare-final.txt](g1-compare-final.txt): the M4 exit check.
+- [bot02-check.sh](bot02-check.sh), [bot02_ops.py](bot02_ops.py), [bot02_compare.py](bot02_compare.py),
+  [bot02-final.txt](bot02-final.txt), [bot02-ops-stock.json](bot02-ops-stock.json),
+  [bot02-ops-rust.json](bot02-ops-rust.json): BOT-02.
+- [bot03-check.sh](bot03-check.sh), [bot03_walk.py](bot03_walk.py), [bot03-final.txt](bot03-final.txt),
+  [bot03-stock.json](bot03-stock.json), [bot03-rust.json](bot03-rust.json): BOT-03.
+- [bot06-check.sh](bot06-check.sh), [bot06-stock.sh](bot06-stock.sh), [bot06_fp.py](bot06_fp.py),
+  [bot06_available.py](bot06_available.py), [bot06-final.txt](bot06-final.txt),
+  [bot06-stock-final.txt](bot06-stock-final.txt): BOT-06.
 - [stock-rows.json.gz](stock-rows.json.gz), [rust-rows.json.gz](rust-rows.json.gz): the rows,
   in `tools/rows-dump` form; [rows-run.log](rows-run.log): the run that wrote them.
 - [rows-compare-history.txt](rows-compare-history.txt): the three rows comparisons in order

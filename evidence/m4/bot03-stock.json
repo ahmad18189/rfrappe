@@ -1,0 +1,22 @@
+{
+ "framework package": "/benches/baseline/b/apps/frappe/frappe",
+ "database": "_912c9105aa8a8d97",
+ "link targets": {
+  "required": 28,
+  "unresolved": {},
+  "other apps": [
+   "Loan",
+   "Loan Product",
+   "Loan Repayment",
+   "Payment Gateway"
+  ]
+ },
+ "imports": {
+  "required": 805,
+  "unresolved": []
+ },
+ "routes": {
+  "required": 65,
+  "unresolved": []
+ }
+}

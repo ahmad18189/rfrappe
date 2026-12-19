@@ -1,0 +1,9 @@
+stock bench new-site killed (SIGKILL) during the seed, with 61 of 295 tables built
+  site folder: present; site_config.json: present
+  database _rbench_bot06_stock: present; user: _rbench_bot06_stock@172.26.0.5
+  available to stock Frappe:
+  bot06-stock.localhost: listed by get_sites True; init and connect: opens (53 DocTypes)
+  a second bench new-site of the same name:
+    Site bot06-stock.localhost already exists, use `--force` to proceed anyway
+  a record of what the killed run created: none (stock keeps no journal)
+  removed by hand: site folder, database and user

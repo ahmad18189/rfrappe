@@ -540,3 +540,104 @@ records are identical to stock (steps 1-17) but their own verification cases (re
 first schema operations; walking Link targets, imports and routes) have not been run; BOT-05
 (site context), BOT-06 (recovery), ARC-01 to ARC-06 and ENV-01 to ENV-06 are not done. M4's own
 exit ("the new framework creates a site whose core tables match stock Frappe's") is met.
+
+A correction to the paragraph above: "BOT-01 and BOT-04 now pass" was too strong. They are
+candidates; nothing passes before the owner signs it off (QA-04). And ENV-01 to ENV-06 are G1
+requirements (SRS p.6), done in rbench's M1; they are not "not done". rbench's
+`requirements/g1-results.md` has where every G1 requirement stands.
+
+## Step 20: BOT-02's own case, the first schema operations
+
+BOT-02's pass condition: "Record the first schema operations on an empty database. Compare the
+resulting metadata with a fresh reference site." `bot02-check.sh` turns on MariaDB's general
+log, runs stock `bench new-site bot02-ref.localhost`, and takes every CREATE, ALTER and DROP
+from the log (`bot02_ops.py`). It then builds `_rbench_bot02` with `frappe-schema --sql-log`
+and takes the same from its log.
+
+The first comparison found two differences in order:
+- the Rust side sorted each module's DocType folders, where stock takes them in directory order;
+- it imported Permission Type records after every DocType, where stock does it at the start of
+  each module's walk (`frappe:frappe/model/sync.py:18-47,83-143`).
+
+`schema::IMPORTABLE_DOCTYPES` and the change to `frappe-schema` fix both.
+
+    bot02-final.txt:
+    seed: frappe e3c5247, 363 DocType files, digest 393feb4fec5ba258
+    schema operations: stock 359, Rust 359 (alter 54, create 294, drop 11, each the same)
+    whole sequence: all 359 schema operations the same, in the same order
+    rows: compared 4587, identical 4587; tables: 293 identical
+
+Swapping operations 83 and 86 in the Rust record is caught ("DIFFERENT from operation 83").
+
+## Step 21: BOT-03's own case, walking what the apps need
+
+BOT-03's pass condition: "Walk Link targets, imports and route dependencies. Fail for every
+unresolved required framework object." `bot03_walk.py` takes what ERPNext, CRM and HRMS need
+from the framework:
+- the framework DocTypes their Link fields point to;
+- the `frappe.*` names they import or read (the py-01 ledger, `py-import` and `py-attribute`);
+- the whitelisted methods they call by route, following `override_whitelisted_methods`.
+
+It fails for each one the framework under test does not provide. It runs first on stock as a
+control.
+
+    bot03-final.txt:
+    control, stock Frappe 16.66.0:    link targets 28/0 unresolved, imports 805/0, routes 65/0: pass
+    replacement, Rust DB + /rfrappe:  link targets 28/0, imports 805/784, routes 65/65: FAIL
+
+The DocTypes are all there (step 1 to 17), but the Python package is still the prototype: 21 of
+the 805 names resolve. Deleting Contact from `_rbench_bot02` is caught as an unresolved link
+target. Four targets belong to other apps (Loan, Loan Product, Loan Repayment, Payment Gateway)
+and are listed apart. BOT-03 stays failing until the runtime (M5 to M8) provides the package.
+
+## Step 22: recovery (BOT-06)
+
+BOT-06 asks: "Journal provisioning stages outside the new schema. Quarantine partial sites and
+provide a retry or a scoped cleanup plan that preserves unrelated databases and files." Its
+case: "Interrupt seed synchronization. Verify the site is unavailable, recover it and compare
+the other site's fingerprint."
+
+`frappe-new-site --install FRAPPE_PACKAGE` (`site::provision`) builds the site in
+`sites/.provisioning/<site>/`. The journal `sites/.provisioning/<site>.journal.json` records the
+stages `files`, `database`, `seed` (`frappe-schema`) and `publish`, and what the run created. It
+is written durably before each stage acts. The finished site moves into `sites/` with one rename.
+
+A site is quarantined because it isn't there: stock lists and serves only folders of `sites/`
+that hold a `site_config.json` (`frappe:frappe/utils/__init__.py:815-831`,
+`frappe:frappe/app.py:190-197`). `--recover` prints the journal's plan. `--recover --retry`
+resumes from the first unfinished stage. `--recover --cleanup` drops the database and user
+recorded in the journal, and the staging folder, never a database another site's config names.
+A lock stops a retry or cleanup from running while the build is still going.
+
+`bot06-check.sh` builds site A, kills B's build with SIGKILL during the seed, recovers B with
+`--retry`, then kills C's and cleans it up. `bot06_fp.py` takes A's fingerprint (every file's
+mode and SHA-256, `CHECKSUM TABLE` of every table, the user's grants). `bot06_available.py` asks
+stock Frappe 16.66.0 whether each site is listed and opens.
+
+    bot06-final.txt:
+    B killed during the seed, with 70 of 295 tables built
+      B in the sites folder: no; staged: yes; journal: yes
+      b.localhost: listed by get_sites False; init and connect: refused (IncorrectSitePath)
+      a new creation of B: refused, pointing to --recover
+    after --recover --retry: B opens (333 DocTypes); rows 6126/6126 and tables 293/293 identical to A
+      A's fingerprint unchanged: yes
+    C killed with 62 of 295 tables built, then --recover --cleanup:
+      database absent; staged folder absent; journal absent; in the sites folder no
+      A's fingerprint unchanged: yes; B's: yes
+
+The first run with the availability check reported A's fingerprint as changed. The only
+difference was an empty `logs/database.log`, which stock Frappe makes the first time it opens a
+site. The check now opens A once before taking the baseline.
+
+Stock, for reference (`bot06-stock.sh`), killed the same way:
+
+    bot06-stock-final.txt:
+    stock bench new-site killed (SIGKILL) during the seed, with 61 of 295 tables built
+      site folder: present; site_config.json: present
+      bot06-stock.localhost: listed by get_sites True; init and connect: opens (53 DocTypes)
+      a record of what the killed run created: none (stock keeps no journal)
+
+Stock's rollback runs only after a Python exception, and only if someone at a terminal confirms
+it (`frappe:frappe/commands/site.py:150-157`, `frappe:frappe/installer.py:81-82,167-168`). After a
+kill, stock serves a site with 53 of 333 DocTypes. The replacement serves nothing until the site
+is whole.

@@ -1,0 +1,37 @@
+seed: frappe e3c5247, 363 DocType files, digest 393feb4fec5ba258
+359 schema operations
+[6] done in 57.0s: 280 created, 7 altered, 0 unchanged, 46 without a table, 35 keys; 295 tables; 7163 statements, 6750 rows
+359 schema operations
+
+=== the first schema operations
+schema operations: stock 359, Rust 359
+  alter table    stock   54  Rust   54
+  create table   stock  294  Rust  294
+  drop table     stock   11  Rust   11
+tables created: stock 294, Rust 294; same set: True
+  only in stock: []
+  only in Rust:  []
+creation order: the first 294 tables in the same order
+first 15 tables created, stock | Rust:
+   1. tabDocField                      | tabDocField
+   2. tabDocPerm                       | tabDocPerm
+   3. tabDocType Action                | tabDocType Action
+   4. tabDocType Link                  | tabDocType Link
+   5. tabDocType                       | tabDocType
+   6. tabSeries                        | tabSeries
+   7. tabSessions                      | tabSessions
+   8. tabSingles                       | tabSingles
+   9. __Auth                           | __Auth
+  10. tabFile                          | tabFile
+  11. tabDefaultValue                  | tabDefaultValue
+  12. __Auth                           | __Auth
+  13. __global_search                  | __global_search
+  14. __UserSettings                   | __UserSettings
+  15. tabDocType State                 | tabDocType State
+whole sequence: all 359 schema operations the same, in the same order
+
+=== metadata rows, fresh stock bot02-ref vs Rust
+rows: compared 4587, identical 4587; differences: 0
+=== tables and columns
+
+tables: reference 293, candidate 293, identical 293; differences: 0

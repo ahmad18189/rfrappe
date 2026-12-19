@@ -1145,6 +1145,34 @@ pub const FIRST_DOCTYPES: &[&str] = &[
     "desk/doctype/sidebar",
 ];
 
+/// `IMPORTABLE_DOCTYPES` (`frappe:frappe/model/sync.py:18-47`) as DocType paths: `sync_for("frappe")`
+/// appends each one not already in its first list (`:136-139`), before the module walk.
+pub const IMPORTABLE_DOCTYPES: &[&str] = &[
+    "core/doctype/permission_type",
+    "core/doctype/doctype",
+    "core/doctype/page",
+    "core/doctype/report",
+    "desk/doctype/dashboard_chart_source",
+    "printing/doctype/print_format",
+    "website/doctype/web_page",
+    "website/doctype/website_theme",
+    "website/doctype/web_form",
+    "website/doctype/web_template",
+    "email/doctype/notification",
+    "printing/doctype/print_style",
+    "desk/doctype/workspace",
+    "desk/doctype/workspace_sidebar",
+    "desk/doctype/sidebar_item_type",
+    "desk/doctype/sidebar",
+    "desk/doctype/onboarding_step",
+    "desk/doctype/module_onboarding",
+    "desk/doctype/form_tour",
+    "custom/doctype/client_script",
+    "core/doctype/server_script",
+    "custom/doctype/custom_field",
+    "custom/doctype/property_setter",
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;

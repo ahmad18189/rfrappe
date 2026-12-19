@@ -247,6 +247,242 @@ pub fn remove_created(spec: &NewSite, created: &Created) {
     }
 }
 
+/// BOT-06: provisioning a whole site, journalled and quarantined until it is complete.
+///
+/// A site is built in `<sites>/.provisioning/<site>/` and moved to `<sites>/<site>` only when
+/// every stage has finished. Stock lists and serves only folders of `<sites>` that hold a
+/// `site_config.json` (frappe:frappe/utils/__init__.py:815-831, frappe:frappe/app.py:190-197),
+/// so a site whose build was interrupted is not available. The journal,
+/// `<sites>/.provisioning/<site>.journal.json`, lives outside the new database and the site:
+/// it records each stage as it starts and ends, and what the run created, so that recovery can
+/// retry the build or remove exactly that and nothing else.
+pub mod provision {
+    use serde_json::{json, Map, Value};
+    use std::fs::File;
+    use std::path::{Path, PathBuf};
+
+    pub const STAGING: &str = ".provisioning";
+    /// In order. `publish` is the move into the sites folder.
+    pub const STAGES: &[&str] = &["files", "database", "seed", "publish"];
+
+    pub fn staging_root(sites_dir: &Path) -> PathBuf {
+        sites_dir.join(STAGING)
+    }
+
+    pub fn staging_path(sites_dir: &Path, site: &str) -> PathBuf {
+        staging_root(sites_dir).join(site)
+    }
+
+    /// Held for the whole of a provisioning run, and by recovery, so the two never overlap: an
+    /// exclusive `flock` on `<sites>/.provisioning/<site>.lock`. A killed run releases it.
+    pub fn lock(sites_dir: &Path, site: &str) -> Result<File, String> {
+        let file = staging_root(sites_dir).join(format!("{site}.lock"));
+        let handle = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&file)
+            .map_err(|e| format!("{}: {e}", file.display()))?;
+        if unsafe { super::flock(std::os::fd::AsRawFd::as_raw_fd(&handle), 2 | 4) } != 0 {
+            return Err(format!(
+                "{} is held: a provisioning run for this site is still going",
+                file.display()
+            ));
+        }
+        Ok(handle)
+    }
+
+    pub fn journal_path(sites_dir: &Path, site: &str) -> PathBuf {
+        staging_root(sites_dir).join(format!("{site}.journal.json"))
+    }
+
+    fn now() -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0)
+    }
+
+    /// Writes `bytes` to `file` so that a crash leaves either the old or the new content: a
+    /// temporary file, synced, renamed over the old one, then the folder synced.
+    pub fn write_durably(file: &Path, bytes: &[u8]) -> Result<(), String> {
+        let dir = file.parent().ok_or("no parent folder")?;
+        let temp = dir.join(format!(
+            ".{}.{}.tmp",
+            file.file_name().unwrap_or_default().to_string_lossy(),
+            std::process::id()
+        ));
+        let mut f = File::create(&temp).map_err(|e| format!("{}: {e}", temp.display()))?;
+        std::io::Write::write_all(&mut f, bytes).map_err(|e| format!("{}: {e}", temp.display()))?;
+        f.sync_all()
+            .map_err(|e| format!("{}: {e}", temp.display()))?;
+        std::fs::rename(&temp, file).map_err(|e| format!("{}: {e}", file.display()))?;
+        sync_dir(dir)
+    }
+
+    pub fn sync_dir(dir: &Path) -> Result<(), String> {
+        File::open(dir)
+            .and_then(|d| d.sync_all())
+            .map_err(|e| format!("{}: {e}", dir.display()))
+    }
+
+    /// The journal of one site's provisioning.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct Journal {
+        pub file: PathBuf,
+        pub data: Map<String, Value>,
+    }
+
+    impl Journal {
+        /// A new journal for `site`, with what the run will need to retry it: no secrets, only
+        /// where they are read from.
+        pub fn start(sites_dir: &Path, site: &str, plan: Map<String, Value>) -> Journal {
+            let mut data = Map::new();
+            data.insert("site".into(), site.into());
+            data.insert("state".into(), "in progress".into());
+            data.insert("started".into(), now().into());
+            data.insert("pid".into(), std::process::id().into());
+            data.insert("plan".into(), Value::Object(plan));
+            data.insert("created".into(), json!({}));
+            data.insert("stages".into(), json!([]));
+            Journal {
+                file: journal_path(sites_dir, site),
+                data,
+            }
+        }
+
+        pub fn load(sites_dir: &Path, site: &str) -> Result<Option<Journal>, String> {
+            let file = journal_path(sites_dir, site);
+            match std::fs::read_to_string(&file) {
+                Ok(text) => {
+                    let data = serde_json::from_str(&text)
+                        .map_err(|e| format!("{}: {e}", file.display()))?;
+                    Ok(Some(Journal { file, data }))
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                Err(e) => Err(format!("{}: {e}", file.display())),
+            }
+        }
+
+        pub fn save(&self) -> Result<(), String> {
+            let text = serde_json::to_string_pretty(&Value::Object(self.data.clone()))
+                .map_err(|e| e.to_string())?;
+            write_durably(&self.file, text.as_bytes())
+        }
+
+        fn stages(&mut self) -> &mut Vec<Value> {
+            if !matches!(self.data.get("stages"), Some(Value::Array(_))) {
+                self.data.insert("stages".into(), json!([]));
+            }
+            match self.data.get_mut("stages") {
+                Some(Value::Array(a)) => a,
+                _ => unreachable!(),
+            }
+        }
+
+        /// Records that `stage` starts, and saves before the stage does anything.
+        pub fn begin(&mut self, stage: &str) -> Result<(), String> {
+            self.stages()
+                .push(json!({"stage": stage, "started": now(), "done": false}));
+            self.save()
+        }
+
+        /// Records that the last begun `stage` finished.
+        pub fn finish(&mut self, stage: &str) -> Result<(), String> {
+            let at = now();
+            if let Some(entry) = self.stages().iter_mut().rev().find(|s| s["stage"] == stage) {
+                entry["done"] = true.into();
+                entry["ended"] = at.into();
+            }
+            self.save()
+        }
+
+        pub fn done(&self, stage: &str) -> bool {
+            self.data
+                .get("stages")
+                .and_then(Value::as_array)
+                .is_some_and(|a| a.iter().any(|s| s["stage"] == stage && s["done"] == true))
+        }
+
+        /// The first stage not finished, if any.
+        pub fn next_stage(&self) -> Option<&'static str> {
+            STAGES.iter().copied().find(|s| !self.done(s))
+        }
+
+        /// Records something this run created (`database`, `user`, `folder`), saving at once.
+        pub fn created(&mut self, what: &str, value: Value) -> Result<(), String> {
+            if !matches!(self.data.get("created"), Some(Value::Object(_))) {
+                self.data.insert("created".into(), json!({}));
+            }
+            self.data["created"][what] = value;
+            self.save()
+        }
+
+        pub fn created_value(&self, what: &str) -> Option<&Value> {
+            self.data.get("created").and_then(|c| c.get(what))
+        }
+
+        pub fn plan(&self, key: &str) -> Option<&str> {
+            self.data
+                .get("plan")
+                .and_then(|p| p.get(key))
+                .and_then(Value::as_str)
+        }
+
+        pub fn set_state(&mut self, state: &str, detail: Option<&str>) -> Result<(), String> {
+            self.data.insert("state".into(), state.into());
+            match detail {
+                Some(d) => self.data.insert("detail".into(), d.into()),
+                None => self.data.remove("detail"),
+            };
+            self.save()
+        }
+
+        pub fn remove(&self) -> Result<(), String> {
+            std::fs::remove_file(&self.file)
+                .map_err(|e| format!("{}: {e}", self.file.display()))?;
+            if let Some(dir) = self.file.parent() {
+                sync_dir(dir)?;
+            }
+            Ok(())
+        }
+    }
+
+    /// Moves the finished site from staging into the sites folder: one rename, so the site
+    /// appears complete or not at all. Refuses if a site of that name appeared meanwhile.
+    pub fn publish(sites_dir: &Path, site: &str) -> Result<(), String> {
+        let from = staging_path(sites_dir, site);
+        let to = sites_dir.join(site);
+        if to.exists() {
+            return Err(format!("{}: a site of that name exists", to.display()));
+        }
+        std::fs::rename(&from, &to).map_err(|e| format!("{}: {e}", from.display()))?;
+        sync_dir(&staging_root(sites_dir))?;
+        sync_dir(sites_dir)
+    }
+
+    /// Database names other sites in the sites folder use, so recovery never drops one.
+    pub fn databases_of_other_sites(sites_dir: &Path, site: &str) -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        for entry in std::fs::read_dir(sites_dir).into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name == site {
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(entry.path().join("site_config.json")) else {
+                continue;
+            };
+            let Ok(Value::Object(config)) = serde_json::from_str::<Value>(&text) else {
+                continue;
+            };
+            if let Some(db) = config.get("db_name").and_then(Value::as_str) {
+                out.push((name, db.to_string()));
+            }
+        }
+        out
+    }
+}
+
 #[cfg(feature = "db")]
 pub mod db {
     //! The database and its user (frappe:frappe/database/mariadb/setup_db.py:15-46,
@@ -463,6 +699,67 @@ mod tests {
                 "{bad}"
             );
         }
+        std::fs::remove_dir_all(&sites).unwrap();
+    }
+
+    #[test]
+    fn bot06_journal_records_stages_and_what_was_created() {
+        use provision::*;
+        let sites = temp_sites("journal");
+        std::fs::create_dir_all(staging_root(&sites)).unwrap();
+        let mut plan = Map::new();
+        plan.insert("db_name".into(), "_rbench_x".into());
+        let mut j = Journal::start(&sites, "x.localhost", plan);
+        j.save().unwrap();
+        assert_eq!(j.next_stage(), Some("files"));
+        j.begin("files").unwrap();
+        j.created("folder", true.into()).unwrap();
+        j.finish("files").unwrap();
+        j.begin("database").unwrap();
+        // An interruption here: the journal on disk says files is done, database is not.
+        let read = Journal::load(&sites, "x.localhost").unwrap().unwrap();
+        assert_eq!(read, j);
+        assert!(read.done("files") && !read.done("database"));
+        assert_eq!(read.next_stage(), Some("database"));
+        assert_eq!(read.created_value("folder"), Some(&Value::Bool(true)));
+        assert_eq!(read.plan("db_name"), Some("_rbench_x"));
+        // Nothing is left beside it from the durable write.
+        let leftovers: Vec<_> = std::fs::read_dir(staging_root(&sites))
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+            .collect();
+        assert!(leftovers.is_empty());
+        read.remove().unwrap();
+        assert!(Journal::load(&sites, "x.localhost").unwrap().is_none());
+        std::fs::remove_dir_all(&sites).unwrap();
+    }
+
+    #[test]
+    fn bot06_publish_moves_the_site_whole_and_keeps_other_sites() {
+        use provision::*;
+        let sites = temp_sites("publish");
+        std::fs::create_dir_all(sites.join("other.localhost")).unwrap();
+        std::fs::write(
+            sites.join("other.localhost/site_config.json"),
+            "{\"db_name\": \"_other\"}",
+        )
+        .unwrap();
+        let staged = staging_path(&sites, "new.localhost");
+        std::fs::create_dir_all(staged.join("locks")).unwrap();
+        std::fs::write(staged.join("site_config.json"), "{\"db_name\": \"_new\"}").unwrap();
+        // While staged, the sites folder has no site of that name: stock does not see it.
+        assert!(!sites.join("new.localhost").exists());
+        assert_eq!(
+            databases_of_other_sites(&sites, "new.localhost"),
+            [("other.localhost".to_string(), "_other".to_string())]
+        );
+        publish(&sites, "new.localhost").unwrap();
+        assert!(sites.join("new.localhost/site_config.json").exists());
+        assert!(!staged.exists());
+        // A second publish of the same name is refused.
+        std::fs::create_dir_all(&staged).unwrap();
+        assert!(publish(&sites, "new.localhost").is_err());
         std::fs::remove_dir_all(&sites).unwrap();
     }
 }

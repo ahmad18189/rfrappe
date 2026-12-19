@@ -248,13 +248,17 @@ impl TableState for Indexes {
     }
 }
 
-/// DocType JSON files in install order: `before_install`'s reloads, then `sync_for("frappe")`'s fixed first list, then each module of
-/// `modules.txt` in order, its `doctype/*/` folders by name (stock uses `os.listdir` order).
-fn doctype_files(app: &Path) -> Vec<PathBuf> {
+/// DocType JSON files in install order: `before_install`'s reloads, then `sync_for("frappe")`'s fixed first list and
+/// `IMPORTABLE_DOCTYPES`, then each module of `modules.txt` in order, its `doctype/*/` folders in directory order,
+/// which is the order `os.listdir` gives stock on the same filesystem (frappe:frappe/model/sync.py:83-139,141-143,177-200).
+/// Also returns where each module's walk starts in that list, with the module's folder.
+fn doctype_files(app: &Path) -> (Vec<PathBuf>, Vec<(usize, PathBuf)>) {
     let mut files: Vec<PathBuf> = Vec::new();
+    let mut starts: Vec<(usize, PathBuf)> = Vec::new();
     for p in schema::BEFORE_INSTALL_DOCTYPES
         .iter()
         .chain(schema::FIRST_DOCTYPES)
+        .chain(schema::IMPORTABLE_DOCTYPES)
     {
         let leaf = p.rsplit('/').next().unwrap();
         let file = app.join(p).join(format!("{leaf}.json"));
@@ -264,17 +268,16 @@ fn doctype_files(app: &Path) -> Vec<PathBuf> {
     }
     let modules = std::fs::read_to_string(app.join("modules.txt")).unwrap_or_default();
     for module in modules.lines().map(str::trim).filter(|m| !m.is_empty()) {
-        let folder = app
-            .join(module.to_lowercase().replace([' ', '-'], "_"))
-            .join("doctype");
-        let mut names: Vec<String> = std::fs::read_dir(&folder)
+        let module_dir = app.join(module.to_lowercase().replace([' ', '-'], "_"));
+        starts.push((files.len(), module_dir.clone()));
+        let folder = module_dir.join("doctype");
+        let names: Vec<String> = std::fs::read_dir(&folder)
             .into_iter()
             .flatten()
             .flatten()
             .filter(|e| e.path().is_dir())
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .collect();
-        names.sort();
         for name in names {
             let file = folder.join(&name).join(format!("{name}.json"));
             if file.exists() && !files.contains(&file) {
@@ -282,7 +285,126 @@ fn doctype_files(app: &Path) -> Vec<PathBuf> {
             }
         }
     }
-    files
+    (files, starts)
+}
+
+/// Stops the run with the error, as `main`'s `fail` does.
+fn fail(e: String) -> ! {
+    eprintln!("FAILED: {e}");
+    std::process::exit(1)
+}
+
+/// A module's Permission Type records, in directory order (`os.listdir`, as stock).
+fn permission_type_files(module_dir: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(module_dir.join("permission_type"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter_map(|dir| {
+            let leaf = dir.file_name()?.to_string_lossy().into_owned();
+            let file = dir.join(format!("{leaf}.json"));
+            file.exists().then_some(file)
+        })
+        .collect()
+}
+
+/// Imports Permission Type records the way stock's module walk does: the record, then its
+/// on_update. Stock reaches a module's `permission_type` folder first, before the module's
+/// DocTypes (`IMPORTABLE_DOCTYPES` order, frappe:frappe/model/sync.py:18-23,192-200).
+fn import_permission_types(
+    db: &mut Db,
+    metas: &HashMap<String, Meta>,
+    mut new_name: &mut dyn FnMut() -> String,
+    files: Vec<PathBuf>,
+) {
+    for file in files {
+        let doc: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap_or_default())
+            .unwrap_or(Value::Null);
+        let Some(perm) = doc.get("perm_type").and_then(Value::as_str) else {
+            continue;
+        };
+        let doc_type = doc
+            .get("doc_type")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        // import_doc of the record, then its on_update: a Custom Field per target
+        // (frappe:frappe/core/doctype/permission_type/permission_type.py:64-111), made by
+        // create_custom_field and named, placed and numbered by the Custom Field controller
+        // (frappe:frappe/custom/doctype/custom_field/custom_field.py:131-193,305-322).
+        let now = db.now();
+        let no_columns = |_: &str| Vec::new();
+        let mut ctx = Context {
+            metas,
+            columns: &no_columns,
+            now,
+            user: "Administrator".into(),
+            new_name: &mut new_name,
+        };
+        let mut rows = records::import_rows(&doc, &mut ctx);
+        for target in schema::PERMISSION_TYPE_TARGETS {
+            let field = if target == "DocShare" {
+                "share_doctype"
+            } else {
+                "parent"
+            };
+            // frappe.as_json: indent 1.
+            let depends_on = format!(
+                "eval:[\n {}\n].includes(doc.{field})",
+                serde_json::to_string(&doc_type).unwrap()
+            );
+            let last = metas
+                .get(target)
+                .and_then(|m| m.order.last().cloned())
+                .unwrap_or_default();
+            let idx = metas
+                .get(target)
+                .map(|m| m.order.len())
+                .unwrap_or(0)
+                .to_string();
+            let name = format!("{target}-{perm}");
+            let mut label = perm.replace('_', " ");
+            if let Some(first) = label.get(0..1) {
+                label = first.to_uppercase() + &label[1..];
+            }
+            rows.extend(records::new_rows(
+                "Custom Field",
+                &[
+                    ("name", &name),
+                    ("dt", target),
+                    ("permlevel", "0"),
+                    ("fieldtype", "Check"),
+                    ("hidden", "0"),
+                    ("is_system_generated", "1"),
+                    ("fieldname", perm),
+                    ("label", &label),
+                    ("insert_after", &last),
+                    ("idx", &idx),
+                    ("depends_on", &depends_on),
+                ],
+                &mut ctx,
+            ));
+        }
+        for row in &rows {
+            db.insert(row).unwrap_or_else(|e| fail(e));
+        }
+        println!(
+            "    rows   Permission Type {perm}, Custom Field x{}",
+            rows.len() - 1
+        );
+        for target in schema::PERMISSION_TYPE_TARGETS {
+            if !db
+                .columns(&format!("tab{target}"))
+                .iter()
+                .any(|c| c.name == perm)
+            {
+                let sql = schema::custom_check_column(target, perm);
+                println!("    alter  {sql}");
+                db.run(&sql).unwrap_or_else(|e| fail(e));
+            }
+        }
+    }
 }
 
 /// The record files of the module walk, in stock's order: each module of `modules.txt`, its
@@ -466,10 +588,6 @@ fn main() {
         rows: 0,
     };
     let started = Instant::now();
-    let fail = |e: String| -> ! {
-        eprintln!("FAILED: {e}");
-        std::process::exit(1)
-    };
 
     let add: Option<PathBuf> = args
         .iter()
@@ -508,7 +626,7 @@ fn main() {
         }
     }
 
-    let files = doctype_files(&app);
+    let (files, module_starts) = doctype_files(&app);
     let mut metas: HashMap<String, Meta> = HashMap::new();
     for file in &files {
         if let Ok(doc) =
@@ -574,7 +692,19 @@ fn main() {
         }
         None => files.clone(),
     };
-    for file in &sync_files {
+    // Each module's walk starts with its Permission Type records (not when one DocType is added).
+    let mut next_module = 0;
+    let mut ptype_count = 0;
+    for (i, file) in sync_files.iter().enumerate() {
+        while add.is_none()
+            && next_module < module_starts.len()
+            && module_starts[next_module].0 <= i
+        {
+            let ptypes = permission_type_files(&module_starts[next_module].1);
+            ptype_count += ptypes.len();
+            import_permission_types(&mut db, &metas, &mut new_name, ptypes);
+            next_module += 1;
+        }
         let Ok(doc) = std::fs::read_to_string(file)
             .map_err(|_| ())
             .and_then(|t| serde_json::from_str::<Value>(&t).map_err(|_| ()))
@@ -804,121 +934,13 @@ fn main() {
             }
         }
     }
-    // Frappe's Permission Type records, imported in the module walk after the DocTypes.
-    let mut ptypes: Vec<PathBuf> = Vec::new();
-    let skip_frappe_records = add.is_some();
-    let modules = std::fs::read_to_string(app.join("modules.txt")).unwrap_or_default();
-    for module in modules
-        .lines()
-        .map(str::trim)
-        .filter(|m| !m.is_empty() && !skip_frappe_records)
-    {
-        let folder = app
-            .join(module.to_lowercase().replace([' ', '-'], "_"))
-            .join("permission_type");
-        let mut names: Vec<PathBuf> = std::fs::read_dir(&folder)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|e| e.path())
-            .collect();
-        names.sort();
-        for dir in names {
-            let leaf = dir.file_name().unwrap().to_string_lossy().into_owned();
-            let file = dir.join(format!("{leaf}.json"));
-            if file.exists() {
-                ptypes.push(file);
-            }
-        }
+    while add.is_none() && next_module < module_starts.len() {
+        let ptypes = permission_type_files(&module_starts[next_module].1);
+        ptype_count += ptypes.len();
+        import_permission_types(&mut db, &metas, &mut new_name, ptypes);
+        next_module += 1;
     }
-    println!("[5] Permission Type records: {}", ptypes.len());
-    for file in ptypes {
-        let doc: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap_or_default())
-            .unwrap_or(Value::Null);
-        let Some(perm) = doc.get("perm_type").and_then(Value::as_str) else {
-            continue;
-        };
-        let doc_type = doc
-            .get("doc_type")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string();
-        // import_doc of the record, then its on_update: a Custom Field per target
-        // (frappe:frappe/core/doctype/permission_type/permission_type.py:64-111), made by
-        // create_custom_field and named, placed and numbered by the Custom Field controller
-        // (frappe:frappe/custom/doctype/custom_field/custom_field.py:131-193,305-322).
-        let now = db.now();
-        let no_columns = |_: &str| Vec::new();
-        let mut ctx = Context {
-            metas: &metas,
-            columns: &no_columns,
-            now,
-            user: "Administrator".into(),
-            new_name: &mut new_name,
-        };
-        let mut rows = records::import_rows(&doc, &mut ctx);
-        for target in schema::PERMISSION_TYPE_TARGETS {
-            let field = if target == "DocShare" {
-                "share_doctype"
-            } else {
-                "parent"
-            };
-            // frappe.as_json: indent 1.
-            let depends_on = format!(
-                "eval:[\n {}\n].includes(doc.{field})",
-                serde_json::to_string(&doc_type).unwrap()
-            );
-            let last = metas
-                .get(target)
-                .and_then(|m| m.order.last().cloned())
-                .unwrap_or_default();
-            let idx = metas
-                .get(target)
-                .map(|m| m.order.len())
-                .unwrap_or(0)
-                .to_string();
-            let name = format!("{target}-{perm}");
-            let mut label = perm.replace('_', " ");
-            if let Some(first) = label.get(0..1) {
-                label = first.to_uppercase() + &label[1..];
-            }
-            rows.extend(records::new_rows(
-                "Custom Field",
-                &[
-                    ("name", &name),
-                    ("dt", target),
-                    ("permlevel", "0"),
-                    ("fieldtype", "Check"),
-                    ("hidden", "0"),
-                    ("is_system_generated", "1"),
-                    ("fieldname", perm),
-                    ("label", &label),
-                    ("insert_after", &last),
-                    ("idx", &idx),
-                    ("depends_on", &depends_on),
-                ],
-                &mut ctx,
-            ));
-        }
-        for row in &rows {
-            db.insert(row).unwrap_or_else(|e| fail(e));
-        }
-        println!(
-            "    rows   Permission Type {perm}, Custom Field x{}",
-            rows.len() - 1
-        );
-        for target in schema::PERMISSION_TYPE_TARGETS {
-            if !db
-                .columns(&format!("tab{target}"))
-                .iter()
-                .any(|c| c.name == perm)
-            {
-                let sql = schema::custom_check_column(target, perm);
-                println!("    alter  {sql}");
-                db.run(&sql).unwrap_or_else(|e| fail(e));
-            }
-        }
-    }
+    println!("[5] Permission Type records: {ptype_count}, each at the start of its module's walk");
     // The records `sync_for` imports from the module folders (Page, Report, Workspace, ...) and,
     // at the top of the app, the Dock and Sidebar files (frappe:frappe/model/sync.py:136-218).
     // Stock interleaves them with the DocTypes, module by module; their rows do not depend on

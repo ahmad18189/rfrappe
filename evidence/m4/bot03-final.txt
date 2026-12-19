@@ -1,0 +1,15 @@
+=== control: stock Frappe 16.66.0 and a fresh stock site (bot02-ref)
+framework package: /benches/baseline/b/apps/frappe/frappe
+link targets: 28 required, 0 unresolved
+imports     : 805 required, 0 unresolved
+routes      : 65 required, 0 unresolved
+BOT-03: pass
+
+=== replacement: the Rust-built database (_rbench_bot02) and RFrappe's frappe package
+framework package: /rfrappe/python/frappe
+link targets: 28 required, 0 unresolved
+imports     : 805 required, 784 unresolved
+routes      : 65 required, 65 unresolved
+BOT-03: FAIL
+  imports resolved: 21; unresolved by area: frappe.utils 216, frappe.model 56, frappe.db 54, frappe.query_builder 54, frappe.desk 53, frappe.core 36, frappe.permissions 19, frappe.qb 15
+  Link targets to other apps, not framework objects: ['Loan', 'Loan Product', 'Loan Repayment', 'Payment Gateway']
