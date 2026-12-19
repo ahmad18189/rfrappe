@@ -1,0 +1,6 @@
+=== stock core-ref6 vs stock core-ref7
+Singles rows compared 503, DefaultValue __default rows compared 69; differences: 0
+=== stock core-ref6 vs Rust
+Singles rows compared 503, DefaultValue __default rows compared 69; differences: 0
+=== stock core-ref7 vs Rust
+Singles rows compared 503, DefaultValue __default rows compared 69; differences: 0

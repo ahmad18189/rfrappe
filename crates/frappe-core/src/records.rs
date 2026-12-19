@@ -77,7 +77,7 @@ const DEFAULT_FIELDS: [&str; 7] = [
     "docstatus",
     "idx",
 ];
-const FLOAT_LIKE: [&str; 3] = ["Float", "Currency", "Percent"];
+pub const FLOAT_LIKE: [&str; 3] = ["Float", "Currency", "Percent"];
 const DATETIME_FIELDS: [&str; 3] = ["Datetime", "Date", "Time"];
 
 /// What a DocType's definition says about its fields, for writing its documents.
@@ -95,6 +95,11 @@ pub struct Meta {
     pub tables: Vec<(String, String)>,
     /// fieldname -> first option, for each Select field with options (`new_doc`'s fallback).
     pub select_first: HashMap<String, String>,
+    pub issingle: bool,
+    pub is_virtual: bool,
+    /// Virtual value fields in order. `get_valid_dict()` without `ignore_virtual` includes them,
+    /// computed by the controller (frappe:frappe/model/document.py:2635-2646).
+    pub virtual_fields: Vec<String>,
     /// The DocType's `autoname`, such as `field:page_name` or `hash`.
     pub autoname: String,
 }
@@ -108,6 +113,8 @@ impl Meta {
                 .unwrap_or_default()
                 .to_string(),
             istable: cint(doc.get("istable")) != 0,
+            issingle: cint(doc.get("issingle")) != 0,
+            is_virtual: cint(doc.get("is_virtual")) != 0,
             autoname: doc
                 .get("autoname")
                 .and_then(Value::as_str)
@@ -146,10 +153,12 @@ impl Meta {
                 if let Some(options) = df.get("options").and_then(Value::as_str) {
                     meta.tables.push((name.into(), options.into()));
                 }
-            } else if DATA_FIELDTYPES.contains(&fieldtype.as_str())
-                && cint(df.get("is_virtual")) == 0
-            {
-                meta.value_fields.push(name.into());
+            } else if DATA_FIELDTYPES.contains(&fieldtype.as_str()) {
+                if cint(df.get("is_virtual")) == 0 {
+                    meta.value_fields.push(name.into());
+                } else {
+                    meta.virtual_fields.push(name.into());
+                }
             }
         }
         meta
@@ -395,20 +404,17 @@ pub fn new_rows(doctype: &str, values: &[(&str, &str)], ctx: &mut Context) -> Ve
     vec![row_for(meta, &doc, &set, ctx)]
 }
 
-/// A document made with `frappe.new_doc` and inserted during the install: as [`new_rows`], plus
-/// the defaults `new_doc` fills in from the DocType: a field's literal default, else a Select
+/// The values of a document made with `frappe.new_doc`: those given, plus the defaults `new_doc`
+/// fills in from the DocType: a field's literal default, else a Select
 /// field's first option (`get_static_default_value`, `frappe:frappe/model/create_new.py:99-118`).
 /// User defaults and user permissions (`:50-97`) are empty on a fresh install.
 /// Only literal defaults are applied; a dynamic one (`Today`, `__user`, `:Link`) is an error, so
 /// a caller that needs it fails visibly rather than writing a wrong value.
-pub fn new_doc_rows(
-    doctype: &str,
+pub fn new_doc_values(
+    meta: &Meta,
     values: &[(&str, &str)],
-    ctx: &mut Context,
-) -> Result<Vec<Row>, String> {
-    let Some(meta) = ctx.metas.get(doctype) else {
-        return Err(format!("no DocType {doctype}"));
-    };
+) -> Result<Vec<(String, String)>, String> {
+    let doctype = &meta.name;
     let mut all: Vec<(String, String)> = values
         .iter()
         .map(|(k, v)| (k.to_string(), v.to_string()))
@@ -439,8 +445,45 @@ pub fn new_doc_rows(
             all.push((fieldname.clone(), default));
         }
     }
+    Ok(all)
+}
+
+/// A document made with `frappe.new_doc` and inserted during the install: the values given plus
+/// [`new_doc_values`]' defaults, as rows.
+pub fn new_doc_rows(
+    doctype: &str,
+    values: &[(&str, &str)],
+    ctx: &mut Context,
+) -> Result<Vec<Row>, String> {
+    let Some(meta) = ctx.metas.get(doctype) else {
+        return Err(format!("no DocType {doctype}"));
+    };
+    let all = new_doc_values(meta, values)?;
     let pairs: Vec<(&str, &str)> = all.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
     Ok(new_rows(doctype, &pairs, ctx))
+}
+
+/// What `update_single` stores for a new Single saved during the install: `get_valid_dict()` of
+/// the document, one `tabSingles` row per field (frappe:frappe/model/document.py:733-734,
+/// 1022-1034). In an install `set_user_and_timestamp` leaves `creation` empty (`:1039-1052`).
+pub fn single_values(
+    meta: &Meta,
+    values: &[(&str, &str)],
+    ctx: &Context,
+) -> Vec<(String, Option<String>)> {
+    let mut doc = serde_json::Map::new();
+    for (k, v) in values {
+        doc.insert((*k).into(), Value::String((*v).into()));
+    }
+    let mut set: HashMap<&str, Option<String>> = HashMap::new();
+    set.insert("name", Some(meta.name.clone()));
+    set.insert("creation", None);
+    set.insert("modified", Some(ctx.now.clone()));
+    set.insert("owner", Some(ctx.user.clone()));
+    set.insert("modified_by", Some(ctx.user.clone()));
+    set.insert("docstatus", Some("0".into()));
+    set.insert("idx", Some("0".into()));
+    row_for(meta, &doc, &set, ctx).values
 }
 
 #[cfg(test)]

@@ -310,3 +310,56 @@ enabled currencies have `modified` later than `creation`, and every row's owner 
 Planted checks: Currency USD `symbol_on_right` set to 1, Language pt-BR `date_format` set to
 NULL, and one Patch Log line renamed were reported as 4 differences (the renamed line counts as
 one missing and one extra).
+
+## Step 15: initial records, piece 3 (Single settings and their defaults)
+
+`init_singles` makes every Single DocType that has no stored values with `new_doc` and saves it,
+with `ignore_mandatory` and `ignore_validate` (frappe:frappe/installer.py:631-645). A new
+Single's save is an insert (frappe:frappe/model/document.py:677-766): `update_single` stores
+`get_valid_dict()`, one `tabSingles` row per field (`:733-734,1022-1034`), then `on_update` runs.
+
+Later install steps rewrite some Singles, so the final database cannot show what this step
+wrote. `record_singles.py` runs a stock `new-site` and saves `tabSingles` and `tabDefaultValue`
+the moment `init_singles` returns, changing nothing in Frappe on disk. It ran twice (core-ref6,
+core-ref7): 34 Singles saved, 503 Singles rows, 69 new `__default` defaults each time.
+
+What the 34 Singles' controllers do on this save, read from the pinned source:
+
+| Single | Effect on the database | Source |
+| --- | --- | --- |
+| System Settings | `set_defaults`: every set value field as a `__default` default; `has_value_changed` is true on a new record | frappe:frappe/core/doctype/system_settings/system_settings.py:220-235; frappe:frappe/model/document.py:941-948; frappe:frappe/defaults.py:153-197 |
+| Customize Form | deletes its own values and every Customize Form Field | frappe:frappe/custom/doctype/customize_form/customize_form.py:101-103 |
+| Security Settings | its virtual field `security_txt` is stored, computed by a property: default policy, contact and language, expiring a year from now | frappe:frappe/core/doctype/security_settings/security_settings.py:41-81 |
+| Permission Inspector, System Health Report | virtual Singles: nothing stored | frappe:frappe/model/document.py:1024-1025 |
+| Domain Settings | acts on the `domains` hook, which Frappe does not set | frappe:frappe/core/doctype/domain_settings/domain_settings.py:32-73 |
+| 8 others with `on_update` | clear caches, or act on a changed value a new record does not have | (on_update of each) |
+
+Frappe's `doc_events` for `*` also run; the steps recorder shows this step writes only Singles
+and DefaultValue rows. Rust does not run them, so an app whose `doc_events` write rows here is
+not covered yet.
+
+Two details found by the first comparison:
+
+- A Float stored in `tabSingles` is `0`, not `0.0`: MySQLdb sends a Python float as a literal
+  such as `0.0e0` and MariaDB writes the double into the text column in its own form. Rust now
+  sends a double and lets MariaDB do the same.
+- `security_txt` uses `get_system_timezone`, which is Asia/Kolkata until System Settings has a
+  time zone (frappe:frappe/utils/data.py:389-391). Rust adds the year on Kolkata's wall clock
+  (UTC+05:30, no daylight saving) and fails on any other time zone.
+
+`tools/singles-compare` compares Singles and the `__default` DefaultValue rows. Between the two
+stock installs exactly these differ: every Single's `modified`, the `Expires:` time in
+`security_txt`, and every DefaultValue row's `name`, `creation` and `modified`. Those are
+volatile; everything else must be equal.
+
+    singles-compare-final.txt:
+    stock core-ref6 vs stock core-ref7: Singles rows compared 503, DefaultValue rows compared 69; differences: 0
+    stock core-ref6 vs Rust:            Singles rows compared 503, DefaultValue rows compared 69; differences: 0
+    stock core-ref7 vs Rust:            Singles rows compared 503, DefaultValue rows compared 69; differences: 0
+    (pieces 1-2 and M4.2: 5,982 of 5,982 rows still identical)
+
+Planted checks: System Settings `date_format` changed, Print Settings `font_size` written as
+`0.0`, and the `backup_limit` default removed were reported as 3 differences.
+
+The `__global` `installed_apps` default and the Singles written by later steps
+(`add_to_installed_apps`, `after_install`, `_new_site`) belong to pieces 4 and 5.

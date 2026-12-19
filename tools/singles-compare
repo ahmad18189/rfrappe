@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Compare tabSingles and the `__default` DefaultValue rows of a database with a snapshot taken
+by record_singles.py right after stock's init_singles (BOT-04 piece 3).
+
+  singles-compare dump DATABASE OUT.json      (needs pymysql; DB_HOST, DB_ROOT_PASSWORD)
+  singles-compare compare REFERENCE.json CANDIDATE.json
+
+Volatile: `modified` of every Single, the `Expires:` time in Security Settings' `security_txt`
+(one year from the install), and `name`, `creation`, `modified` of every DefaultValue row, which
+are the install's time and random names. Everything else must be equal."""
+import json, os, re, sys
+
+EXPIRES = re.compile(r"Expires: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
+TIME = re.compile(r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(\.\d+)?$")
+HASH = re.compile(r"^[0-9a-z]{10}$")
+
+
+def norm(snapshot):
+    singles = {(d, f): v for d, f, v in snapshot["singles"]}
+    defaults = {}
+    for r in snapshot["defaults"]:
+        if r["parent"] != "__default":
+            continue
+        defaults[r["defkey"]] = r
+    return singles, defaults
+
+
+if sys.argv[1] == "dump":
+    import pymysql
+    c = pymysql.connect(host=os.environ.get("DB_HOST", "127.0.0.1"), user="root",
+                        password=os.environ.get("DB_ROOT_PASSWORD", ""), database=sys.argv[2])
+    with c.cursor() as cur:
+        cur.execute("select doctype, field, value from tabSingles order by doctype, field")
+        singles = [[None if v is None else str(v) for v in r] for r in cur.fetchall()]
+    with c.cursor(pymysql.cursors.DictCursor) as cur:
+        cur.execute("select * from tabDefaultValue order by parent, defkey, defvalue")
+        defaults = [{k: None if v is None else str(v) for k, v in r.items()} for r in cur.fetchall()]
+    json.dump({"singles": singles, "defaults": defaults}, open(sys.argv[3], "w"), indent=1)
+    print(f"{len(singles)} Singles rows, {len(defaults)} DefaultValue rows")
+    sys.exit(0)
+
+a, b = (json.load(open(p)) for p in sys.argv[2:4])
+(sa, da), (sb, db) = norm(a), norm(b)
+diffs = []
+for key in sorted(set(sa) | set(sb), key=str):
+    if key not in sb:
+        diffs.append(f"Singles {key[0]}.{key[1]}: missing (stock {sa[key]!r})")
+    elif key not in sa:
+        diffs.append(f"Singles {key[0]}.{key[1]}: extra ({sb[key]!r})")
+    elif sa[key] != sb[key]:
+        if key[1] == "modified" and TIME.match(sa[key] or "") and TIME.match(sb[key] or ""):
+            continue
+        if key == ("Security Settings", "security_txt") and EXPIRES.sub("", sa[key] or "x") == EXPIRES.sub("", sb[key] or "y"):
+            continue
+        diffs.append(f"Singles {key[0]}.{key[1]}: {sa[key]!r} != {sb[key]!r}")
+for key in sorted(set(da) | set(db)):
+    if key not in db:
+        diffs.append(f"DefaultValue {key}: missing (stock {da[key]['defvalue']!r})")
+        continue
+    if key not in da:
+        diffs.append(f"DefaultValue {key}: extra ({db[key]['defvalue']!r})")
+        continue
+    for col in sorted(set(da[key]) | set(db[key])):
+        x, y = da[key].get(col), db[key].get(col)
+        if x == y:
+            continue
+        if col in ("creation", "modified") and TIME.match(x or "") and TIME.match(y or ""):
+            continue
+        if col == "name" and HASH.match(x or "") and HASH.match(y or ""):
+            continue
+        diffs.append(f"DefaultValue {key}.{col}: {x!r} != {y!r}")
+for d in diffs[:60]:
+    print(d)
+n_s = len(set(sa) | set(sb)); n_d = len(set(da) | set(db))
+print(f"Singles rows compared {n_s}, DefaultValue __default rows compared {n_d}; differences: {len(diffs)}")
+sys.exit(1 if diffs else 0)

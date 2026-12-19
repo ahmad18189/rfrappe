@@ -87,6 +87,12 @@ Country 250, Currency 150, Language 82 and Patch Log 326, from Frappe's data fil
 `patches.txt`: 808 of 808 rows identical to two stock installs, with pieces 1 and M4.2 still
 identical (`data-compare-final.txt`, `STEPS.md` step 14).
 
+## M4.3: initial records, piece 3
+
+The values of the 34 Single DocTypes `init_singles` saves, and the 69 defaults System Settings
+writes: 503 of 503 Singles rows and 69 of 69 defaults identical to two stock snapshots taken
+right after that step (`singles-compare-final.txt`, `STEPS.md` step 15).
+
 ## Files
 
 - [STEPS.md](STEPS.md): each step with its command and output.
@@ -101,6 +107,10 @@ identical (`data-compare-final.txt`, `STEPS.md` step 14).
   [records-compare-final.txt](records-compare-final.txt): M4.3 piece 1, the run and its comparison.
 - [data-run.log](data-run.log), [data-compare.sh](data-compare.sh),
   [data-compare-final.txt](data-compare-final.txt): M4.3 piece 2.
+- [record_singles.py](record_singles.py), [singles-run.log](singles-run.log),
+  [singles-compare.sh](singles-compare.sh), [singles-compare-final.txt](singles-compare-final.txt),
+  [stock-singles-6.json.gz](stock-singles-6.json.gz), [stock-singles-7.json.gz](stock-singles-7.json.gz),
+  [rust-singles.json.gz](rust-singles.json.gz): M4.3 piece 3.
 - [stock-rows.json.gz](stock-rows.json.gz), [rust-rows.json.gz](rust-rows.json.gz): the rows,
   in `tools/rows-dump` form; [rows-run.log](rows-run.log): the run that wrote them.
 - [rows-compare-history.txt](rows-compare-history.txt): the three rows comparisons in order

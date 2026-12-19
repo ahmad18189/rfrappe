@@ -932,6 +932,10 @@ fn main() {
             println!("    module {module} (add_module_defs)");
         }
     }
+    // init_singles, after add_module_defs (frappe:frappe/installer.py:606-616,631-645).
+    if add.is_none() {
+        init_singles(&mut db, &metas, &mut new_name).unwrap_or_else(|e| fail(e));
+    }
     // after_install's geo data and languages, then set_all_patches_as_completed (BOT-04 piece 2).
     if add.is_none() {
         install_data(&mut db, &metas, &app, &mut new_name).unwrap_or_else(|e| fail(e));
@@ -1183,4 +1187,213 @@ fn patch_lines(text: &str) -> Result<Vec<String>, String> {
         out.extend(patches.iter().cloned());
     }
     Ok(out)
+}
+
+/// `init_singles` (frappe:frappe/installer.py:631-645): every Single DocType with no stored values
+/// is made with `new_doc` and saved, with `ignore_mandatory` and `ignore_validate`. Saving a new
+/// Single is an insert (frappe:frappe/model/document.py:677-766): `update_single` stores its
+/// values, then `on_update` runs. Of the Single controllers in Frappe, only these write rows here:
+///
+/// - System Settings stores each set field as a `__default` default (`set_defaults`,
+///   frappe:frappe/core/doctype/system_settings/system_settings.py:220-235); `has_value_changed`
+///   is true for every field of a new record (frappe:frappe/model/document.py:941-948).
+/// - Customize Form deletes its own values and every Customize Form Field
+///   (frappe:frappe/custom/doctype/customize_form/customize_form.py:101-103).
+///
+/// The other `on_update` methods clear caches or act on a changed value that a new Single does
+/// not have; Domain Settings acts on the `domains` hook, which Frappe does not set
+/// (frappe:frappe/core/doctype/domain_settings/domain_settings.py:32-73). Virtual Singles store
+/// nothing (`update_single`, frappe:frappe/model/document.py:1024-1025).
+fn init_singles(
+    db: &mut Db,
+    metas: &HashMap<String, Meta>,
+    new_name: &mut dyn FnMut() -> String,
+) -> Result<(), String> {
+    let no_columns = |_: &str| Vec::new();
+    let mut singles: Vec<&String> = metas
+        .iter()
+        .filter(|(_, m)| m.issingle)
+        .map(|(n, _)| n)
+        .collect();
+    singles.sort();
+    let (mut saved, mut stored, mut defaults) = (0, 0, 0);
+    let mut virtual_ = Vec::new();
+    for name in singles {
+        let meta = &metas[name];
+        let has: Option<i64> = db
+            .conn
+            .exec_first(
+                "select count(*) from `tabSingles` where `doctype` = ?",
+                (name,),
+            )
+            .map_err(|e| e.to_string())?;
+        if has.unwrap_or(0) > 0 {
+            continue;
+        }
+        saved += 1;
+        if meta.is_virtual {
+            virtual_.push(name.clone());
+            continue;
+        }
+        let values = records::new_doc_values(meta, &[])?;
+        let pairs: Vec<(&str, &str)> = values
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect();
+        let ctx = new_ctx(db, metas, &no_columns, new_name);
+        let mut rows = records::single_values(meta, &pairs, &ctx);
+        drop(ctx);
+        // Virtual fields are stored too, as the controller computes them.
+        for field in &meta.virtual_fields {
+            match (name.as_str(), field.as_str()) {
+                ("Security Settings", "security_txt") => {
+                    rows.push((field.clone(), Some(security_txt(db)?)));
+                }
+                _ => {
+                    return Err(format!(
+                        "{name}.{field} is a virtual field; computing it is not ported"
+                    ))
+                }
+            }
+        }
+        db.conn
+            .exec_drop("delete from `tabSingles` where `doctype` = ?", (name,))
+            .map_err(|e| e.to_string())?;
+        db.statements += 1;
+        for (field, value) in &rows {
+            // MySQLdb sends a Python float as a literal such as `0.0e0`, and MariaDB stores the
+            // double in the text column in its own form (`0`): sending a double does the same.
+            let fieldtype = meta.fields.get(field).map(|f| f.0.as_str()).unwrap_or("");
+            let value = match value.as_deref().map(str::parse::<f64>) {
+                Some(Ok(f)) if records::FLOAT_LIKE.contains(&fieldtype) => mysql::Value::Double(f),
+                _ => value.clone().into(),
+            };
+            db.conn
+                .exec_drop(
+                    "insert into `tabSingles` (doctype, field, value) values (?, ?, ?)",
+                    (name, field, value),
+                )
+                .map_err(|e| e.to_string())?;
+            db.statements += 1;
+            db.rows += 1;
+        }
+        stored += 1;
+        match name.as_str() {
+            "System Settings" => {
+                for field in &meta.order {
+                    let fieldtype = meta.fields.get(field).map(|f| f.0.as_str()).unwrap_or("");
+                    if schema::NO_VALUE_FIELDS.contains(&fieldtype) {
+                        continue;
+                    }
+                    let Some((_, value)) = values.iter().find(|(k, _)| k == field) else {
+                        continue;
+                    };
+                    defaults += set_default(db, metas, new_name, field, value, "__default")?;
+                }
+            }
+            "Customize Form" => {
+                db.conn
+                    .exec_drop(
+                        "delete from `tabSingles` where `doctype` = 'Customize Form'",
+                        (),
+                    )
+                    .map_err(|e| e.to_string())?;
+                db.conn
+                    .exec_drop("delete from `tabCustomize Form Field`", ())
+                    .map_err(|e| e.to_string())?;
+                db.statements += 2;
+                stored -= 1;
+            }
+            _ => {}
+        }
+    }
+    println!(
+        "    single {saved} saved, {stored} stored, virtual {}; {defaults} System Settings defaults",
+        virtual_.join(", ")
+    );
+    Ok(())
+}
+
+/// `frappe.defaults.set_default` (frappe:frappe/defaults.py:153-197): a value equal to the stored
+/// one is left alone, a different one replaced, and a new one added with `add_default`, a
+/// DefaultValue inserted as a document. Returns the number of rows written.
+fn set_default(
+    db: &mut Db,
+    metas: &HashMap<String, Meta>,
+    new_name: &mut dyn FnMut() -> String,
+    key: &str,
+    value: &str,
+    parent: &str,
+) -> Result<usize, String> {
+    let current: Vec<Option<String>> = db
+        .conn
+        .exec(
+            "select `defvalue` from `tabDefaultValue` where `defkey` = ? and `parent` = ?",
+            (key, parent),
+        )
+        .map_err(|e| e.to_string())?;
+    if let Some(stored) = current.first() {
+        if stored.as_deref().unwrap_or("") == value {
+            return Ok(0);
+        }
+        db.conn
+            .exec_drop(
+                "delete from `tabDefaultValue` where `defkey` = ? and `parent` = ?",
+                (key, parent),
+            )
+            .map_err(|e| e.to_string())?;
+        db.statements += 1;
+    }
+    let no_columns = |_: &str| Vec::new();
+    let mut ctx = new_ctx(db, metas, &no_columns, new_name);
+    let name = (ctx.new_name)();
+    let rows = records::new_doc_rows(
+        "DefaultValue",
+        &[
+            ("name", &name),
+            ("parent", parent),
+            ("parenttype", "__default"),
+            ("parentfield", "system_defaults"),
+            ("defkey", key),
+            ("defvalue", value),
+        ],
+        &mut ctx,
+    )?;
+    for row in &rows {
+        db.insert(row)?;
+    }
+    Ok(rows.len())
+}
+
+/// `SecuritySettings.security_txt` for a new record, which has no policy, contacts, languages or
+/// expiry of its own (frappe:frappe/core/doctype/security_settings/security_settings.py:41-81):
+/// the default sections, expiring one year from now in the system time zone, given in UTC.
+/// `get_system_timezone` falls back to Asia/Kolkata when System Settings has no time zone
+/// (frappe:frappe/utils/data.py:389-391); Kolkata is UTC+05:30 with no daylight saving, so the
+/// year is added on its wall clock with a fixed offset. MariaDB's `interval 1 year` moves 29
+/// February to 28 February, as `add_years` (relativedelta) does.
+fn security_txt(db: &mut Db) -> Result<String, String> {
+    let zone: Option<String> = db
+        .conn
+        .query_first(
+            "select `value` from `tabSingles` where `doctype` = 'System Settings' and `field` = 'time_zone'",
+        )
+        .map_err(|e| e.to_string())?;
+    if let Some(zone) = zone.filter(|z| !z.is_empty() && z != "Asia/Kolkata") {
+        return Err(format!("security_txt: time zone {zone} is not ported"));
+    }
+    let expires: Option<String> = db
+        .conn
+        .query_first(
+            "select date_format(utc_timestamp() + interval 330 minute + interval 1 year \
+             - interval 330 minute, '%Y-%m-%dT%H:%i:%sZ')",
+        )
+        .map_err(|e| e.to_string())?;
+    let expires = expires.ok_or("security_txt: no time from the database")?;
+    Ok(format!(
+        "# Read our security policy before reporting an issue\nPolicy: https://frappe.io/security\n\n\
+         # Our security address\nContact: https://security.frappe.io\n\n\
+         # We prefer talking in\nPreferred-Languages: en\n\n\
+         Expires: {expires}\n"
+    ))
 }
