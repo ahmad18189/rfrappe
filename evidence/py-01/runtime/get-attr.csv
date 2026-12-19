@@ -1,0 +1,356 @@
+dotted path,app,times,scenarios
+crm.__version__,crm,8,http install jobs migrate
+crm.api.availability.on_user_update,crm,80,http tests worker
+crm.api.availability.validate_user,crm,80,http tests worker
+crm.api.check_app_permission,crm,10,http worker
+crm.api.comment.on_update,crm,1039,http tests worker
+crm.api.connector.ensure_gateway_client,crm,3,install migrate
+crm.api.contact.validate,crm,103,tests worker
+crm.api.digest.send_morning_digests,crm,4,install jobs migrate
+crm.api.email.stamp_send_time,crm,11,worker
+crm.api.live_demo.validate_user,crm,80,http tests worker
+crm.api.todo.after_insert,crm,32,worker
+crm.api.todo.on_update,crm,32,worker
+crm.api.todo.validate,crm,32,worker
+crm.api.whatsapp.add_roles,crm,2,migrate
+crm.automation.events.emit_overdue_tasks,crm,4,install jobs migrate
+crm.automation.events.on_communication,crm,11,worker
+crm.automation.events.on_deal_update,crm,7,worker
+crm.automation.events.on_lead_update,crm,15,http worker
+crm.domain_enrichment.install.seed_default_rules_and_mappings,crm,2,migrate
+crm.extends.notification_log.before_insert,crm,20,worker
+crm.fcrm.doctype.crm_invitation.crm_invitation.expire_invitations,crm,4,install jobs migrate
+crm.fcrm.doctype.crm_task.reminders.send_follow_up_reminders,crm,4,install jobs migrate
+crm.fcrm.doctype.crm_view_settings.crm_view_settings.clear_old_versions,crm,4,install jobs migrate
+crm.fcrm.doctype.erpnext_crm_settings.erpnext_crm_settings.create_customer_in_erpnext,crm,7,worker
+crm.fcrm.doctype.erpnext_crm_settings.erpnext_crm_settings.create_customer_on_sales_order,crm,16,tests
+crm.fcrm.doctype.erpnext_crm_settings.erpnext_crm_settings.notify_deal_quotation_change,crm,2,tests
+crm.fcrm.doctype.fcrm_settings.fcrm_settings.after_migrate,crm,2,migrate
+crm.install.add_assignment_index,crm,2,migrate
+crm.install.add_default_scripts,crm,2,migrate
+crm.install.add_web_form_custom_fields,crm,2,migrate
+crm.install.after_app_install,crm,1,install
+crm.install.after_install,crm,1,install
+crm.install.before_install,crm,1,install
+crm.integrations.erpnext.doc_share.after_insert,crm,82,http tests worker
+crm.integrations.erpnext.doc_share.before_validate,crm,119,http tests worker
+crm.integrations.erpnext.doc_share.on_trash,crm,2,tests
+crm.integrations.erpnext.doc_share.on_update,crm,119,http tests worker
+crm.integrations.erpnext.item.after_insert,crm,132,http tests
+crm.integrations.erpnext.item.after_rename,crm,7,tests
+crm.integrations.erpnext.item.before_rename,crm,9,tests
+crm.integrations.erpnext.item.on_trash,crm,6,tests
+crm.integrations.erpnext.item.on_update,crm,173,http tests
+crm.integrations.erpnext.user_permission.after_insert,crm,34,tests
+crm.integrations.erpnext.user_permission.before_validate,crm,34,tests
+crm.integrations.erpnext.user_permission.on_trash,crm,3,tests
+crm.integrations.erpnext.user_permission.on_update,crm,34,tests
+crm.integrations.trial_feedback.retry_pending_feedback,crm,4,install jobs migrate
+crm.lead_syncing.background_sync.sync_leads_from_sources_10_minutes,crm,4,install jobs migrate
+crm.lead_syncing.background_sync.sync_leads_from_sources_15_minutes,crm,4,install jobs migrate
+crm.lead_syncing.background_sync.sync_leads_from_sources_5_minutes,crm,4,install jobs migrate
+crm.lead_syncing.background_sync.sync_leads_from_sources_daily,crm,4,install jobs migrate
+crm.lead_syncing.background_sync.sync_leads_from_sources_hourly,crm,4,install jobs migrate
+crm.lead_syncing.background_sync.sync_leads_from_sources_monthly,crm,4,install jobs migrate
+crm.overrides.assignment_rule.CRMAssignmentRule,crm,1,install
+crm.permissions.org_hierarchy.get_lead_permission_query_conditions,crm,1,http
+crm.permissions.org_hierarchy.has_deal_permission,crm,8,worker
+crm.permissions.org_hierarchy.has_lead_permission,crm,21,http worker
+crm.permissions.view_settings.has_permission,crm,18,tests
+crm.search_sqlite.CRMSearch,crm,9604,http install jobs migrate tests worker
+crm.telemetry.capture_feature_state,crm,4,install jobs migrate
+crm.tests.before_tests,crm,1,tests
+crm.utils.on_comment_insert,crm,1039,http tests worker
+crm.utils.on_communication_insert,crm,11,worker
+crm.utils.on_communication_update,crm,11,worker
+erpnext.__version__,erpnext,10,http install jobs migrate
+erpnext.accounts.custom.address.ERPNextAddress,erpnext,3,install tests
+erpnext.accounts.deferred_revenue.process_deferred_accounting,erpnext,6,install jobs migrate
+erpnext.accounts.doctype.accounting_period.accounting_period.validate_accounting_period_on_doc_save,erpnext,105,http jobs tests
+erpnext.accounts.doctype.bank_transaction_rule.bank_transaction_rule.scheduler_run_rule_evaluation,erpnext,6,install jobs migrate
+erpnext.accounts.doctype.fiscal_year.fiscal_year.auto_create_fiscal_year,erpnext,6,install jobs migrate
+erpnext.accounts.doctype.process_statement_of_accounts.process_statement_of_accounts.send_auto_email,erpnext,6,install jobs migrate
+erpnext.accounts.doctype.process_subscription.process_subscription.create_subscription_process,erpnext,6,install jobs migrate
+erpnext.accounts.report.general_ledger.general_ledger.execute,erpnext,1,http
+erpnext.accounts.utils.auto_create_exchange_rate_revaluation_daily,erpnext,6,install jobs migrate
+erpnext.accounts.utils.auto_create_exchange_rate_revaluation_monthly,erpnext,6,install jobs migrate
+erpnext.accounts.utils.auto_create_exchange_rate_revaluation_weekly,erpnext,6,install jobs migrate
+erpnext.accounts.utils.parse_naming_series_variable,erpnext,314,http tests worker
+erpnext.accounts.utils.run_ledger_health_checks,erpnext,6,install jobs migrate
+erpnext.assets.doctype.asset.asset.make_post_gl_entry,erpnext,6,install jobs migrate
+erpnext.assets.doctype.asset.asset.update_maintenance_status,erpnext,6,install jobs migrate
+erpnext.assets.doctype.asset.depreciation.post_depreciation_entries,erpnext,6,install jobs migrate
+erpnext.assets.doctype.asset_maintenance_log.asset_maintenance_log.update_asset_maintenance_log_status,erpnext,6,install jobs migrate
+erpnext.buying.doctype.supplier_quotation.supplier_quotation.set_expired_status,erpnext,6,install jobs migrate
+erpnext.buying.doctype.supplier_scorecard.supplier_scorecard.refresh_scorecards,erpnext,6,install jobs migrate
+erpnext.check_app_permission,erpnext,10,http worker
+erpnext.controllers.accounts_controller.update_invoice_status,erpnext,6,install jobs migrate
+erpnext.crm.doctype.appointment.appointment.handle_expired_unverified_appointments,erpnext,6,install jobs migrate
+erpnext.crm.doctype.contract.contract.update_status_for_contracts,erpnext,6,install jobs migrate
+erpnext.crm.doctype.email_campaign.email_campaign.send_email_to_leads_or_contacts,erpnext,6,install jobs migrate
+erpnext.crm.doctype.email_campaign.email_campaign.set_email_campaign_status,erpnext,6,install jobs migrate
+erpnext.crm.doctype.opportunity.opportunity.auto_close_opportunity,erpnext,6,install jobs migrate
+erpnext.crm.utils.link_communications_with_prospect,erpnext,11,worker
+erpnext.crm.utils.link_events_with_prospect,erpnext,3,worker
+erpnext.crm.utils.open_leads_opportunities_based_on_todays_event,erpnext,6,install jobs migrate
+erpnext.crm.utils.update_lead_phone_numbers,erpnext,103,tests worker
+erpnext.crm.utils.update_modified_timestamp,erpnext,11,worker
+erpnext.erpnext_integrations.doctype.plaid_settings.plaid_settings.automatic_synchronization,erpnext,6,install jobs migrate
+erpnext.manufacturing.doctype.bom_update_log.bom_update_log.resume_bom_cost_update_jobs,erpnext,6,install jobs migrate
+erpnext.manufacturing.doctype.bom_update_tool.bom_update_tool.auto_update_latest_price_in_all_boms,erpnext,6,install jobs migrate
+erpnext.portal.utils.create_customer_or_supplier,erpnext,3,http
+erpnext.portal.utils.set_default_role,erpnext,80,http tests worker
+erpnext.projects.doctype.project.project.collect_project_status,erpnext,6,install jobs migrate
+erpnext.projects.doctype.project.project.hourly_reminder,erpnext,6,install jobs migrate
+erpnext.projects.doctype.project.project.project_status_update_reminder,erpnext,6,install jobs migrate
+erpnext.projects.doctype.project.project.send_project_status_email_to_users,erpnext,6,install jobs migrate
+erpnext.projects.doctype.project.project.update_project_sales_billing,erpnext,6,install jobs migrate
+erpnext.projects.doctype.task.task.set_tasks_as_overdue,erpnext,6,install jobs migrate
+erpnext.quality_management.doctype.quality_review.quality_review.review,erpnext,6,install jobs migrate
+erpnext.regional.germany.setup.setup,erpnext,1,tests
+erpnext.regional.india.setup.setup,erpnext,11,tests
+erpnext.regional.italy.utils.sales_invoice_on_cancel,erpnext,1,http
+erpnext.regional.italy.utils.sales_invoice_on_submit,erpnext,15,http tests
+erpnext.regional.italy.utils.set_state_code,erpnext,8,tests
+erpnext.regional.pakistan.setup.setup,erpnext,4,tests
+erpnext.regional.south_africa.setup.setup,erpnext,1,tests
+erpnext.regional.south_africa.setup.update_regional_tax_settings,erpnext,1,tests
+erpnext.regional.united_arab_emirates.setup.setup,erpnext,1,tests
+erpnext.regional.united_arab_emirates.setup.update_regional_tax_settings,erpnext,1,tests
+erpnext.regional.united_arab_emirates.utils.update_grand_total_for_rcm,erpnext,4,tests
+erpnext.regional.united_arab_emirates.utils.validate_returns,erpnext,4,tests
+erpnext.regional.united_states.setup.setup,erpnext,6,http tests
+erpnext.regional.united_states.setup.update_regional_tax_settings,erpnext,6,http tests
+erpnext.selling.doctype.quotation.quotation.set_expired_status,erpnext,6,install jobs migrate
+erpnext.setup.doctype.company.company.cache_companies_monthly_sales_history,erpnext,6,install jobs migrate
+erpnext.setup.doctype.email_digest.email_digest.send,erpnext,6,install jobs migrate
+erpnext.setup.doctype.employee.employee.validate_employee_role,erpnext,160,http tests worker
+erpnext.setup.doctype.terms_and_conditions.terms_and_conditions.set_terms,erpnext,68,http tests
+erpnext.setup.doctype.territory.territory.restrict_customer_territory_permissions,erpnext,2,migrate
+erpnext.setup.doctype.transaction_deletion_record.transaction_deletion_record.check_for_running_deletion_job,erpnext,7893,http jobs migrate tests worker
+erpnext.setup.install.after_app_install,erpnext,3,install
+erpnext.setup.install.after_install,erpnext,1,install
+erpnext.setup.setup_wizard.setup_wizard.get_setup_stages,erpnext,1,http
+erpnext.setup.utils.welcome_email,erpnext,22,tests
+erpnext.startup.boot.boot_session,erpnext,2,http
+erpnext.startup.boot.bootinfo,erpnext,2,http
+erpnext.startup.filters.get_filters_config,erpnext,536974,http install jobs migrate tests worker
+erpnext.startup.notifications.get_notification_config,erpnext,196,http install jobs migrate tests worker
+erpnext.stock.doctype.company_restriction.company_restriction.get_inherited_permission_query_conditions,erpnext,53,http install jobs migrate tests
+erpnext.stock.doctype.company_restriction.company_restriction.get_permission_query_conditions,erpnext,5,http tests
+erpnext.stock.doctype.company_restriction.company_restriction.has_inherited_permission,erpnext,313,http tests worker
+erpnext.stock.doctype.company_restriction.company_restriction.has_permission,erpnext,4,http
+erpnext.stock.doctype.company_restriction.company_restriction.validate_allowed_companies,erpnext,265,http tests
+erpnext.stock.doctype.company_restriction.company_restriction.validate_transaction_company,erpnext,7893,http jobs migrate tests worker
+erpnext.stock.doctype.item.item_search.ItemSearch,erpnext,11823,http install jobs migrate tests worker
+erpnext.stock.doctype.item.item_search.reindex_item,erpnext,173,http tests
+erpnext.stock.doctype.item.item_search.reindex_renamed_item,erpnext,7,tests
+erpnext.stock.doctype.material_request.material_request.update_completed_and_requested_qty,erpnext,19,tests
+erpnext.stock.doctype.repost_item_valuation.repost_item_valuation.repost_entries,erpnext,6,install jobs migrate
+erpnext.stock.doctype.repost_item_valuation.repost_item_valuation.run_parallel_reposting,erpnext,6,install jobs migrate
+erpnext.stock.doctype.serial_no.serial_no.update_maintenance_status,erpnext,6,install jobs migrate
+erpnext.stock.get_item_details.get_brand_defaults,erpnext,62,http tests
+erpnext.stock.get_item_details.get_item_defaults,erpnext,118,http tests
+erpnext.stock.get_item_details.get_item_group_defaults,erpnext,62,http tests
+erpnext.stock.reorder_item.reorder_item,erpnext,6,install jobs migrate
+erpnext.stock.serial_batch_bundle.get_serial_or_batch_nos,erpnext,84,http install tests worker
+erpnext.stock.stock_ledger_audit.audit_stock_ledger_entries,erpnext,6,install jobs migrate
+erpnext.support.doctype.issue.issue.auto_close_tickets,erpnext,6,install jobs migrate
+erpnext.support.doctype.issue.issue.reopen_issue_without_sla,erpnext,11,worker
+erpnext.support.doctype.issue.issue.set_first_response_time,erpnext,11,worker
+erpnext.support.doctype.issue.issue.update_issue,erpnext,1,tests
+erpnext.support.doctype.service_level_agreement.service_level_agreement.add_sla_doctypes,erpnext,2,http
+erpnext.support.doctype.service_level_agreement.service_level_agreement.apply,erpnext,7893,http jobs migrate tests worker
+erpnext.support.doctype.service_level_agreement.service_level_agreement.check_agreement_status,erpnext,6,install jobs migrate
+erpnext.support.doctype.service_level_agreement.service_level_agreement.fail_overdue_agreements,erpnext,6,install jobs migrate
+erpnext.support.doctype.service_level_agreement.service_level_agreement.on_communication_update,erpnext,11,worker
+erpnext.telephony.doctype.call_log.call_log.get_linked_call_logs,erpnext,1,http
+erpnext.telephony.doctype.call_log.call_log.link_existing_conversations,erpnext,108,tests worker
+erpnext.utilities.bulk_transaction.retry,erpnext,6,install jobs migrate
+erpnext.utilities.doctype.video.video.update_youtube_data,erpnext,6,install jobs migrate
+frappe.__version__,frappe,11,http install jobs migrate
+frappe.auth.get_logged_user,frappe,1,http
+frappe.automation.doctype.assignment_rule.assignment_rule.apply,frappe,12774,http install jobs migrate tests worker
+frappe.automation.doctype.assignment_rule.assignment_rule.update_due_date,frappe,12766,http install jobs migrate tests worker
+frappe.automation.doctype.auto_repeat.auto_repeat.create_repeated_entries,frappe,1,worker
+frappe.automation.doctype.auto_repeat.auto_repeat.make_auto_repeat_entry,frappe,7,install jobs migrate
+frappe.automation.doctype.automation_trigger_queue.automation_trigger_queue.ensure_dedup_indexes,frappe,2,migrate
+frappe.automation.doctype.milestone_tracker.milestone_tracker.evaluate_milestone,frappe,14790,http install jobs migrate tests worker
+frappe.automation.doctype.reminder.reminder.send_reminders,frappe,7,install jobs migrate
+frappe.automation_engine.drainer.drain_due,frappe,7,install jobs migrate
+frappe.automation_engine.drainer.purge_queue,frappe,7,install jobs migrate
+frappe.automation_engine.scheduler.process_cron,frappe,7,install jobs migrate
+frappe.automation_engine.scheduler.process_date_based,frappe,7,install jobs migrate
+frappe.cache_manager.build_domain_restricted_doctype_cache,frappe,757,install tests
+frappe.cache_manager.build_domain_restricted_page_cache,frappe,10,install
+frappe.client.cancel,frappe,1,http
+frappe.client.get_list,frappe,1,http
+frappe.contacts.doctype.contact.contact.update_contact,frappe,43,http tests worker
+frappe.core.doctype.activity_log.feed.login_feed,frappe,3,http
+frappe.core.doctype.attachment_queue.attachment_queue.unlink_deleted_document,frappe,901,http install tests
+frappe.core.doctype.file.utils.attach_files_to_document,frappe,12766,http install jobs migrate tests worker
+frappe.core.doctype.log_settings.log_settings.run_log_clean_up,frappe,7,install jobs migrate
+frappe.core.doctype.patch_log.patch_log.before_migrate,frappe,2,migrate
+frappe.core.doctype.permission_log.permission_log.make_perm_log,frappe,13662,http install jobs migrate tests worker
+frappe.core.doctype.prepared_report.prepared_report.expire_stalled_report,frappe,7,install jobs migrate
+frappe.core.doctype.security_settings.security_settings_alert.check_security_txt_expiry,frappe,7,install jobs migrate
+frappe.core.doctype.session_default_settings.session_default_settings.clear_session_defaults,frappe,1,http
+frappe.core.doctype.user.user.create_contact,frappe,84,install tests worker
+frappe.core.doctype.user.user.notify_admin_access_to_system_manager,frappe,3,http
+frappe.core.doctype.user_invitation.user_invitation.mark_expired_invitations,frappe,7,install jobs migrate
+frappe.core.doctype.user_permission.user_permission.send_user_permissions,frappe,2,http
+frappe.core.doctype.user_type.user_type.apply_permissions_for_non_standard_user_type,frappe,12759,http install jobs migrate tests worker
+frappe.core.notifications.get_notification_config,frappe,227,http install jobs migrate tests worker
+frappe.deferred_insert.save_to_db,frappe,7,install jobs migrate
+frappe.desk.doctype.dashboard.dashboard.get_permission_query_conditions,frappe,2,http
+frappe.desk.doctype.dashboard_chart.dashboard_chart.has_permission,frappe,76,http
+frappe.desk.doctype.event.event.send_event_digest,frappe,7,install jobs migrate
+frappe.desk.doctype.kanban_board.kanban_board.get_permission_query_conditions,frappe,3,http
+frappe.desk.doctype.note.note._get_unseen_notes,frappe,3,http
+frappe.desk.doctype.notification_log.notification_log.make_notification_logs,frappe,20,worker
+frappe.desk.doctype.notification_type.notification_type.install_notification_types,frappe,2,migrate
+frappe.desk.form.document_follow.send_daily_updates,frappe,7,install jobs migrate
+frappe.desk.form.document_follow.send_hourly_updates,frappe,7,install jobs migrate
+frappe.desk.form.document_follow.send_weekly_updates,frappe,7,install jobs migrate
+frappe.desk.form.load.getdoc,frappe,1,http
+frappe.desk.form.load.getdoctype,frappe,1,http
+frappe.desk.notifications.clear_doctype_notifications,frappe,13677,http install jobs migrate tests worker
+frappe.desk.notifications.clear_notifications,frappe,7,install jobs migrate
+frappe.desk.page.backups.backups.delete_downloadable_backups,frappe,7,install jobs migrate
+frappe.desk.page.setup_wizard.setup_wizard.complete_prefilled_setup,frappe,3,http
+frappe.desk.page.setup_wizard.setup_wizard.setup_complete,frappe,1,http
+frappe.desk.query_report.run,frappe,1,http
+frappe.desk.reportview.get,frappe,1,http
+frappe.desk.search.search_link,frappe,1,http
+frappe.desk.utils.delete_old_exported_report_files,frappe,7,install jobs migrate
+frappe.email.doctype.auto_email_report.auto_email_report.send_daily,frappe,7,install jobs migrate
+frappe.email.doctype.auto_email_report.auto_email_report.send_monthly,frappe,7,install jobs migrate
+frappe.email.doctype.email_account.email_account.notify_unreplied,frappe,7,install jobs migrate
+frappe.email.doctype.email_account.email_account.pull,frappe,7,install jobs migrate
+frappe.email.doctype.notification.notification.trigger_daily_alerts,frappe,7,install jobs migrate
+frappe.email.doctype.notification.notification.trigger_offset_alerts,frappe,7,install jobs migrate
+frappe.email.queue.flush,frappe,7,install jobs migrate
+frappe.email.queue.retry_sending_emails,frappe,7,install jobs migrate
+frappe.flow.assistant.sync_assistant_skills,frappe,4,install
+frappe.flow.assistant.sync_builtin_assistant,frappe,3,install migrate
+frappe.flow.boot.boot_session,frappe,2,http
+frappe.flow.daemon.lifecycle.after_install,frappe,1,install
+frappe.flow.daemon.lifecycle.after_migrate,frappe,2,migrate
+frappe.flow.doctype.flow_session.flow_session.on_share_removed,frappe,2,tests
+frappe.flow.knowledge.ingest.sync_due_sources,frappe,7,install jobs migrate
+frappe.flow.launcher.add_to_page,frappe,24,http
+frappe.flow.lib.agent.sync_agents,frappe,6,install migrate
+frappe.flow.lib.agent.sync_tools,frappe,6,install migrate
+frappe.flow.lib.trigger.sync_triggers,frappe,6,install migrate
+frappe.flow.permissions.ensure_flow_role,frappe,3,install migrate
+frappe.flow.triggers.dispatch,frappe,26054,http install jobs migrate tests worker
+frappe.flow.triggers.dispatch_scheduled,frappe,7,install jobs migrate
+frappe.integrations.doctype.google_calendar.google_calendar.insert_event_in_google_calendar,frappe,3,worker
+frappe.integrations.doctype.google_calendar.google_calendar.sync,frappe,7,install jobs migrate
+frappe.integrations.doctype.google_calendar.google_calendar.update_event_in_google_calendar,frappe,3,worker
+frappe.integrations.doctype.google_contacts.google_contacts.insert_contacts_to_google_contacts,frappe,59,tests worker
+frappe.integrations.doctype.google_contacts.google_contacts.update_contacts_to_google_contacts,frappe,103,tests worker
+frappe.integrations.frappe_providers.trial_feedback.retry_pending_feedback,frappe,7,install jobs migrate
+frappe.integrations.oauth2.set_cors_for_privileged_requests,frappe,24,http
+frappe.model.delete_doc.delete_dynamic_links,frappe,901,http install tests
+frappe.model.document.execute_action,frappe,6,install
+frappe.model.utils.link_count.update_link_count,frappe,7,install jobs migrate
+frappe.model.utils.user_settings.sync_user_settings,frappe,7,install jobs migrate
+frappe.monitor.flush,frappe,7,install jobs migrate
+frappe.monitor.start,frappe,74,http worker
+frappe.monitor.stop,frappe,74,http worker
+frappe.oauth.delete_oauth2_data,frappe,7,install jobs migrate
+frappe.permissions.check_app_permission,frappe,2,http
+frappe.rate_limiter.apply,frappe,24,http
+frappe.recorder.dump,frappe,50,worker
+frappe.recorder.record,frappe,74,http worker
+frappe.search.sqlite_search.build_index,frappe,1,worker
+frappe.search.sqlite_search.build_index_if_not_exists,frappe,7,install jobs migrate
+frappe.search.sqlite_search.build_index_in_background,frappe,3,install migrate
+frappe.search.sqlite_search.delete_doc_index,frappe,901,http install tests
+frappe.search.sqlite_search.update_doc_index,frappe,12759,http install jobs migrate tests worker
+frappe.sessions.clear_expired_sessions,frappe,7,install jobs migrate
+frappe.studio.doctype.studio_app.studio_app.StudioAppRenderer,frappe,65,http worker
+frappe.studio.sync.after_app_install,frappe,4,install
+frappe.studio.sync.after_migrate,frappe,2,migrate
+frappe.twofactor.delete_all_barcodes_for_users,frappe,7,install jobs migrate
+frappe.utils.change_log.check_for_update,frappe,7,install jobs migrate
+frappe.utils.data.global_date_format,frappe,84,http install tests worker
+frappe.utils.file_lock.release_document_locks,frappe,50,worker
+frappe.utils.global_search.rebuild_for_doctype,frappe,9,worker
+frappe.utils.global_search.sync_global_search,frappe,7,install jobs migrate
+frappe.utils.install.after_install,frappe,1,install
+frappe.utils.install.before_install,frappe,1,install
+frappe.utils.install.create_desktop_icons_for_app,frappe,4,install
+frappe.utils.markdown,frappe,84,http install tests worker
+frappe.utils.telemetry.add_bootinfo,frappe,2,http
+frappe.utils.telemetry.pulse.client.send_queued_events,frappe,7,install jobs migrate
+frappe.website.doctype.personal_data_deletion_request.personal_data_deletion_request.process_data_deletion_request,frappe,7,install jobs migrate
+frappe.website.doctype.personal_data_deletion_request.personal_data_deletion_request.remove_unverified_record,frappe,7,install jobs migrate
+frappe.website.doctype.web_page.web_page.check_publish_status,frappe,7,install jobs migrate
+frappe.website.doctype.website_theme.website_theme.after_migrate,frappe,2,migrate
+frappe.website.utils.abs_url,frappe,84,http install tests worker
+frappe.workflow.doctype.workflow_action.workflow_action.process_workflow_actions,frappe,13675,http install jobs migrate tests worker
+hrms.__version__,hrms,9,http install jobs migrate
+hrms.controllers.employee_boarding_controller.update_employee_boarding_status,hrms,1,tests
+hrms.controllers.employee_reminders.send_birthday_reminders,hrms,5,install jobs migrate
+hrms.controllers.employee_reminders.send_reminders_in_advance_monthly,hrms,5,install jobs migrate
+hrms.controllers.employee_reminders.send_reminders_in_advance_weekly,hrms,5,install jobs migrate
+hrms.controllers.employee_reminders.send_work_anniversary_reminders,hrms,5,install jobs migrate
+hrms.hr.doctype.expense_claim.expense_claim.update_payment_for_expense_claim,hrms,1,tests
+hrms.hr.doctype.interview.interview.send_daily_feedback_reminder,hrms,5,install jobs migrate
+hrms.hr.doctype.interview.interview.send_interview_reminder,hrms,5,install jobs migrate
+hrms.hr.doctype.job_opening.job_opening.close_expired_job_openings,hrms,5,install jobs migrate
+hrms.hr.doctype.leave_ledger_entry.leave_ledger_entry.process_expired_allocation,hrms,5,install jobs migrate
+hrms.hr.doctype.shift_assignment.shift_assignment.mark_expired_shift_assignments_as_inactive,hrms,5,install jobs migrate
+hrms.hr.doctype.shift_schedule_assignment.shift_schedule_assignment.process_auto_shift_creation,hrms,5,install jobs migrate
+hrms.hr.doctype.shift_type.shift_type.process_auto_attendance_for_all_shifts,hrms,5,install jobs migrate
+hrms.hr.doctype.shift_type.shift_type.update_last_sync_of_checkin,hrms,5,install jobs migrate
+hrms.hr.utils.allocate_earned_leaves,hrms,5,install jobs migrate
+hrms.hr.utils.check_app_permission,hrms,10,http worker
+hrms.hr.utils.generate_leave_encashment,hrms,5,install jobs migrate
+hrms.install.after_install,hrms,1,install
+hrms.overrides.company.make_company_fixtures,hrms,24,http tests
+hrms.overrides.company.set_default_hr_accounts,hrms,24,http tests
+hrms.overrides.company.set_expense_claim_type_accounts,hrms,24,http tests
+hrms.overrides.company.validate_default_accounts,hrms,24,http tests
+hrms.overrides.employee_master.publish_update,hrms,19,http tests
+hrms.overrides.employee_master.update_approver_role,hrms,19,http tests
+hrms.overrides.employee_master.update_approver_user_roles,hrms,80,http tests worker
+hrms.overrides.employee_master.update_job_applicant_and_offer,hrms,17,http tests
+hrms.overrides.employee_master.validate_onboarding_process,hrms,19,http tests
+hrms.patches.post_install.create_country_fixtures.execute,hrms,1,install
+hrms.patches.post_install.delete_employee_transfer_property_doctype.execute,hrms,1,install
+hrms.patches.post_install.move_doctype_reports_and_notification_from_hr_to_payroll.execute,hrms,1,install
+hrms.patches.post_install.move_payroll_setting_separately_from_hr_settings.execute,hrms,1,install
+hrms.patches.post_install.move_tax_slabs_from_payroll_period_to_income_tax_slab.execute,hrms,1,install
+hrms.patches.post_install.rename_stop_to_send_birthday_reminders.execute,hrms,1,install
+hrms.patches.post_install.set_company_in_leave_ledger_entry.execute,hrms,1,install
+hrms.patches.post_install.set_payroll_cost_centers.execute,hrms,1,install
+hrms.patches.post_install.set_payroll_entry_status.execute,hrms,1,install
+hrms.patches.post_install.set_training_event_attendance.execute,hrms,1,install
+hrms.patches.post_install.update_allocate_on_in_leave_type.execute,hrms,1,install
+hrms.patches.post_install.update_employee_advance_status.execute,hrms,1,install
+hrms.patches.post_install.update_expense_claim_status_for_paid_advances.execute,hrms,1,install
+hrms.patches.post_install.update_performance_module_changes.execute,hrms,1,install
+hrms.patches.post_install.update_reason_for_resignation_in_employee.execute,hrms,1,install
+hrms.patches.post_install.update_start_end_date_for_old_shift_assignment.execute,hrms,1,install
+hrms.patches.post_install.updates_for_multi_currency_payroll.execute,hrms,1,install
+hrms.regional.germany.setup.setup,hrms,1,tests
+hrms.regional.india.setup.setup,hrms,11,tests
+hrms.regional.pakistan.setup.setup,hrms,4,tests
+hrms.regional.south_africa.setup.setup,hrms,1,tests
+hrms.regional.united_arab_emirates.setup.setup,hrms,1,tests
+hrms.regional.united_states.setup.setup,hrms,6,http tests
+hrms.setup.after_app_install,hrms,2,install
+hrms.setup.update_select_perm_after_install,hrms,2,migrate
+hrms.setup_wizard.get_setup_stages,hrms,1,http
+hrms.subscription_utils.update_erpnext_access,hrms,1,http
+hrms.telemetry.capture_daily_attendance_pulse,hrms,5,install jobs migrate
+hrms.telemetry.on_employee_from_job_offer,hrms,17,http tests
+hrms.telemetry.on_leave_application_submit,hrms,28,tests
+hrms.telemetry.on_milestone_insert,hrms,48,http tests
+hrms.utils.extend_bootinfo,hrms,2,http
+hrms.utils.get_country,hrms,84,http install tests worker
+hrms.utils.holiday_list.get_holiday_list_for_employee,hrms,39,tests
+hrms.utils.holiday_list.invalidate_cache,hrms,230,tests

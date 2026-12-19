@@ -1,0 +1,156 @@
+[
+ {
+  "step": "login",
+  "request": "POST /api/method/login",
+  "status": 200,
+  "ok": true,
+  "error": null
+ },
+ {
+  "step": "desk page",
+  "request": "GET /app",
+  "status": 200,
+  "ok": true,
+  "error": null
+ },
+ {
+  "step": "setup wizard",
+  "request": "POST /api/method/frappe.desk.page.setup_wizard.setup_wizard.setup_complete",
+  "status": 200,
+  "ok": true,
+  "error": null
+ },
+ {
+  "step": "desk page after setup",
+  "request": "GET /app/home",
+  "status": 200,
+  "ok": true,
+  "error": null
+ },
+ {
+  "step": "logged user",
+  "request": "GET /api/method/frappe.auth.get_logged_user",
+  "status": 200,
+  "ok": true,
+  "error": null
+ },
+ {
+  "step": "doctype meta",
+  "request": "GET /api/method/frappe.desk.form.load.getdoctype",
+  "status": 200,
+  "ok": true,
+  "error": null
+ },
+ {
+  "step": "customer",
+  "request": "POST /api/resource/Customer",
+  "status": 200,
+  "ok": true,
+  "error": null
+ },
+ {
+  "step": "item",
+  "request": "POST /api/resource/Item",
+  "status": 200,
+  "ok": true,
+  "error": null
+ },
+ {
+  "step": "sales invoice, submitted",
+  "request": "POST /api/resource/Sales Invoice",
+  "status": 200,
+  "ok": true,
+  "error": null
+ },
+ {
+  "step": "invoice read",
+  "request": "GET /api/resource/Sales Invoice/ACC-SINV-2026-00001",
+  "status": 200,
+  "ok": true,
+  "error": null
+ },
+ {
+  "step": "form load",
+  "request": "GET /api/method/frappe.desk.form.load.getdoc",
+  "status": 200,
+  "ok": true,
+  "error": null
+ },
+ {
+  "step": "print view",
+  "request": "GET /printview",
+  "status": 200,
+  "ok": true,
+  "error": null
+ },
+ {
+  "step": "general ledger report",
+  "request": "POST /api/method/frappe.desk.query_report.run",
+  "status": 200,
+  "ok": true,
+  "error": null
+ },
+ {
+  "step": "invoice cancel",
+  "request": "POST /api/method/frappe.client.cancel",
+  "status": 200,
+  "ok": true,
+  "error": null
+ },
+ {
+  "step": "list view",
+  "request": "POST /api/method/frappe.desk.reportview.get",
+  "status": 200,
+  "ok": true,
+  "error": null
+ },
+ {
+  "step": "link search",
+  "request": "POST /api/method/frappe.desk.search.search_link",
+  "status": 200,
+  "ok": true,
+  "error": null
+ },
+ {
+  "step": "employee",
+  "request": "POST /api/resource/Employee",
+  "status": 200,
+  "ok": true,
+  "error": null
+ },
+ {
+  "step": "hrms app page",
+  "request": "GET /hrms",
+  "status": 200,
+  "ok": true,
+  "error": null
+ },
+ {
+  "step": "crm lead",
+  "request": "POST /api/resource/CRM Lead",
+  "status": 200,
+  "ok": true,
+  "error": null
+ },
+ {
+  "step": "crm app page",
+  "request": "GET /crm",
+  "status": 200,
+  "ok": true,
+  "error": null
+ },
+ {
+  "step": "crm leads list",
+  "request": "POST /api/method/frappe.client.get_list",
+  "status": 200,
+  "ok": true,
+  "error": null
+ },
+ {
+  "step": "logout",
+  "request": "POST /api/method/logout",
+  "status": 200,
+  "ok": true,
+  "error": null
+ }
+]

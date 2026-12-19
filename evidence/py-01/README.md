@@ -1,5 +1,7 @@
 # PY-01: the symbol ledger (static part)
 
+The runtime part is in [runtime/](runtime/README.md).
+
 What ERPNext 16.63.0, HRMS 16.60.3 and CRM 16.9.0 use from `frappe`, scanned on 19 Dec 2026 in the
 first stock baseline bench (`baseline/run-1`, Frappe 16.66.0) and resolved by importing each name in
 that bench's stock Frappe. One run.
@@ -44,14 +46,15 @@ Most used: `frappe.get_doc` 5,831, `frappe.db.get_value` 4,068, `frappe.throw` 3
 
 | | Lines of Python |
 | --- | --- |
-| The definitions the apps name directly (functions and classes, each counted once) | 32,461 |
-| The 186 Frappe modules those definitions live in | 93,945 |
-| All of Frappe outside tests and patches | 251,507 |
+| The definitions the apps name directly (functions and classes, each counted once) | 32,467 |
+| The 186 Frappe modules those definitions live in | 93,965 |
+| All of Frappe outside tests and patches (this count includes the `test_*.py` files beside doctypes; without them it is 195,777) | 251,507 |
 
 The first line is a floor, not an estimate: each definition calls more of Frappe, and that closure
-was not followed. The surface a replacement must match lies between the first and the last line.
+was not followed. The runtime part measured what actually runs: 87,398 lines. The surface a replacement must match lies between the first and the last line.
 The biggest single piece is `frappe.model.document` (3,500 of its 4,134 lines are in definitions
-the apps use), then `frappe.utils.data`, `frappe.database.database` and the MariaDB database class.
+the apps use), then `frappe.utils.data`, `frappe.database.database` and the MariaDB database class (`frappe.db` resolves against the mysqlclient class, Frappe 16's
+default driver).
 
 ### Not resolved
 
@@ -75,7 +78,7 @@ redirects.
 
 ## Limits
 
-- Static only. PY-01 also asks to watch names resolved at run time under install, migrate, HTTP,
+- Static only (the runtime part is in [runtime/](runtime/README.md)). PY-01 also asks to watch names resolved at run time under install, migrate, HTTP,
   jobs and tests. Names built from strings at run time (`frappe.get_attr(variable)`, hooks read
   through a variable, `getattr(frappe, name)`) are not seen.
 - Template and browser code are read by pattern, not parsed: one browser template was misread

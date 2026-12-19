@@ -3,8 +3,8 @@ files scanned: crm browser 680, crm jinja 4, crm py 375, erpnext browser 884, er
 distinct server-side symbols: 1061
   by kind: jinja 40, py-attribute 487, py-import 579, py-string 52, rpc 63
   by status: resolved 868, dynamic 186, unresolved 5, needs a site 2
-  by owner: upstream Frappe 814, dynamic 186, third-party (pypika) 35, third-party (werkzeug) 8, unresolved 5, third-party (json) 3, third-party (datetime) 3, third-party (redis) 2, needs a site 2, third-party (pymysql) 1, third-party (_py_warnings) 1, third-party (posixpath) 1
+  by owner: upstream Frappe 814, dynamic 186, third-party (pypika) 35, third-party (werkzeug) 8, unresolved 5, third-party (json) 3, third-party (datetime) 3, third-party (redis) 2, needs a site 2, third-party (MySQLdb) 1, third-party (_py_warnings) 1, third-party (posixpath) 1
 browser RPC paths: 63, of which callable but not whitelisted: 0
 hooks the apps set: 117; read by frappe 75, by an app only 20, reader not found 22
 Desk JavaScript API chains (not resolved): 403
-frappe modules reached directly: 186; their lines: 93945; lines of the definitions used: 32478; all frappe Python outside tests and patches: 251507
+frappe modules reached directly: 186; their lines: 93965; lines of the definitions used: 32467; all frappe Python outside tests and patches: 251507

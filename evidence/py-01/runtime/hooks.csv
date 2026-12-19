@@ -1,0 +1,162 @@
+hook,set by an app,static reader,http,install,jobs,migrate,tests,worker
+(all hooks),,,yes,yes,yes,yes,yes,yes
+DEAL_SUBJECT,yes,not found,,,,,,
+LEAD_SUBJECT,yes,not found,,,,,,
+MESSAGE_CORRELATIONS,yes,not found,,,,,,
+RECORD_CORRELATION,yes,not found,,,,,,
+REFERENCE_SUBJECT,yes,not found,,,,,,
+accounting_dimension_doctypes,yes,an app,,yes,,,yes,
+add_to_apps_screen,yes,frappe,yes,,,,,yes
+additional_print_settings,yes,not found,,,,,,
+additional_timeline_content,yes,frappe,,,,,,
+advance_payment_payable_doctypes,yes,an app,yes,,,,yes,
+advance_payment_receivable_doctypes,yes,an app,yes,,,,yes,
+after_app_install,yes,frappe,,yes,,,,
+after_app_uninstall,yes,frappe,,,,,,
+after_install,yes,frappe,,,,,,
+after_job,,,,,,,,yes
+after_migrate,yes,frappe,,,,yes,,
+after_request,,,yes,,,,,
+app_color,yes,frappe,,,,,,
+app_description,yes,frappe,,,,,,
+app_email,yes,frappe,,,,,,
+app_home,yes,frappe,,,,,,
+app_icon,yes,not found,,,,,,
+app_icon_route,yes,not found,,,,,,
+app_icon_title,yes,not found,,,,,,
+app_icon_url,yes,not found,,,,,,
+app_include_css,yes,frappe,,,,,,
+app_include_icons,yes,frappe,,,,,,
+app_include_js,yes,frappe,,,,,,
+app_license,yes,frappe,,,,,,
+app_logo_url,yes,frappe,yes,,,,,yes
+app_name,yes,frappe,,,,,,
+app_publisher,yes,frappe,,,,,,
+app_title,yes,frappe,,,,,,
+audit_trail_doctypes,yes,not found,,,,,,
+auth_hooks,,,yes,,,,,
+auto_cancel_exempted_doctypes,yes,frappe,,,,,,
+automation_actions,yes,frappe,,,,,,
+automation_events,yes,frappe,,,,,,yes
+automation_relationships,yes,frappe,,,,,,
+bank_reconciliation_doctypes,yes,an app,,,,,,
+base_template,,,yes,,,,,yes
+base_template_map,,,yes,,,,,yes
+before_app_install,,,,yes,,,,
+before_app_uninstall,yes,frappe,,,,,,
+before_install,yes,frappe,,,,,,
+before_job,,,,,,,,yes
+before_migrate,,,,,,yes,,
+before_request,,,yes,,,,,
+before_tests,yes,frappe,,,,,yes,
+before_uninstall,yes,frappe,,,,,,
+before_write_file,,,,,,,yes,
+boot_session,yes,frappe,,,,,,
+bot_parsers,yes,not found,,,,,,
+brand_html,,,,,,,,yes
+calendars,yes,frappe,yes,,,,,
+clear_cache,,,yes,yes,,yes,yes,yes
+code_only_modules,yes,frappe,yes,,,,,
+communication_doctypes,yes,not found,,,,,,
+company_data_to_be_ignored,yes,an app,,,,,,
+data_import_providers,yes,frappe,,,,,,
+default_log_clearing_doctypes,yes,frappe,,,yes,,,
+default_mail_footer,yes,frappe,,,,,yes,
+demo_master_doctypes,yes,an app,,,,,,
+develop_version,yes,not found,,,,,,
+doc_events,yes,frappe,yes,yes,yes,yes,yes,yes
+doctype_calendar_js,,,yes,,,,,
+doctype_js,yes,frappe,yes,,,,,
+doctype_kanban_js,,,yes,,,,,
+doctype_list_js,yes,frappe,yes,,,,,
+doctype_tree_js,,,yes,,,,,
+domains,,,,yes,,,,
+email_brand_image,yes,not found,,,,,,
+email_css,yes,frappe,,,,,yes,
+employee_holiday_list,yes,an app,,,,,yes,
+export_python_type_annotations,yes,frappe,,,,,,
+extend_bootinfo,yes,frappe,yes,,,,,
+extend_doctype_class,yes,frappe,yes,yes,yes,yes,yes,yes
+fields_for_group_similar_items,yes,an app,,,,,,
+filters_config,yes,frappe,yes,yes,yes,yes,yes,yes
+financial_report_template_methods,yes,an app,,,,,,
+flow_agents,,,,yes,,yes,,
+flow_tools,,,,yes,,yes,,
+flow_triggers,,,,yes,,yes,,
+get_amounts_not_reflected_in_system_for_bank_reconciliation_statement,yes,an app,,,,,,
+get_entries_for_bank_clearance_summary,yes,an app,,,,,,
+get_entries_for_bank_reconciliation_statement,yes,an app,,,,,,
+get_help_messages,yes,not found,,,,,,
+get_matching_queries,yes,an app,,,,,,
+get_payment_entries_for_bank_clearance,yes,an app,,,,,,
+get_site_info,yes,frappe,,,,,,
+get_translated_dict,yes,not found,,,,,,
+get_web_pages_with_dynamic_routes,,,yes,,,,,yes
+get_website_user_home_page,,,yes,,,,,
+global_search_doctypes,yes,frappe,yes,,,,,
+has_permission,yes,frappe,yes,,,,yes,yes
+has_upload_permission,yes,not found,,,,,,
+has_website_permission,yes,frappe,,,,,,
+home_page,,,yes,,,,,
+ignore_links_on_delete,yes,frappe,yes,,,,yes,
+ignore_translatable_strings_from,yes,frappe,,,,,,
+importable_doctypes,,,,yes,,yes,,
+invoice_doctypes,yes,an app,,,,,yes,
+jinja,yes,frappe,yes,yes,,,yes,yes
+look_for_sidebar_json,,,yes,,,,,yes
+make_email_body_message,,,,,,,yes,
+naming_series_variables,yes,frappe,yes,yes,yes,,yes,yes
+naming_series_variables_list,yes,not found,,,,,,
+never_skip_patches,yes,frappe,,,,yes,,
+notification_config,yes,frappe,,,,,,
+notification_self_notify_types,,,,,,,,yes
+notification_skip_email_types,,,yes,yes,,,yes,yes
+on_session_creation,yes,frappe,,,,,,
+override_doctype_class,yes,frappe,yes,yes,yes,yes,yes,yes
+override_doctype_dashboards,yes,frappe,yes,,,,,
+override_whitelisted_methods,yes,frappe,yes,,,,,
+page_js,yes,frappe,yes,,,,,
+page_renderer,,,yes,,,,,yes
+payment_gateway_enabled,yes,not found,,,,,,
+period_closing_doctypes,yes,an app,,,,,,
+permission_query_conditions,yes,frappe,yes,yes,yes,yes,yes,
+persistent_cache_keys,,,yes,yes,,yes,yes,yes
+portal_menu_items,,,yes,,,,,yes
+regional_overrides,yes,an app,yes,,,,yes,
+repost_allowed_doctypes,yes,an app,yes,yes,,,,
+require_type_annotated_api_methods,yes,not found,,,,,,
+required_apps,yes,frappe,,,,,,
+role_home_page,,,yes,,,,,
+scheduler_events,yes,frappe,,yes,,yes,,
+setup_wizard_auto_complete,yes,frappe,yes,,,,,
+setup_wizard_complete,yes,frappe,yes,,,,,
+setup_wizard_requires,yes,frappe,yes,,,,,
+setup_wizard_stages,yes,frappe,,,,,,
+setup_wizard_success,,,yes,,,,,
+setup_wizard_url,,,yes,,,,,
+signup_form_template,,,,,,,,yes
+sounds,yes,frappe,,,,,,
+source_link,yes,not found,,,,,,
+sqlite_search,yes,frappe,yes,yes,yes,yes,yes,yes
+standard_dropdown_items,yes,an app,,yes,,yes,,
+standard_help_items,,,,yes,,yes,,
+standard_navbar_items,yes,frappe,,yes,,yes,,
+standard_portal_menu_items,yes,frappe,,yes,,yes,,
+subscription_doctypes,yes,an app,,yes,,,,
+template_apps,,,yes,yes,,,yes,yes
+treeviews,yes,frappe,yes,,,,,
+update_gl_dict_with_app_based_fields,,,yes,,,,yes,
+update_website_context,,,yes,,,,,yes
+user_data_fields,yes,frappe,,,,,,
+voucher_subtypes,,,yes,,,,yes,
+web_include_css,yes,frappe,,,,,,
+web_include_icons,yes,frappe,,,,,,
+webform_list_context,yes,frappe,,,,,,
+website_clear_cache,,,,yes,,yes,yes,
+website_context,yes,frappe,,,,,,
+website_generators,yes,frappe,yes,,,,,
+website_path_resolver,,,yes,,,,,yes
+website_redirects,,,yes,,,,,yes
+website_route_rules,yes,frappe,yes,,,,,
+website_user_home_page,,,yes,,,,,
+welcome_email,yes,frappe,,,,,yes,

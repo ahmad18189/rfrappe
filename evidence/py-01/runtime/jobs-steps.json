@@ -1,0 +1,814 @@
+[
+ {
+  "job": "go130kb0vc",
+  "method": "frappe.core.doctype.log_settings.log_settings.run_log_clean_up",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.53
+ },
+ {
+  "job": "go14fl52np",
+  "method": "frappe.deferred_insert.save_to_db",
+  "frequency": "Cron",
+  "status": "Complete",
+  "seconds": 0.02
+ },
+ {
+  "job": "go14rfi1ed",
+  "method": "frappe.desk.utils.delete_old_exported_report_files",
+  "frequency": "Hourly Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "go163ouqsr",
+  "method": "frappe.automation.doctype.auto_repeat.auto_repeat.make_auto_repeat_entry",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.05
+ },
+ {
+  "job": "go16id8vpk",
+  "method": "frappe.search.sqlite_search.build_index_if_not_exists",
+  "frequency": "Cron",
+  "status": "Complete",
+  "seconds": 0.08
+ },
+ {
+  "job": "go16p8e99s",
+  "method": "frappe.desk.form.document_follow.send_daily_updates",
+  "frequency": "Daily",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "go18mfkgvi",
+  "method": "frappe.automation_engine.drainer.drain_due",
+  "frequency": "Cron",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "go19a82ddf",
+  "method": "frappe.flow.knowledge.ingest.sync_due_sources",
+  "frequency": "Daily",
+  "status": "Complete",
+  "seconds": 0.07
+ },
+ {
+  "job": "go19tnmtfb",
+  "method": "frappe.email.queue.flush",
+  "frequency": "All",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "go1am1qggu",
+  "method": "frappe.automation_engine.scheduler.process_date_based",
+  "frequency": "Hourly",
+  "status": "Complete",
+  "seconds": 0.02
+ },
+ {
+  "job": "go1b33r9ou",
+  "method": "frappe.automation_engine.scheduler.process_cron",
+  "frequency": "Cron",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "go1brhafrv",
+  "method": "frappe.email.doctype.notification.notification.trigger_offset_alerts",
+  "frequency": "Cron",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "go1dr809ok",
+  "method": "frappe.flow.triggers.dispatch_scheduled",
+  "frequency": "Cron",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "go1echfmqt",
+  "method": "frappe.email.doctype.auto_email_report.auto_email_report.send_monthly",
+  "frequency": "Monthly",
+  "status": "Complete",
+  "seconds": 0.03
+ },
+ {
+  "job": "go1f97lf9n",
+  "method": "frappe.utils.telemetry.pulse.client.send_queued_events",
+  "frequency": "Cron",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "go1feqgkc7",
+  "method": "frappe.sessions.clear_expired_sessions",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "go1fesf4dl",
+  "method": "frappe.desk.form.document_follow.send_hourly_updates",
+  "frequency": "Hourly Maintenance",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "go1fr3dtal",
+  "method": "frappe.desk.form.document_follow.send_weekly_updates",
+  "frequency": "Weekly Long",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "go1fs7oisc",
+  "method": "frappe.website.doctype.personal_data_deletion_request.personal_data_deletion_request.process_data_deletion_request",
+  "frequency": "Hourly Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "go1gcsbi2m",
+  "method": "frappe.model.utils.link_count.update_link_count",
+  "frequency": "Cron",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "go1gdigfvf",
+  "method": "frappe.core.doctype.security_settings.security_settings_alert.check_security_txt_expiry",
+  "frequency": "Cron",
+  "status": "Complete",
+  "seconds": 0.02
+ },
+ {
+  "job": "go1hdtl5jo",
+  "method": "frappe.email.doctype.email_account.email_account.notify_unreplied",
+  "frequency": "Cron",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "go1hnt1gr2",
+  "method": "frappe.oauth.delete_oauth2_data",
+  "frequency": "Hourly Maintenance",
+  "status": "Complete",
+  "seconds": 0.02
+ },
+ {
+  "job": "go1hqc13j5",
+  "method": "frappe.twofactor.delete_all_barcodes_for_users",
+  "frequency": "Hourly Maintenance",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "go1i4ol7se",
+  "method": "frappe.core.doctype.prepared_report.prepared_report.expire_stalled_report",
+  "frequency": "Hourly Maintenance",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "go1i79gub8",
+  "method": "frappe.utils.global_search.sync_global_search",
+  "frequency": "Cron",
+  "status": "Complete",
+  "seconds": 0.18
+ },
+ {
+  "job": "go1kia3d35",
+  "method": "frappe.desk.doctype.event.event.send_event_digest",
+  "frequency": "Daily",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "go1m5fa8o9",
+  "method": "frappe.monitor.flush",
+  "frequency": "All",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "go1o2dsmth",
+  "method": "frappe.integrations.frappe_providers.trial_feedback.retry_pending_feedback",
+  "frequency": "Hourly",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "go1ogle9nj",
+  "method": "frappe.email.doctype.auto_email_report.auto_email_report.send_daily",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "go1ojpuklb",
+  "method": "frappe.core.doctype.user_invitation.user_invitation.mark_expired_invitations",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.02
+ },
+ {
+  "job": "go1osp4umc",
+  "method": "frappe.automation.doctype.reminder.reminder.send_reminders",
+  "frequency": "Cron",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "go1phv0277",
+  "method": "frappe.email.doctype.notification.notification.trigger_daily_alerts",
+  "frequency": "Daily",
+  "status": "Complete",
+  "seconds": 0.04
+ },
+ {
+  "job": "go1po5ol2d",
+  "method": "frappe.utils.change_log.check_for_update",
+  "frequency": "Weekly Long",
+  "status": "Complete",
+  "seconds": 5.34
+ },
+ {
+  "job": "go1qef7emh",
+  "method": "frappe.integrations.doctype.google_calendar.google_calendar.sync",
+  "frequency": "All",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "go1qvtvg8j",
+  "method": "frappe.desk.page.backups.backups.delete_downloadable_backups",
+  "frequency": "Hourly Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "go1ra3un6h",
+  "method": "frappe.email.doctype.email_account.email_account.pull",
+  "frequency": "Cron",
+  "status": "Complete",
+  "seconds": 0.02
+ },
+ {
+  "job": "go1s5s09sv",
+  "method": "frappe.automation_engine.drainer.purge_queue",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "go1slrvhb0",
+  "method": "frappe.website.doctype.personal_data_deletion_request.personal_data_deletion_request.remove_unverified_record",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "go1t6t0o1b",
+  "method": "frappe.desk.notifications.clear_notifications",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "go1uh623ku",
+  "method": "frappe.email.queue.retry_sending_emails",
+  "frequency": "All",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "go1uuqr3kl",
+  "method": "frappe.model.utils.user_settings.sync_user_settings",
+  "frequency": "Hourly Maintenance",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "go1vgvius2",
+  "method": "frappe.website.doctype.web_page.web_page.check_publish_status",
+  "frequency": "Hourly Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h060q7vo2t",
+  "method": "erpnext.stock.doctype.repost_item_valuation.repost_item_valuation.repost_entries",
+  "frequency": "Hourly Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h06170k4lt",
+  "method": "erpnext.projects.doctype.project.project.project_status_update_reminder",
+  "frequency": "Hourly Maintenance",
+  "status": "Complete",
+  "seconds": 0.02
+ },
+ {
+  "job": "h061ia77l1",
+  "method": "erpnext.buying.doctype.supplier_quotation.supplier_quotation.set_expired_status",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h062722oia",
+  "method": "erpnext.stock.stock_ledger_audit.audit_stock_ledger_entries",
+  "frequency": "Weekly",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "h062hmf59a",
+  "method": "erpnext.crm.doctype.appointment.appointment.handle_expired_unverified_appointments",
+  "frequency": "Hourly Maintenance",
+  "status": "Complete",
+  "seconds": 0.02
+ },
+ {
+  "job": "h062nhpbbq",
+  "method": "erpnext.accounts.utils.auto_create_exchange_rate_revaluation_weekly",
+  "frequency": "Weekly",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h0643o0top",
+  "method": "erpnext.assets.doctype.asset_maintenance_log.asset_maintenance_log.update_asset_maintenance_log_status",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h064qddsht",
+  "method": "erpnext.crm.doctype.opportunity.opportunity.auto_close_opportunity",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h065ol753e",
+  "method": "erpnext.projects.doctype.project.project.send_project_status_email_to_users",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h0678qapi9",
+  "method": "erpnext.accounts.doctype.process_statement_of_accounts.process_statement_of_accounts.send_auto_email",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h067evsppv",
+  "method": "erpnext.setup.doctype.company.company.cache_companies_monthly_sales_history",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.04
+ },
+ {
+  "job": "h068udsets",
+  "method": "erpnext.crm.doctype.email_campaign.email_campaign.set_email_campaign_status",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h069ckhlnk",
+  "method": "erpnext.accounts.utils.auto_create_exchange_rate_revaluation_daily",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h06b3sk6os",
+  "method": "erpnext.utilities.doctype.video.video.update_youtube_data",
+  "frequency": "Hourly Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h06ba4c8fo",
+  "method": "erpnext.projects.doctype.task.task.set_tasks_as_overdue",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h06bvn99ra",
+  "method": "erpnext.accounts.utils.auto_create_exchange_rate_revaluation_monthly",
+  "frequency": "Monthly Long",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "h06c4p9t0g",
+  "method": "erpnext.controllers.accounts_controller.update_invoice_status",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h06clflq5f",
+  "method": "erpnext.assets.doctype.asset.asset.make_post_gl_entry",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h06crmt3bk",
+  "method": "erpnext.crm.doctype.email_campaign.email_campaign.send_email_to_leads_or_contacts",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "h06de9sqpn",
+  "method": "erpnext.projects.doctype.project.project.hourly_reminder",
+  "frequency": "Hourly",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "h06drirsb6",
+  "method": "erpnext.accounts.doctype.bank_transaction_rule.bank_transaction_rule.scheduler_run_rule_evaluation",
+  "frequency": "Hourly Maintenance",
+  "status": "Complete",
+  "seconds": 0.02
+ },
+ {
+  "job": "h06e7p2gam",
+  "method": "erpnext.accounts.doctype.fiscal_year.fiscal_year.auto_create_fiscal_year",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "h06ejn1tj2",
+  "method": "erpnext.selling.doctype.quotation.quotation.set_expired_status",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h06fjmafmt",
+  "method": "erpnext.erpnext_integrations.doctype.plaid_settings.plaid_settings.automatic_synchronization",
+  "frequency": "Hourly Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h06hkpm8la",
+  "method": "erpnext.accounts.deferred_revenue.process_deferred_accounting",
+  "frequency": "Monthly Long",
+  "status": "Complete",
+  "seconds": 0.02
+ },
+ {
+  "job": "h06i45etf1",
+  "method": "erpnext.assets.doctype.asset.depreciation.post_depreciation_entries",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h06jpa8upd",
+  "method": "erpnext.assets.doctype.asset.asset.update_maintenance_status",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h06k80i9j9",
+  "method": "erpnext.accounts.doctype.process_subscription.process_subscription.create_subscription_process",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.03
+ },
+ {
+  "job": "h06lbffs5q",
+  "method": "erpnext.projects.doctype.project.project.update_project_sales_billing",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h06lvgaohs",
+  "method": "erpnext.quality_management.doctype.quality_review.quality_review.review",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h06m5h2p2k",
+  "method": "erpnext.support.doctype.service_level_agreement.service_level_agreement.fail_overdue_agreements",
+  "frequency": "Hourly",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h06m63h4b7",
+  "method": "erpnext.crm.doctype.contract.contract.update_status_for_contracts",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.02
+ },
+ {
+  "job": "h06oi7nmpq",
+  "method": "erpnext.projects.doctype.project.project.collect_project_status",
+  "frequency": "Hourly Maintenance",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "h06p710h66",
+  "method": "erpnext.utilities.bulk_transaction.retry",
+  "frequency": "Hourly Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h06qp23vjk",
+  "method": "erpnext.manufacturing.doctype.bom_update_log.bom_update_log.resume_bom_cost_update_jobs",
+  "frequency": "Cron",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h06ri379hk",
+  "method": "erpnext.buying.doctype.supplier_scorecard.supplier_scorecard.refresh_scorecards",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h06tavqf83",
+  "method": "erpnext.stock.doctype.repost_item_valuation.repost_item_valuation.run_parallel_reposting",
+  "frequency": "Cron",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "h06tfnvhkb",
+  "method": "erpnext.support.doctype.service_level_agreement.service_level_agreement.check_agreement_status",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "h06ttcm7d4",
+  "method": "erpnext.stock.reorder_item.reorder_item",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.02
+ },
+ {
+  "job": "h06u1tsn6p",
+  "method": "erpnext.support.doctype.issue.issue.auto_close_tickets",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "h06ufg04in",
+  "method": "erpnext.crm.utils.open_leads_opportunities_based_on_todays_event",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "h06ukekbir",
+  "method": "erpnext.accounts.utils.run_ledger_health_checks",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h06ulohu1g",
+  "method": "erpnext.manufacturing.doctype.bom_update_tool.bom_update_tool.auto_update_latest_price_in_all_boms",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h06v81qn3i",
+  "method": "erpnext.setup.doctype.email_digest.email_digest.send",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h06vf8kkig",
+  "method": "erpnext.stock.doctype.serial_no.serial_no.update_maintenance_status",
+  "frequency": "Daily Maintenance",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "h74hh82536",
+  "method": "hrms.hr.doctype.interview.interview.send_interview_reminder",
+  "frequency": "All",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h750sh656r",
+  "method": "hrms.hr.utils.allocate_earned_leaves",
+  "frequency": "Daily Long",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h751tc8sh1",
+  "method": "hrms.controllers.employee_reminders.send_reminders_in_advance_weekly",
+  "frequency": "Weekly",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h756k6s0r0",
+  "method": "hrms.hr.doctype.shift_schedule_assignment.shift_schedule_assignment.process_auto_shift_creation",
+  "frequency": "Hourly Long",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h758ta1fp7",
+  "method": "hrms.hr.doctype.leave_ledger_entry.leave_ledger_entry.process_expired_allocation",
+  "frequency": "Daily Long",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h759v88nc1",
+  "method": "hrms.hr.doctype.shift_assignment.shift_assignment.mark_expired_shift_assignments_as_inactive",
+  "frequency": "Daily",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h75aoihqqf",
+  "method": "hrms.hr.utils.generate_leave_encashment",
+  "frequency": "Daily Long",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h75d2qm65v",
+  "method": "hrms.hr.doctype.shift_type.shift_type.process_auto_attendance_for_all_shifts",
+  "frequency": "Hourly Long",
+  "status": "Complete",
+  "seconds": 0.02
+ },
+ {
+  "job": "h75hcbu5cs",
+  "method": "hrms.controllers.employee_reminders.send_reminders_in_advance_monthly",
+  "frequency": "Monthly",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "h75j9t5fo4",
+  "method": "hrms.hr.doctype.shift_type.shift_type.update_last_sync_of_checkin",
+  "frequency": "Hourly Long",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "h75l8rfvjh",
+  "method": "hrms.hr.doctype.job_opening.job_opening.close_expired_job_openings",
+  "frequency": "Daily",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "h75r7sbupe",
+  "method": "hrms.hr.doctype.interview.interview.send_daily_feedback_reminder",
+  "frequency": "Daily",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "h75t2je5l9",
+  "method": "hrms.controllers.employee_reminders.send_work_anniversary_reminders",
+  "frequency": "Daily",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "h75t9b9r2i",
+  "method": "hrms.controllers.employee_reminders.send_birthday_reminders",
+  "frequency": "Daily",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "h75v98bd0l",
+  "method": "hrms.telemetry.capture_daily_attendance_pulse",
+  "frequency": "Daily",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "h8s373f7kr",
+  "method": "crm.api.digest.send_morning_digests",
+  "frequency": "Hourly",
+  "status": "Complete",
+  "seconds": 0.02
+ },
+ {
+  "job": "h8s497l7jg",
+  "method": "crm.integrations.trial_feedback.retry_pending_feedback",
+  "frequency": "Hourly",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h8s4ajtqs4",
+  "method": "crm.lead_syncing.background_sync.sync_leads_from_sources_hourly",
+  "frequency": "Hourly Long",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h8s4hdmgcs",
+  "method": "crm.automation.events.emit_overdue_tasks",
+  "frequency": "Hourly",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "h8s5d9r2m2",
+  "method": "crm.fcrm.doctype.crm_task.reminders.send_follow_up_reminders",
+  "frequency": "Cron",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "h8s6qion60",
+  "method": "crm.lead_syncing.background_sync.sync_leads_from_sources_5_minutes",
+  "frequency": "Cron",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "h8sd1hvepc",
+  "method": "crm.fcrm.doctype.crm_invitation.crm_invitation.expire_invitations",
+  "frequency": "Daily",
+  "status": "Complete",
+  "seconds": 0.01
+ },
+ {
+  "job": "h8se56mubs",
+  "method": "crm.lead_syncing.background_sync.sync_leads_from_sources_10_minutes",
+  "frequency": "Cron",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "h8seqdc3d4",
+  "method": "crm.lead_syncing.background_sync.sync_leads_from_sources_daily",
+  "frequency": "Daily Long",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "h8sm4vgrd7",
+  "method": "crm.lead_syncing.background_sync.sync_leads_from_sources_15_minutes",
+  "frequency": "Cron",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "h8snii5fdh",
+  "method": "crm.telemetry.capture_feature_state",
+  "frequency": "Daily",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "h8sr247ko1",
+  "method": "crm.lead_syncing.background_sync.sync_leads_from_sources_monthly",
+  "frequency": "Monthly Long",
+  "status": "Complete",
+  "seconds": 0.0
+ },
+ {
+  "job": "h8ss6h3ds0",
+  "method": "crm.fcrm.doctype.crm_view_settings.crm_view_settings.clear_old_versions",
+  "frequency": "Daily",
+  "status": "Complete",
+  "seconds": 0.0
+ }
+]

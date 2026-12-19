@@ -4,7 +4,7 @@ frappe,49,1644,824
 frappe.database.database,35,1710,868
 frappe.exceptions,34,328,64
 frappe.utils,23,1340,283
-frappe.database.mariadb.database,20,590,567
+frappe.database.mariadb.mysqlclient,20,610,556
 frappe.permissions,19,972,561
 frappe.model.document,14,4134,3500
 frappe.client,14,612,258

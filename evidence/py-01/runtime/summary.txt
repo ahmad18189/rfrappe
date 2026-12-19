@@ -1,0 +1,15 @@
+traces: 60 processes; scenarios: http, install, jobs, migrate, tests, worker
+Frappe functions that ran (outside tests and patches): 3948 in 605 files
+  http: 2301
+  install: 2128
+  jobs: 1243
+  migrate: 1252
+  tests: 2101
+  worker: 1577
+Frappe templates rendered: 96
+Frappe modules imported: 671 (tests 13, patches 0)
+lines of the Frappe functions that ran (outside tests and patches): 87398
+all Frappe Python outside tests and patches: 195777
+Frappe callables called directly from the apps: 320, of which not in the static ledger: 90
+hook names read through get_hooks: 92; static 'reader not found' hooks that were read: 0 ()
+dotted paths resolved through get_attr: 355

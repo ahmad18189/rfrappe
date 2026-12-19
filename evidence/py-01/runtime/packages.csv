@@ -1,0 +1,30 @@
+package,files with code that ran,lines of the functions that ran,lines in those files
+frappe.core,121,14671,22301
+frappe.desk,89,10638,24079
+frappe.utils,54,9794,24809
+frappe.model,18,9021,11454
+frappe (top level),32,8331,15503
+frappe.database,14,6739,7922
+frappe.email,25,5685,7320
+frappe.website,57,4522,6850
+frappe.flow,40,3088,8856
+frappe.search,3,2203,2420
+frappe.integrations,34,1866,5485
+frappe.studio,10,1806,2684
+frappe.automation,16,1482,1949
+frappe.custom,7,1370,1835
+frappe.printing,10,786,1865
+frappe.www,18,774,2009
+frappe.query_builder,6,766,1461
+frappe.commands,4,702,2957
+frappe.contacts,8,550,1255
+frappe.testing,6,529,790
+frappe.workflow,9,457,1027
+frappe.automation_engine,8,447,1586
+frappe.modules,3,439,1030
+frappe.types,3,300,380
+frappe.geo,3,130,209
+frappe.api,3,111,805
+frappe.realtime,1,101,249
+frappe.mcp,2,54,283
+frappe.gettext,1,36,432
