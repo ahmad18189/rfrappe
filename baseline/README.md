@@ -72,6 +72,8 @@ Things stock software does at the pinned commits that a comparison must expect. 
 | Where | What |
 | --- | --- |
 | ERPNext 16.63.0 | every asset build rewrites the tracked file `islands/yarn.lock`, so the next `bench update` is refused for local changes (seen in both runs, `js-tree-changes.txt`) |
+| ERPNext 16.63.0, `regional/italy.js` | posts to `frappe.core.doctype.file.file.download_file`, which Frappe 16.66.0 no longer has (it is `frappe.handler.download_file`); found by the symbol ledger, not run |
+| HRMS 16.60.3, frontend `translationsPlugin.js` | without Desk's boot messages, calls `frappe.translate.load_all_translations`, which Frappe 16.66.0 does not have; found by the symbol ledger, not run |
 | Bench 5.31.1 `init` | on a folder that is already a bench: prints an error and exits 0 |
 | Bench 5.31.1 `drop` | run from another folder, deletes a bench that still has sites |
 | Bench 5.31.1 `config set-common-config` | crashes on a value such as a URL |
@@ -79,9 +81,9 @@ Things stock software does at the pinned commits that a comparison must expect. 
 
 ## Inventories
 
-- `frappe-symbols.csv`: which parts of `frappe` the three apps use from Python, from a static scan
-  (`tools/symbol-inventory`): 580 distinct imports and 487 attribute chains over 4,063 files. A lower
-  bound: names reached through strings, hooks, templates and JavaScript are not seen.
+- `frappe-symbols.csv`: the first pass, Python only (`tools/symbol-inventory`). Superseded by the
+  symbol ledger in [evidence/py-01](../evidence/py-01/README.md), which adds hooks, strings,
+  templates and browser RPC and resolves each name in stock Frappe.
 - Commands: the 99 framework and app commands and Bench's 39 are listed in `evidence/pair-b-all`.
 
 ## Still open before G0 can be called done

@@ -1,0 +1,118 @@
+hook,set by erpnext,set by hrms,set by crm,read by,frappe files that name it
+DEAL_SUBJECT,,,yes,not found,
+LEAD_SUBJECT,,,yes,not found,
+MESSAGE_CORRELATIONS,,,yes,not found,
+RECORD_CORRELATION,,,yes,not found,
+REFERENCE_SUBJECT,,,yes,not found,
+accounting_dimension_doctypes,yes,yes,,an app,
+add_to_apps_screen,yes,yes,yes,frappe,frappe/apps.py frappe/boot.py frappe/desk/doctype/desktop_icon/desktop_icon.py frappe/desk/doctype/dock/dock.py frappe/flow/launcher.py frappe/patches/v16_0/convert_custom_sidebars.py (+1)
+additional_print_settings,yes,,,not found,
+additional_timeline_content,yes,,,frappe,frappe/desk/form/load.py
+advance_payment_payable_doctypes,yes,yes,,an app,
+advance_payment_receivable_doctypes,yes,,,an app,
+after_app_install,yes,yes,yes,frappe,frappe/installer.py
+after_app_uninstall,yes,,,frappe,frappe/installer.py
+after_install,yes,yes,yes,frappe,frappe/installer.py
+after_migrate,yes,yes,yes,frappe,frappe/migrate.py
+app_color,yes,,,frappe,frappe/utils/change_log.py
+app_description,yes,yes,yes,frappe,frappe/utils/boilerplate.py frappe/utils/change_log.py
+app_email,yes,yes,yes,frappe,frappe/gettext/translate.py frappe/utils/boilerplate.py
+app_home,yes,yes,,frappe,frappe/boot.py frappe/studio/doctype/studio_page/studio_page.py
+app_icon,yes,,,not found,
+app_icon_route,,,yes,not found,
+app_icon_title,,,yes,not found,
+app_icon_url,,,yes,not found,
+app_include_css,yes,yes,,frappe,frappe/www/desk.py
+app_include_icons,yes,yes,,frappe,frappe/www/desk.py
+app_include_js,yes,yes,,frappe,frappe/commands/test_commands.py frappe/translate.py frappe/www/desk.py
+app_license,yes,yes,yes,frappe,frappe/utils/boilerplate.py
+app_logo_url,yes,yes,,frappe,frappe/boot.py frappe/core/doctype/navbar_settings/navbar_settings.py frappe/desk/page/desktop/desktop.py frappe/utils/change_log.py
+app_name,yes,yes,yes,frappe,frappe/__init__.py frappe/boot.py frappe/commands/test_commands.py frappe/commands/utils.py frappe/core/api/user_invitation.py frappe/core/doctype/installed_applications/installed_applications.py (+30)
+app_publisher,yes,yes,yes,frappe,frappe/gettext/translate.py frappe/modules/utils.py frappe/utils/boilerplate.py
+app_title,yes,yes,yes,frappe,frappe/automation_engine/actions/base.py frappe/boot.py frappe/core/doctype/user_invitation/user_invitation.py frappe/desk/doctype/desktop_icon/desktop_icon.py frappe/desk/doctype/desktop_icon/test_desktop_icon.py frappe/desk/doctype/workspace/workspace.py (+10)
+audit_trail_doctypes,,yes,,not found,
+auto_cancel_exempted_doctypes,yes,,,frappe,frappe/desk/form/linked_with.py
+automation_actions,,,yes,frappe,frappe/automation_engine/actions/base.py
+automation_events,,,yes,frappe,frappe/automation_engine/events.py
+automation_relationships,,,yes,frappe,frappe/automation_engine/relationships.py
+bank_reconciliation_doctypes,yes,yes,,an app,
+before_app_uninstall,,yes,,frappe,frappe/installer.py
+before_install,,,yes,frappe,frappe/installer.py
+before_tests,,yes,yes,frappe,frappe/parallel_test_runner.py frappe/testing/environment.py
+before_uninstall,,yes,yes,frappe,frappe/installer.py
+boot_session,yes,,,frappe,frappe/boot.py
+bot_parsers,yes,,,not found,
+calendars,yes,yes,,frappe,frappe/boot.py
+code_only_modules,yes,yes,,frappe,frappe/utils/modules.py
+communication_doctypes,yes,,,not found,
+company_data_to_be_ignored,,yes,,an app,
+data_import_providers,yes,,,frappe,frappe/core/doctype/data_import/import_provider.py frappe/core/doctype/data_import/test_exporter.py frappe/core/doctype/data_import/test_importer.py
+default_log_clearing_doctypes,yes,,,frappe,frappe/commands/site.py frappe/core/doctype/log_settings/log_settings.py
+default_mail_footer,yes,,,frappe,frappe/email/email_body.py
+demo_master_doctypes,yes,,,an app,
+develop_version,yes,,,not found,
+doc_events,yes,yes,yes,frappe,frappe/__init__.py
+doctype_js,yes,yes,yes,frappe,frappe/desk/form/meta.py
+doctype_list_js,yes,,,frappe,frappe/desk/form/meta.py
+email_brand_image,yes,,,not found,
+email_css,yes,,,frappe,frappe/email/email_body.py
+employee_holiday_list,,yes,,an app,
+export_python_type_annotations,yes,yes,yes,frappe,frappe/core/doctype/doctype/doctype.py
+extend_bootinfo,yes,yes,,frappe,frappe/sessions.py
+extend_doctype_class,yes,,yes,frappe,frappe/model/document.py
+fields_for_group_similar_items,yes,,,an app,
+filters_config,yes,,,frappe,frappe/boot.py
+financial_report_template_methods,yes,,,an app,
+get_amounts_not_reflected_in_system_for_bank_reconciliation_statement,yes,,,an app,
+get_entries_for_bank_clearance_summary,yes,,,an app,
+get_entries_for_bank_reconciliation_statement,yes,,,an app,
+get_help_messages,yes,,,not found,
+get_matching_queries,yes,yes,,an app,
+get_payment_entries_for_bank_clearance,yes,,,an app,
+get_site_info,yes,,yes,frappe,frappe/utils/__init__.py
+get_translated_dict,yes,,,not found,
+global_search_doctypes,yes,yes,,frappe,frappe/desk/doctype/global_search_settings/global_search_settings.py
+has_permission,yes,,yes,frappe,frappe/apps.py frappe/boot.py frappe/client.py frappe/core/doctype/comment/test_comment.py frappe/desk/doctype/desktop_icon/desktop_icon.py frappe/hooks.py (+3)
+has_upload_permission,yes,yes,,not found,
+has_website_permission,yes,,,frappe,frappe/__init__.py
+ignore_links_on_delete,yes,yes,yes,frappe,frappe/model/delete_doc.py
+ignore_translatable_strings_from,yes,yes,,frappe,frappe/gettext/translate.py
+invoice_doctypes,yes,yes,,an app,
+jinja,yes,yes,,frappe,frappe/patches/v13_0/jinja_hook.py frappe/utils/jinja.py
+naming_series_variables,yes,,,frappe,frappe/model/naming.py
+naming_series_variables_list,yes,,,not found,
+never_skip_patches,yes,,,frappe,frappe/modules/patch_handler.py
+notification_config,yes,,,frappe,frappe/desk/notifications.py
+on_session_creation,yes,,,frappe,frappe/auth.py
+override_doctype_class,,yes,yes,frappe,frappe/installer.py frappe/migrate.py frappe/model/document.py
+override_doctype_dashboards,,yes,,frappe,frappe/model/meta.py
+override_whitelisted_methods,yes,,,frappe,frappe/__init__.py frappe/mcp/test_methods.py
+page_js,yes,,,frappe,frappe/core/doctype/page/page.py
+payment_gateway_enabled,yes,,,not found,
+period_closing_doctypes,yes,yes,,an app,
+permission_query_conditions,yes,,yes,frappe,frappe/database/query.py frappe/model/db_query.py
+regional_overrides,yes,yes,,an app,
+repost_allowed_doctypes,yes,yes,,an app,
+require_type_annotated_api_methods,,yes,yes,not found,
+required_apps,,yes,,frappe,frappe/core/doctype/installed_applications/installed_applications.py frappe/installer.py
+scheduler_events,yes,yes,yes,frappe,frappe/cache_manager.py frappe/core/doctype/scheduled_job_type/scheduled_job_type.py
+setup_wizard_auto_complete,,,yes,frappe,frappe/desk/page/setup_wizard/setup_wizard.py frappe/desk/page/setup_wizard/test_setup_wizard.py
+setup_wizard_complete,,yes,,frappe,frappe/desk/page/setup_wizard/setup_wizard.py frappe/desk/page/setup_wizard/test_setup_wizard.py
+setup_wizard_requires,yes,yes,,frappe,frappe/boot.py
+setup_wizard_stages,yes,yes,,frappe,frappe/desk/page/setup_wizard/setup_wizard.py frappe/desk/page/setup_wizard/test_setup_wizard.py frappe/patches/v16_0/enable_setup_complete.py
+sounds,yes,,,frappe,frappe/www/desk.py
+source_link,yes,yes,,not found,
+sqlite_search,yes,,yes,frappe,frappe/search/sqlite_search.py
+standard_dropdown_items,,,yes,an app,
+standard_navbar_items,yes,,,frappe,frappe/core/doctype/navbar_settings/navbar_settings.py frappe/gettext/extractors/navbar.py frappe/utils/install.py
+standard_portal_menu_items,yes,,,frappe,frappe/website/doctype/portal_settings/portal_settings.py
+subscription_doctypes,yes,,,an app,
+treeviews,yes,,,frappe,frappe/boot.py
+user_data_fields,yes,,,frappe,frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py frappe/website/doctype/personal_data_download_request/personal_data_download_request.py
+web_include_css,yes,,,frappe,frappe/website/doctype/website_settings/website_settings.py
+web_include_icons,yes,,,frappe,frappe/website/doctype/website_settings/website_settings.py
+webform_list_context,yes,,,frappe,frappe/www/list.py
+website_context,yes,,,frappe,frappe/website/doctype/website_settings/website_settings.py frappe/website/page_renderers/base_template_page.py
+website_generators,yes,yes,,frappe,frappe/website/router.py
+website_route_rules,yes,yes,yes,frappe,frappe/website/path_resolver.py frappe/website/utils.py
+welcome_email,yes,,,frappe,frappe/core/doctype/user/user.py

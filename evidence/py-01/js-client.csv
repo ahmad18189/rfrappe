@@ -1,0 +1,404 @@
+symbol,erpnext,hrms,crm,frappe-ui,total,examples
+frappe.ui.form.on,424,136,43,0,603,erpnext:erpnext/erpnext/accounts/doctype/account/account.js:4 erpnext:erpnext/erpnext/accounts/doctype/account_category/account_category.js:4 erpnext:erpnext/erpnext/accounts/doctype/account_closing_balance/account_closing_balance.js:4
+frappe.call,451,102,4,0,557,erpnext:erpnext/erpnext/accounts/doctype/account/account.js:98 erpnext:erpnext/erpnext/accounts/doctype/account/account.js:126 erpnext:erpnext/erpnext/accounts/doctype/account/account.js:152
+frappe.model.set_value,307,22,18,0,347,erpnext:erpnext/erpnext/accounts/doctype/dunning/dunning.js:233 erpnext:erpnext/erpnext/accounts/doctype/dunning/dunning.js:245 erpnext:erpnext/erpnext/accounts/doctype/financial_report_template/financial_report_template.js:108
+frappe.set_route,218,57,2,0,277,erpnext:erpnext/erpnext/accounts/doctype/account/account.js:89 erpnext:erpnext/erpnext/accounts/doctype/account/account.js:118 erpnext:erpnext/erpnext/accounts/doctype/account/account.js:161
+frappe.datetime.get_today,234,26,0,0,260,erpnext:erpnext/erpnext/accounts/doctype/account/account.js:114 erpnext:erpnext/erpnext/accounts/doctype/account/account.js:115 erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:317
+frappe.query_reports,196,25,0,0,221,erpnext:erpnext/erpnext/accounts/report/account_balance/account_balance.js:4 erpnext:erpnext/erpnext/accounts/report/accounts_payable/accounts_payable.js:4 erpnext:erpnext/erpnext/accounts/report/accounts_payable_summary/accounts_payable_summary.js:4
+frappe.msgprint,161,29,5,0,195,erpnext:erpnext/erpnext/accounts/doctype/bank/bank.js:112 erpnext:erpnext/erpnext/accounts/doctype/bank_reconciliation_tool/bank_reconciliation_tool.js:69 erpnext:erpnext/erpnext/accounts/doctype/budget/budget.js:92
+frappe.query_report.get_filter_value,156,37,0,0,193,erpnext:erpnext/erpnext/accounts/report/accounts_payable/accounts_payable.js:32 erpnext:erpnext/erpnext/accounts/report/accounts_payable/accounts_payable.js:44 erpnext:erpnext/erpnext/accounts/report/accounts_payable/accounts_payable.js:54
+frappe.throw,172,20,1,0,193,erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:19 erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:277 erpnext:erpnext/erpnext/accounts/doctype/bank/bank.js:64
+frappe.utils.escape_html,172,4,1,0,177,erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:59 erpnext:erpnext/erpnext/accounts/doctype/cheque_print_template/cheque_print_template.js:32 erpnext:erpnext/erpnext/accounts/doctype/cost_center/cost_center_tree.js:17
+frappe.defaults.get_user_default,132,27,0,0,159,erpnext:erpnext/erpnext/accounts/dashboard_chart_source/account_balance_timeline/account_balance_timeline.js:11 erpnext:erpnext/erpnext/accounts/doctype/bank_clearance/bank_clearance.js:27 erpnext:erpnext/erpnext/accounts/doctype/bank_clearance/bank_clearance.js:28
+frappe.get_doc,119,4,8,0,131,erpnext:erpnext/erpnext/accounts/doctype/budget/budget.js:107 erpnext:erpnext/erpnext/accounts/doctype/budget/budget.js:116 erpnext:erpnext/erpnext/accounts/doctype/dunning/dunning.js:115
+frappe.ui.Dialog,108,14,2,0,124,erpnext:erpnext/erpnext/accounts/doctype/account/account.js:140 erpnext:erpnext/erpnext/accounts/doctype/account/account.js:174 erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:340
+frappe.show_alert,92,19,9,0,120,erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:428 erpnext:erpnext/erpnext/accounts/doctype/accounting_dimension/accounting_dimension.js:55 erpnext:erpnext/erpnext/accounts/doctype/bank/bank.js:129
+frappe.provide,99,15,1,0,115,erpnext:erpnext/banking/src/lib/namespace/namespace.js:3 erpnext:erpnext/banking/src/lib/namespace/namespace.js:17 erpnext:erpnext/banking/src/lib/namespace/namespace.js:18
+frappe.help.help_links,103,0,0,0,103,erpnext:erpnext/erpnext/public/js/help_links.js:5 erpnext:erpnext/erpnext/public/js/help_links.js:14 erpnext:erpnext/erpnext/public/js/help_links.js:25
+frappe.listview_settings,72,29,1,0,102,erpnext:erpnext/erpnext/accounts/doctype/bank_statement_import/bank_statement_import_list.js:3 erpnext:erpnext/erpnext/accounts/doctype/bank_transaction/bank_transaction_list.js:4 erpnext:erpnext/erpnext/accounts/doctype/dunning/dunning_list.js:1
+frappe.model.open_mapped_doc,78,10,0,0,88,erpnext:erpnext/erpnext/accounts/doctype/journal_entry/journal_entry.js:745 erpnext:erpnext/erpnext/accounts/doctype/pos_invoice/pos_invoice.js:222 erpnext:erpnext/erpnext/accounts/doctype/purchase_invoice/purchase_invoice.js:423
+frappe.db.get_value,64,23,0,0,87,erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:32 erpnext:erpnext/erpnext/accounts/doctype/accounting_dimension/accounting_dimension.js:69 erpnext:erpnext/erpnext/accounts/doctype/bank_reconciliation_tool/bank_reconciliation_tool.js:98
+frappe.route_options,72,12,1,0,85,erpnext:erpnext/erpnext/accounts/doctype/account/account.js:112 erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:316 erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:323
+frappe.model.sync,69,12,0,0,81,erpnext:erpnext/banking/src/main.tsx:22 erpnext:erpnext/banking/src/main.tsx:34 erpnext:erpnext/erpnext/accounts/doctype/bank_reconciliation_tool/bank_reconciliation_tool.js:60
+frappe.datetime.add_months,64,9,0,0,73,erpnext:erpnext/erpnext/accounts/doctype/bank_reconciliation_tool/bank_reconciliation_tool.js:28 erpnext:erpnext/erpnext/accounts/doctype/fiscal_year/fiscal_year.js:13 erpnext:erpnext/erpnext/accounts/doctype/process_deferred_accounting/process_deferred_accounting.js:48
+frappe.datetime.str_to_user,59,10,0,0,69,erpnext:erpnext/erpnext/accounts/report/accounts_payable/accounts_payable.html:121 erpnext:erpnext/erpnext/accounts/report/accounts_payable/accounts_payable.html:147 erpnext:erpnext/erpnext/accounts/report/accounts_payable/accounts_payable.html:223
+frappe.model.can_create,59,9,0,0,68,erpnext:erpnext/erpnext/accounts/doctype/purchase_invoice/purchase_invoice.js:128 erpnext:erpnext/erpnext/accounts/doctype/purchase_invoice/purchase_invoice.js:134 erpnext:erpnext/erpnext/accounts/doctype/purchase_invoice/purchase_invoice.js:230
+frappe.query_report.set_filter_value,43,20,0,0,63,erpnext:erpnext/erpnext/accounts/report/accounts_payable/accounts_payable.js:96 erpnext:erpnext/erpnext/accounts/report/accounts_payable/accounts_payable.js:104 erpnext:erpnext/erpnext/accounts/report/accounts_payable_summary/accounts_payable_summary.js:73
+frappe.confirm,40,18,1,0,59,erpnext:erpnext/erpnext/accounts/doctype/accounts_settings/accounts_settings.js:28 erpnext:erpnext/erpnext/accounts/doctype/bank_account/bank_account.js:34 erpnext:erpnext/erpnext/accounts/doctype/budget/budget.js:82
+frappe.defaults.get_default,42,10,0,0,52,erpnext:erpnext/erpnext/accounts/doctype/bank_reconciliation_tool/bank_reconciliation_tool.js:23 erpnext:erpnext/erpnext/accounts/doctype/payment_reconciliation/payment_reconciliation.js:9 erpnext:erpnext/erpnext/accounts/report/billed_items_to_be_received/billed_items_to_be_received.js:12
+frappe.xcall,27,25,0,0,52,erpnext:erpnext/erpnext/accounts/doctype/bank/bank.js:58 erpnext:erpnext/erpnext/erpnext_integrations/doctype/plaid_settings/plaid_settings.js:153 erpnext:erpnext/erpnext/manufacturing/doctype/work_order/work_order.js:482
+frappe.meta.get_docfield,47,3,0,0,50,erpnext:erpnext/erpnext/accounts/doctype/sales_invoice/sales_invoice.js:1181 erpnext:erpnext/erpnext/crm/doctype/opportunity/opportunity.js:238 erpnext:erpnext/erpnext/manufacturing/doctype/bom/bom.js:849
+frappe.run_serially,38,12,0,0,50,erpnext:erpnext/erpnext/accounts/doctype/bank_statement_import/bank_statement_import.js:314 erpnext:erpnext/erpnext/accounts/doctype/chart_of_accounts_importer/chart_of_accounts_importer.js:15 erpnext:erpnext/erpnext/accounts/doctype/dunning/dunning.js:160
+frappe.model.with_doctype,28,14,0,0,42,erpnext:erpnext/erpnext/accounts/doctype/accounting_dimension_filter/accounting_dimension_filter.js:33 erpnext:erpnext/erpnext/accounts/doctype/bank/bank.js:28 erpnext:erpnext/erpnext/accounts/doctype/bank_statement_import/bank_statement_import.js:280
+frappe.db,27,13,1,0,41,erpnext:erpnext/erpnext/accounts/doctype/bank_statement_import/bank_statement_import.js:218 erpnext:erpnext/erpnext/accounts/doctype/pos_closing_entry/pos_closing_entry.js:86 erpnext:erpnext/erpnext/accounts/doctype/pos_invoice/pos_invoice.js:60
+frappe.treeview_settings,26,12,2,0,40,erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:3 erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:16 erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:69
+frappe.prompt,38,1,0,0,39,erpnext:erpnext/erpnext/accounts/doctype/payment_entry/payment_entry.js:962 erpnext:erpnext/erpnext/accounts/doctype/payment_entry/payment_entry.js:1980 erpnext:erpnext/erpnext/buying/doctype/request_for_quotation/request_for_quotation.js:68
+frappe.model.get_new_doc,21,12,0,0,33,erpnext:erpnext/erpnext/buying/doctype/supplier/supplier.js:83 erpnext:erpnext/erpnext/buying/doctype/supplier/supplier.js:89 erpnext:erpnext/erpnext/buying/doctype/supplier/supplier.js:95
+frappe.meta.has_field,30,2,0,0,32,erpnext:erpnext/erpnext/accounts/doctype/accounting_dimension_filter/accounting_dimension_filter.js:36 erpnext:erpnext/erpnext/accounts/doctype/accounting_dimension_filter/accounting_dimension_filter.js:41 erpnext:erpnext/erpnext/public/js/controllers/buying.js:40
+frappe.model.add_child,25,6,0,0,31,erpnext:erpnext/erpnext/accounts/doctype/journal_entry/journal_entry.js:285 erpnext:erpnext/erpnext/accounts/doctype/journal_entry_template/journal_entry_template.js:70 erpnext:erpnext/erpnext/accounts/doctype/payment_request/payment_request.js:116
+frappe.datetime.nowdate,24,5,0,0,29,erpnext:erpnext/erpnext/accounts/doctype/pos_closing_entry/pos_closing_entry.js:28 erpnext:erpnext/erpnext/accounts/doctype/pos_opening_entry/pos_opening_entry.js:24 erpnext:erpnext/erpnext/accounts/doctype/purchase_invoice/purchase_invoice.js:267
+frappe.model.can_read,24,5,0,0,29,erpnext:erpnext/erpnext/projects/doctype/project/project.js:113 erpnext:erpnext/erpnext/projects/doctype/project/project.js:119 erpnext:erpnext/erpnext/projects/doctype/project/project.js:133
+frappe.new_doc,18,10,1,0,29,erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:148 erpnext:erpnext/erpnext/accounts/doctype/cost_center/cost_center_tree.js:33 erpnext:erpnext/erpnext/assets/doctype/location/location_tree.js:25
+frappe.utils.get_form_link,22,6,1,0,29,erpnext:erpnext/erpnext/accounts/doctype/bank_statement_import/bank_statement_import.js:500 erpnext:erpnext/erpnext/accounts/doctype/bank_statement_import/bank_statement_import.js:508 erpnext:erpnext/erpnext/accounts/doctype/payment_entry/payment_entry.js:1812
+frappe.utils.icon,29,0,0,0,29,erpnext:erpnext/erpnext/manufacturing/doctype/job_card/job_card.js:865 erpnext:erpnext/erpnext/manufacturing/doctype/job_card/job_card.js:904 erpnext:erpnext/erpnext/manufacturing/doctype/workstation/workstation.js:235
+frappe.ui.form.make_control,23,4,0,0,27,erpnext:erpnext/erpnext/accounts/doctype/chart_of_accounts_importer/chart_of_accounts_importer.js:174 erpnext:erpnext/erpnext/manufacturing/doctype/plant_floor/plant_floor.js:123 erpnext:erpnext/erpnext/manufacturing/doctype/plant_floor/plant_floor.js:142
+frappe.render_template,12,14,0,0,26,erpnext:erpnext/erpnext/accounts/doctype/opening_invoice_creation_tool/opening_invoice_creation_tool.js:144 erpnext:erpnext/erpnext/manufacturing/doctype/plant_floor/plant_floor.js:192 erpnext:erpnext/erpnext/manufacturing/doctype/workstation/workstation.js:108
+frappe.datetime.add_days,22,3,0,0,25,erpnext:erpnext/erpnext/accounts/doctype/bank_guarantee/bank_guarantee.js:67 erpnext:erpnext/erpnext/accounts/doctype/bank_guarantee/bank_guarantee.js:71 erpnext:erpnext/erpnext/accounts/doctype/bank_reconciliation_tool/bank_reconciliation_tool.js:151
+frappe.format,24,0,0,0,24,erpnext:erpnext/erpnext/accounts/report/balance_sheet/balance_sheet.html:208 erpnext:erpnext/erpnext/accounts/report/cash_flow/cash_flow.html:208 erpnext:erpnext/erpnext/accounts/report/financial_statements.html:75
+frappe.realtime.on,17,5,2,0,24,erpnext:erpnext/erpnext/accounts/doctype/bank_statement_import/bank_statement_import.js:17 erpnext:erpnext/erpnext/accounts/doctype/bank_statement_import/bank_statement_import.js:25 erpnext:erpnext/erpnext/accounts/doctype/bank_statement_import/bank_statement_import_list.js:5
+frappe.dom.unfreeze,19,4,0,0,23,erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:374 erpnext:erpnext/erpnext/accounts/doctype/cheque_print_template/cheque_print_template.js:97 erpnext:erpnext/erpnext/accounts/doctype/cost_center/cost_center.js:93
+frappe.datetime.system_datetime,22,0,0,0,22,erpnext:erpnext/erpnext/manufacturing/doctype/job_card/job_card.js:584 erpnext:erpnext/erpnext/manufacturing/doctype/job_card/job_card.js:939 erpnext:erpnext/erpnext/manufacturing/doctype/job_card/job_card.js:943
+frappe.ui.badge.html,22,0,0,0,22,erpnext:erpnext/erpnext/manufacturing/doctype/work_order/work_order.js:1562 erpnext:erpnext/erpnext/manufacturing/doctype/work_order/work_order.js:1623 erpnext:erpnext/erpnext/projects/doctype/project/project.js:194
+frappe.datetime.get_datetime_as_string,20,1,0,0,21,erpnext:erpnext/erpnext/accounts/doctype/pos_closing_entry/pos_closing_entry.js:104 erpnext:erpnext/erpnext/accounts/doctype/pos_closing_entry/pos_closing_entry.js:105 erpnext:erpnext/erpnext/accounts/report/accounts_payable/accounts_payable.html:223
+frappe.model.with_doc,19,2,0,0,21,erpnext:erpnext/erpnext/accounts/doctype/bank_statement_import/bank_statement_import.js:21 erpnext:erpnext/erpnext/accounts/doctype/ledger_merge/ledger_merge.js:9 erpnext:erpnext/erpnext/accounts/doctype/purchase_invoice/purchase_invoice.js:232
+frappe.require,16,5,0,0,21,erpnext:erpnext/erpnext/accounts/doctype/bank_reconciliation_tool/bank_reconciliation_tool.js:46 erpnext:erpnext/erpnext/accounts/doctype/bank_reconciliation_tool/bank_reconciliation_tool.js:180 erpnext:erpnext/erpnext/accounts/doctype/bank_statement_import/bank_statement_import.js:366
+frappe.utils.play_sound,21,0,0,0,21,erpnext:erpnext/erpnext/edi/doctype/code_list/code_list.js:33 erpnext:erpnext/erpnext/public/js/call_popup/call_popup.js:10 erpnext:erpnext/erpnext/public/js/call_popup/call_popup.js:67
+frappe.model.get_doc,20,0,0,0,20,erpnext:erpnext/erpnext/accounts/doctype/purchase_invoice/purchase_invoice.js:233 erpnext:erpnext/erpnext/accounts/report/consolidated_financial_statement/consolidated_financial_statement.js:168 erpnext:erpnext/erpnext/accounts/report/consolidated_trial_balance/consolidated_trial_balance.js:29
+frappe.query_report.toggle_filter_display,20,0,0,0,20,erpnext:erpnext/erpnext/accounts/report/accounts_payable/accounts_payable.js:102 erpnext:erpnext/erpnext/accounts/report/accounts_payable_summary/accounts_payable_summary.js:74 erpnext:erpnext/erpnext/accounts/report/accounts_receivable/accounts_receivable.js:57
+frappe.dom.freeze,16,3,0,0,19,erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:360 erpnext:erpnext/erpnext/accounts/doctype/cheque_print_template/cheque_print_template.js:75 erpnext:erpnext/erpnext/accounts/doctype/cost_center/cost_center.js:82
+frappe.session.user,12,7,0,0,19,erpnext:erpnext/erpnext/accounts/doctype/cashier_closing/cashier_closing.js:7 erpnext:erpnext/erpnext/accounts/doctype/pos_opening_entry/pos_opening_entry.js:9 erpnext:erpnext/erpnext/buying/doctype/purchase_order/purchase_order.js:708
+frappe.scrub,16,2,0,0,18,erpnext:erpnext/erpnext/accounts/doctype/pricing_rule/pricing_rule.js:21 erpnext:erpnext/erpnext/public/js/bank_reconciliation_tool/dialog_manager.js:295 erpnext:erpnext/erpnext/public/js/bom_creator/link_field.js:27
+frappe.dynamic_link,17,0,0,0,17,erpnext:erpnext/erpnext/accounts/doctype/bank_account/bank_account.js:22 erpnext:erpnext/erpnext/accounts/doctype/dunning/dunning.js:83 erpnext:erpnext/erpnext/crm/doctype/opportunity/opportunity.js:152
+frappe.model.round_floats_in,17,0,0,0,17,erpnext:erpnext/erpnext/manufacturing/doctype/blanket_order/blanket_order.js:262 erpnext:erpnext/erpnext/manufacturing/doctype/bom/bom.js:851 erpnext:erpnext/erpnext/public/js/controllers/buying.js:242
+frappe.query_report.filters,17,0,0,0,17,erpnext:erpnext/erpnext/accounts/report/accounts_payable/accounts_payable.js:114 erpnext:erpnext/erpnext/accounts/report/accounts_payable_summary/accounts_payable_summary.js:86 erpnext:erpnext/erpnext/accounts/report/accounts_receivable/accounts_receivable.js:69
+frappe.boot.sysdefaults.default_ageing_range,16,0,0,0,16,erpnext:erpnext/erpnext/accounts/report/accounts_payable/accounts_payable.js:188 erpnext:erpnext/erpnext/accounts/report/accounts_payable/accounts_payable.js:189 erpnext:erpnext/erpnext/accounts/report/accounts_payable_summary/accounts_payable_summary.js:132
+frappe.get_meta,11,5,0,0,16,erpnext:erpnext/banking/src/lib/namespace/sync.js:65 erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:193 erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:201
+frappe.meta.get_label,16,0,0,0,16,erpnext:erpnext/erpnext/manufacturing/page/bom_comparison_tool/bom_comparison_tool.js:98 erpnext:erpnext/erpnext/manufacturing/page/bom_comparison_tool/bom_comparison_tool.js:149 erpnext:erpnext/erpnext/public/js/controllers/buying.js:274
+frappe.tour,12,4,0,0,16,erpnext:erpnext/erpnext/buying/doctype/buying_settings/buying_settings.js:58 erpnext:erpnext/erpnext/manufacturing/doctype/bom/bom.js:1195 erpnext:erpnext/erpnext/manufacturing/doctype/manufacturing_settings/manufacturing_settings.js:15
+frappe.model.clear_doc,15,0,0,0,15,erpnext:erpnext/banking/src/lib/namespace/sync.js:56 erpnext:erpnext/erpnext/accounts/doctype/bank_statement_import/bank_statement_import.js:20 erpnext:erpnext/erpnext/accounts/doctype/ledger_merge/ledger_merge.js:8
+frappe.realtime.off,4,5,6,0,15,erpnext:erpnext/erpnext/manufacturing/doctype/plant_floor/plant_floor.js:70 erpnext:erpnext/erpnext/public/js/call_popup/call_popup.js:99 erpnext:erpnext/erpnext/public/js/call_popup/call_popup.js:100
+frappe.boot.party_account_types,14,0,0,0,14,erpnext:erpnext/erpnext/accounts/doctype/bank_transaction/bank_transaction.js:9 erpnext:erpnext/erpnext/accounts/doctype/exchange_rate_revaluation/exchange_rate_revaluation.js:9 erpnext:erpnext/erpnext/accounts/doctype/party_link/party_link.js:15
+frappe.db.get_doc,9,5,0,0,14,erpnext:erpnext/erpnext/accounts/doctype/journal_entry/journal_entry.js:264 erpnext:erpnext/erpnext/accounts/doctype/pos_invoice/pos_invoice.js:351 erpnext:erpnext/erpnext/accounts/doctype/pos_opening_entry/pos_opening_entry.js:44
+frappe.datetime.now_date,6,7,0,0,13,erpnext:erpnext/erpnext/selling/page/point_of_sale/pos_controller.js:315 erpnext:erpnext/erpnext/stock/doctype/serial_no/serial_no.js:36 erpnext:erpnext/erpnext/stock/report/delayed_item_report/delayed_item_report.js:25
+frappe.db.get_single_value,9,3,1,0,13,erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:122 erpnext:erpnext/erpnext/accounts/doctype/bank/bank.js:52 erpnext:erpnext/erpnext/accounts/doctype/budget/budget.js:26
+frappe.pages,13,0,0,0,13,erpnext:erpnext/erpnext/manufacturing/doctype/bom/bom_tree.js:33 erpnext:erpnext/erpnext/manufacturing/doctype/bom/bom_tree.js:34 erpnext:erpnext/erpnext/manufacturing/page/bom_comparison_tool/bom_comparison_tool.js:1
+frappe.contacts.render_address_and_contact,12,0,0,0,12,erpnext:erpnext/erpnext/accounts/doctype/bank/bank.js:15 erpnext:erpnext/erpnext/accounts/doctype/bank_account/bank_account.js:29 erpnext:erpnext/erpnext/accounts/doctype/shareholder/shareholder.js:16
+frappe.datetime.str_to_obj,3,9,0,0,12,erpnext:erpnext/erpnext/public/js/stock_analytics.js:155 erpnext:erpnext/erpnext/public/js/stock_analytics.js:156 erpnext:erpnext/erpnext/public/js/stock_analytics.js:166
+frappe.model.can_write,12,0,0,0,12,erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:337 erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:386 erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:403
+frappe.views.calendar,7,5,0,0,12,erpnext:erpnext/erpnext/assets/doctype/asset_maintenance_log/asset_maintenance_log_calendar.js:4 erpnext:erpnext/erpnext/manufacturing/doctype/job_card/job_card_calendar.js:1 erpnext:erpnext/erpnext/manufacturing/doctype/work_order/work_order_calendar.js:4
+frappe.contacts.clear_address_and_contact,11,0,0,0,11,erpnext:erpnext/erpnext/accounts/doctype/bank/bank.js:12 erpnext:erpnext/erpnext/accounts/doctype/bank_account/bank_account.js:27 erpnext:erpnext/erpnext/accounts/doctype/shareholder/shareholder.js:10
+frappe.user_defaults,11,0,0,0,11,erpnext:erpnext/erpnext/public/js/controllers/transaction.js:223 erpnext:erpnext/erpnext/public/js/controllers/transaction.js:370 erpnext:erpnext/erpnext/public/js/controllers/transaction.js:881
+frappe.datetime.get_diff,8,2,0,0,10,erpnext:erpnext/erpnext/accounts/doctype/purchase_invoice/purchase_invoice.js:267 erpnext:erpnext/erpnext/accounts/doctype/purchase_invoice/purchase_invoice_list.js:28 erpnext:erpnext/erpnext/buying/report/supplier_quotation_comparison/supplier_quotation_comparison.js:122
+frappe.datetime.now_datetime,9,1,0,0,10,erpnext:erpnext/erpnext/accounts/doctype/pos_closing_entry/pos_closing_entry.js:12 erpnext:erpnext/erpnext/accounts/doctype/pos_opening_entry/pos_opening_entry.js:8 erpnext:erpnext/erpnext/assets/doctype/asset_repair/asset_repair.js:120
+frappe.defaults.get_global_default,10,0,0,0,10,erpnext:erpnext/erpnext/projects/doctype/activity_type/activity_type.js:5 erpnext:erpnext/erpnext/projects/doctype/timesheet/timesheet.js:153 erpnext:erpnext/erpnext/projects/doctype/timesheet/timesheet.js:431
+frappe.model.scrub,10,0,0,0,10,erpnext:erpnext/erpnext/accounts/doctype/payment_entry/payment_entry.js:1239 erpnext:erpnext/erpnext/public/js/controllers/transaction.js:176 erpnext:erpnext/erpnext/public/js/controllers/transaction.js:1365
+frappe.query_report.refresh,10,0,0,0,10,erpnext:erpnext/erpnext/accounts/report/budget_variance_report/budget_variance_report.js:88 erpnext:erpnext/erpnext/accounts/report/consolidated_financial_statement/consolidated_financial_statement.js:37 erpnext:erpnext/erpnext/accounts/report/deferred_revenue_and_expense/deferred_revenue_and_expense.js:37
+frappe.ui.button.html,10,0,0,0,10,erpnext:erpnext/erpnext/manufacturing/doctype/work_order/work_order.js:1777 erpnext:erpnext/erpnext/public/js/bom_creator/bom_tree.js:109 erpnext:erpnext/erpnext/public/js/bom_creator/bom_tree.js:242
+frappe.boot.user.can_create.indexOf,9,0,0,0,9,erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:150 erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:294 erpnext:erpnext/erpnext/accounts/doctype/cost_center/cost_center_tree.js:35
+frappe.datetime.month_start,7,2,0,0,9,erpnext:erpnext/erpnext/accounts/doctype/bank_clearance/bank_clearance.js:32 erpnext:erpnext/erpnext/projects/report/timesheet_billing_summary/timesheet_billing_summary.js:30 erpnext:erpnext/erpnext/projects/report/timesheet_billing_summary/timesheet_billing_summary.js:36
+frappe.db.get_link_options,6,3,0,0,9,erpnext:erpnext/erpnext/projects/doctype/project/project.js:475 erpnext:erpnext/erpnext/public/js/purchase_trends_filters.js:62 erpnext:erpnext/erpnext/public/js/sales_trends_filters.js:62
+frappe.flags.dialog_set,9,0,0,0,9,erpnext:erpnext/erpnext/public/js/controllers/transaction.js:679 erpnext:erpnext/erpnext/public/js/controllers/transaction.js:773 erpnext:erpnext/erpnext/public/js/controllers/transaction.js:963
+frappe.flags.hide_serial_batch_dialog,9,0,0,0,9,erpnext:erpnext/erpnext/public/js/controllers/transaction.js:46 erpnext:erpnext/erpnext/public/js/controllers/transaction.js:950 erpnext:erpnext/erpnext/public/js/controllers/transaction.js:959
+frappe.get_abbr,9,0,0,0,9,erpnext:erpnext/erpnext/public/js/templates/item_selector.html:27 erpnext:erpnext/erpnext/public/js/templates/visual_plant_floor_template.html:14 erpnext:erpnext/erpnext/public/js/utils/item_selector.js:108
+frappe.get_route,5,4,0,0,9,erpnext:erpnext/erpnext/accounts/doctype/sales_invoice/sales_invoice.js:225 erpnext:erpnext/erpnext/manufacturing/doctype/bom/bom_tree.js:32 erpnext:erpnext/erpnext/manufacturing/doctype/bom/bom_tree.js:32
+frappe.ui.form.Controller,9,0,0,0,9,erpnext:erpnext/erpnext/accounts/doctype/journal_entry/journal_entry.js:305 erpnext:erpnext/erpnext/accounts/doctype/payment_reconciliation/payment_reconciliation.js:6 erpnext:erpnext/erpnext/crm/doctype/lead/lead.js:8
+frappe.datetime.global_date_format,7,1,0,0,8,erpnext:erpnext/erpnext/public/js/templates/crm_activities.html:51 erpnext:erpnext/erpnext/public/js/templates/crm_activities.html:89 erpnext:erpnext/erpnext/public/js/templates/crm_activities.html:134
+frappe.dynamic_link.fieldname,8,0,0,0,8,erpnext:erpnext/erpnext/public/js/queries.js:60 erpnext:erpnext/erpnext/public/js/queries.js:61 erpnext:erpnext/erpnext/public/js/queries.js:64
+frappe.model.get_value,5,3,0,0,8,erpnext:erpnext/erpnext/accounts/report/consolidated_financial_statement/consolidated_financial_statement.js:66 erpnext:erpnext/erpnext/accounts/report/consolidated_financial_statement/consolidated_financial_statement.js:90 erpnext:erpnext/erpnext/public/js/controllers/buying.js:423
+frappe.model.validate_missing,4,4,0,0,8,erpnext:erpnext/erpnext/accounts/doctype/journal_entry/journal_entry.js:348 erpnext:erpnext/erpnext/accounts/doctype/journal_entry/journal_entry.js:369 erpnext:erpnext/erpnext/accounts/doctype/journal_entry/journal_entry.js:376
+frappe.perm.has_perm,6,2,0,0,8,erpnext:erpnext/erpnext/projects/doctype/project/project.js:437 erpnext:erpnext/erpnext/setup/doctype/company/company.js:120 erpnext:erpnext/erpnext/setup/doctype/company/company.js:130
+frappe.query_report.get_filter,4,4,0,0,8,erpnext:erpnext/erpnext/accounts/report/accounts_payable/accounts_payable.js:98 erpnext:erpnext/erpnext/accounts/report/general_ledger/general_ledger.js:253 erpnext:erpnext/erpnext/buying/report/purchase_analytics/purchase_analytics.js:14
+frappe.ui.EmbeddedList,7,1,0,0,8,erpnext:erpnext/erpnext/manufacturing/doctype/work_order/work_order.js:1501 erpnext:erpnext/erpnext/projects/doctype/project/project.js:164 erpnext:erpnext/erpnext/projects/doctype/project/project.js:656
+frappe.ui.button,7,1,0,0,8,erpnext:erpnext/erpnext/accounts/doctype/chart_of_accounts_importer/chart_of_accounts_importer.js:212 erpnext:erpnext/erpnext/manufacturing/doctype/job_card/job_card.js:285 erpnext:erpnext/erpnext/public/js/customer_overview.js:166
+frappe.datetime.now_time,7,0,0,0,7,erpnext:erpnext/erpnext/accounts/doctype/pos_closing_entry/pos_closing_entry.js:31 erpnext:erpnext/erpnext/projects/doctype/project_update/project_update.js:12 erpnext:erpnext/erpnext/public/js/controllers/stock_controller.js:90
+frappe.datetime.obj_to_user,7,0,0,0,7,erpnext:erpnext/erpnext/accounts/doctype/cheque_print_template/cheque_print_template.js:36 erpnext:erpnext/erpnext/public/js/templates/crm_activities.html:137 erpnext:erpnext/erpnext/public/js/templates/crm_activities.html:137
+frappe.query_report.data,7,0,0,0,7,erpnext:erpnext/erpnext/manufacturing/report/material_requirements_planning_report/material_requirements_planning_report.js:133 erpnext:erpnext/erpnext/stock/report/incorrect_serial_and_batch_bundle/incorrect_serial_and_batch_bundle.js:31 erpnext:erpnext/erpnext/stock/report/stock_and_account_value_comparison/stock_and_account_value_comparison.js:101
+frappe.query_report.datatable.rowmanager.getCheckedRows,7,0,0,0,7,erpnext:erpnext/erpnext/manufacturing/report/material_requirements_planning_report/material_requirements_planning_report.js:132 erpnext:erpnext/erpnext/stock/report/incorrect_serial_and_batch_bundle/incorrect_serial_and_batch_bundle.js:30 erpnext:erpnext/erpnext/stock/report/stock_and_account_value_comparison/stock_and_account_value_comparison.js:100
+frappe.sys_defaults.disable_rounded_total,7,0,0,0,7,erpnext:erpnext/erpnext/public/js/controllers/buying.js:43 erpnext:erpnext/erpnext/public/js/controllers/taxes_and_totals.js:940 erpnext:erpnext/erpnext/public/js/controllers/taxes_and_totals.js:941
+frappe.ui.empty_state,6,1,0,0,7,erpnext:erpnext/erpnext/manufacturing/doctype/work_order/work_order.js:1509 erpnext:erpnext/erpnext/public/js/customer_overview.js:211 erpnext:erpnext/erpnext/public/js/party_overview.js:241
+frappe.ui.keys.add_shortcut,7,0,0,0,7,erpnext:erpnext/erpnext/selling/page/point_of_sale/pos_item_cart.js:259 erpnext:erpnext/erpnext/selling/page/point_of_sale/pos_item_cart.js:277 erpnext:erpnext/erpnext/selling/page/point_of_sale/pos_item_selector.js:401
+frappe.ui.keys.on,7,0,0,0,7,erpnext:erpnext/erpnext/selling/page/point_of_sale/pos_item_cart.js:249 erpnext:erpnext/erpnext/selling/page/point_of_sale/pos_item_cart.js:269 erpnext:erpnext/erpnext/selling/page/point_of_sale/pos_item_cart.js:285
+frappe.ui.make_app_page,7,0,0,0,7,erpnext:erpnext/erpnext/manufacturing/page/bom_comparison_tool/bom_comparison_tool.js:2 erpnext:erpnext/erpnext/manufacturing/page/visual_plant_floor/visual_plant_floor.js:2 erpnext:erpnext/erpnext/selling/page/point_of_sale/point_of_sale.js:4
+frappe.DataTable,4,2,0,0,6,erpnext:erpnext/erpnext/assets/doctype/asset/asset.js:421 erpnext:erpnext/erpnext/public/js/bank_reconciliation_tool/data_table_manager.js:138 erpnext:erpnext/erpnext/public/js/bank_reconciliation_tool/dialog_manager.js:243
+frappe.flags.from_set_salvage_value_percentage_or_expected_value_after_useful_life,6,0,0,0,6,erpnext:erpnext/erpnext/assets/doctype/asset/asset.js:886 erpnext:erpnext/erpnext/assets/doctype/asset/asset.js:897 erpnext:erpnext/erpnext/assets/doctype/asset/asset.js:899
+frappe.flags.trigger_from_barcode_scanner,6,0,0,0,6,erpnext:erpnext/erpnext/public/js/controllers/transaction.js:685 erpnext:erpnext/erpnext/public/js/controllers/transaction.js:943 erpnext:erpnext/erpnext/public/js/utils/barcode_scanner.js:4
+frappe.hide_progress,0,0,6,0,6,crm:crm/crm/domain_enrichment/doctype/crm_enrichment_run/crm_enrichment_run.js:38 crm:crm/crm/domain_enrichment/doctype/crm_enrichment_run/crm_enrichment_run.js:45 crm:crm/crm/domain_enrichment/doctype/crm_enrichment_run/crm_enrichment_run.js:61
+frappe.meta.get_docfields,6,0,0,0,6,erpnext:erpnext/erpnext/manufacturing/page/bom_comparison_tool/bom_comparison_tool.js:179 erpnext:erpnext/erpnext/public/js/controllers/transaction.js:2032 erpnext:erpnext/erpnext/public/js/queries.js:212
+frappe.model.clear_table,3,3,0,0,6,erpnext:erpnext/erpnext/accounts/doctype/exchange_rate_revaluation/exchange_rate_revaluation.js:73 erpnext:erpnext/erpnext/accounts/doctype/journal_entry/journal_entry.js:265 erpnext:erpnext/erpnext/accounts/doctype/journal_entry_template/journal_entry_template.js:109
+frappe.ready,5,1,0,0,6,erpnext:erpnext/erpnext/projects/web_form/tasks/tasks.js:1 erpnext:erpnext/erpnext/support/web_form/issues/issues.js:1 erpnext:erpnext/erpnext/templates/pages/projects.js:1
+frappe.ui.alert,6,0,0,0,6,erpnext:erpnext/erpnext/stock/page/valuation_rate_breakdown/valuation_rate_breakdown.js:216 erpnext:erpnext/erpnext/stock/page/valuation_rate_breakdown/valuation_rate_breakdown.js:393 erpnext:erpnext/erpnext/stock/page/valuation_rate_breakdown/valuation_rate_breakdown.js:402
+frappe.ui.form.is_saving,6,0,0,0,6,erpnext:erpnext/erpnext/selling/doctype/sales_order/sales_order.js:1880 erpnext:erpnext/erpnext/selling/doctype/sales_order/sales_order.js:1888 erpnext:erpnext/erpnext/stock/doctype/delivery_note/delivery_note.js:434
+frappe.ui.form.make_quick_entry,5,1,0,0,6,erpnext:erpnext/erpnext/manufacturing/doctype/plant_floor/plant_floor.js:16 erpnext:erpnext/erpnext/projects/doctype/project/project.js:369 erpnext:erpnext/erpnext/projects/doctype/project/project.js:1004
+frappe.ui.stat_cards,3,3,0,0,6,erpnext:erpnext/erpnext/public/js/party_overview.js:280 erpnext:erpnext/erpnext/public/js/party_overview.js:418 erpnext:erpnext/erpnext/public/js/party_overview.js:434
+frappe.utils.guess_colour,4,2,0,0,6,erpnext:erpnext/erpnext/crm/doctype/lead/lead_list.js:5 erpnext:erpnext/erpnext/crm/doctype/opportunity/opportunity_list.js:6 erpnext:erpnext/erpnext/projects/doctype/project/project_list.js:12
+frappe.validated,3,3,0,0,6,erpnext:erpnext/erpnext/accounts/doctype/payment_entry/payment_entry.js:1590 erpnext:erpnext/erpnext/accounts/doctype/period_closing_voucher/period_closing_voucher.js:66 erpnext:erpnext/erpnext/public/js/controllers/accounts.js:124
+frappe.boot.current_fiscal_year,5,0,0,0,5,erpnext:erpnext/erpnext/public/js/utils.js:557 erpnext:erpnext/erpnext/public/js/utils.js:558 erpnext:erpnext/erpnext/public/js/utils.js:559
+frappe.dashboards.chart_sources,3,2,0,0,5,erpnext:erpnext/erpnext/accounts/dashboard_chart_source/account_balance_timeline/account_balance_timeline.js:3 erpnext:erpnext/erpnext/stock/dashboard_chart_source/stock_value_by_item_group/stock_value_by_item_group.js:3 erpnext:erpnext/erpnext/stock/dashboard_chart_source/warehouse_wise_stock_value/warehouse_wise_stock_value.js:3
+frappe.datetime.get_time,5,0,0,0,5,erpnext:erpnext/erpnext/public/js/templates/crm_activities.html:140 erpnext:erpnext/erpnext/public/js/templates/crm_activities.html:143 erpnext:erpnext/erpnext/public/js/templates/crm_activities.html:186
+frappe.desk.eventParticipants,5,0,0,0,5,erpnext:erpnext/erpnext/public/js/event.js:18 erpnext:erpnext/erpnext/public/js/event.js:26 erpnext:erpnext/erpnext/public/js/event.js:34
+frappe.meta.docfield_map,5,0,0,0,5,erpnext:erpnext/erpnext/accounts/doctype/purchase_invoice/purchase_invoice.js:502 erpnext:erpnext/erpnext/accounts/doctype/sales_invoice/sales_invoice.js:995 erpnext:erpnext/erpnext/setup/doctype/currency_exchange/currency_exchange.js:27
+frappe.meta.get_translated_label,5,0,0,0,5,erpnext:erpnext/erpnext/public/js/utils/party.js:189 erpnext:erpnext/erpnext/public/js/utils/party.js:244 erpnext:erpnext/erpnext/public/js/utils/party.js:428
+frappe.model,5,0,0,0,5,erpnext:erpnext/banking/src/lib/namespace/sync.js:3 erpnext:erpnext/erpnext/assets/doctype/asset/asset.js:863 erpnext:erpnext/erpnext/manufacturing/doctype/bom/bom.js:1279
+frappe.model.set_default_values,5,0,0,0,5,erpnext:erpnext/erpnext/accounts/doctype/journal_entry/journal_entry.js:315 erpnext:erpnext/erpnext/accounts/doctype/journal_entry/journal_entry.js:317 erpnext:erpnext/erpnext/accounts/doctype/journal_entry_template/journal_entry_template.js:22
+frappe.ui.badge,5,0,0,0,5,erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:66 erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:76 erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:81
+frappe.user.has_role,3,0,2,0,5,erpnext:erpnext/erpnext/accounts/doctype/cheque_print_template/cheque_print_template.js:9 erpnext:erpnext/erpnext/setup/doctype/company/company.js:174 erpnext:erpnext/erpnext/stock/report/stock_and_account_value_comparison/stock_and_account_value_comparison.js:79
+frappe.utils.comma_and,2,3,0,0,5,erpnext:erpnext/erpnext/accounts/doctype/journal_entry/journal_entry.js:148 erpnext:erpnext/erpnext/public/js/controllers/transaction.js:1520 hrms:hrms/hrms/hr/doctype/goal/goal_list.js:110
+frappe.utils.html2text,5,0,0,0,5,erpnext:erpnext/erpnext/buying/doctype/supplier/supplier.js:232 erpnext:erpnext/erpnext/public/js/templates/crm_activities.html:5 erpnext:erpnext/erpnext/public/js/utils/sales_common.js:466
+frappe.utils.is_mac,5,0,0,0,5,erpnext:erpnext/erpnext/selling/page/point_of_sale/pos_item_cart.js:244 erpnext:erpnext/erpnext/selling/page/point_of_sale/pos_item_cart.js:257 erpnext:erpnext/erpnext/selling/page/point_of_sale/pos_item_selector.js:399
+frappe.after_ajax,3,1,0,0,4,erpnext:erpnext/erpnext/accounts/doctype/payment_entry/payment_entry.js:1302 erpnext:erpnext/erpnext/public/js/controllers/transaction.js:645 erpnext:erpnext/erpnext/public/js/controllers/transaction.js:652
+frappe.boot.user.in_create.includes,4,0,0,0,4,erpnext:erpnext/erpnext/accounts/doctype/purchase_invoice/purchase_invoice.js:149 erpnext:erpnext/erpnext/accounts/doctype/sales_invoice/sales_invoice.js:145 erpnext:erpnext/erpnext/buying/doctype/purchase_order/purchase_order.js:435
+frappe.datetime.get_day_diff,4,0,0,0,4,erpnext:erpnext/erpnext/manufacturing/report/material_requirements_planning_report/material_requirements_planning_report.js:116 erpnext:erpnext/erpnext/public/js/controllers/transaction.js:1544 erpnext:erpnext/erpnext/selling/doctype/sales_order/sales_order.js:1587
+frappe.datetime.month_end,2,2,0,0,4,erpnext:erpnext/erpnext/accounts/doctype/bank_clearance/bank_clearance.js:33 erpnext:erpnext/erpnext/stock/report/item_wise_consumption/item_wise_consumption.js:25 hrms:hrms/hrms/hr/doctype/goal/goal_tree.js:92
+frappe.datetime.year_start,3,1,0,0,4,erpnext:erpnext/erpnext/accounts/doctype/fiscal_year/fiscal_year.js:7 erpnext:erpnext/erpnext/manufacturing/report/process_loss_report/process_loss_report.js:33 erpnext:erpnext/erpnext/stock/report/cogs_by_item_group/cogs_by_item_group.js:19
+frappe.flags.allocate_payment_amount,4,0,0,0,4,erpnext:erpnext/erpnext/accounts/doctype/payment_entry/payment_entry.js:267 erpnext:erpnext/erpnext/accounts/doctype/payment_entry/payment_entry.js:965 erpnext:erpnext/erpnext/accounts/doctype/payment_entry/payment_entry.js:1047
+frappe.flags.round_row_wise_tax,4,0,0,0,4,erpnext:erpnext/erpnext/public/js/controllers/taxes_and_totals.js:368 erpnext:erpnext/erpnext/public/js/controllers/taxes_and_totals.js:419 erpnext:erpnext/erpnext/public/js/controllers/taxes_and_totals.js:587
+frappe.io,2,0,2,0,4,erpnext:erpnext/erpnext/public/js/sidebar_banners.js:18 erpnext:erpnext/erpnext/public/js/sidebar_banners.js:34 crm:crm/frontend/src/components/Modals/AboutModal.vue:54
+frappe.model.add_to_locals,4,0,0,0,4,erpnext:erpnext/banking/src/hooks/useDocType.ts:17 erpnext:erpnext/banking/src/lib/namespace/sync.js:24 erpnext:erpnext/banking/src/lib/namespace/sync.js:78
+frappe.model.docinfo,4,0,0,0,4,erpnext:erpnext/banking/src/lib/namespace/sync.js:39 erpnext:erpnext/banking/src/lib/namespace/sync.js:40 erpnext:erpnext/banking/src/lib/namespace/sync.js:42
+frappe.model.has_workflow,0,4,0,0,4,hrms:hrms/hrms/hr/doctype/expense_claim/expense_claim.js:570 hrms:hrms/hrms/hr/doctype/leave_application/leave_application.js:106 hrms:hrms/hrms/hr/doctype/leave_application/leave_application.js:284
+frappe.query_report.chart.data,4,0,0,0,4,erpnext:erpnext/erpnext/buying/report/purchase_analytics/purchase_analytics.js:141 erpnext:erpnext/erpnext/selling/report/sales_analytics/sales_analytics.js:155 erpnext:erpnext/erpnext/stock/report/stock_analytics/stock_analytics.js:105
+frappe.query_report.get_filter_values,4,0,0,0,4,erpnext:erpnext/erpnext/stock/report/stock_and_account_value_comparison/stock_and_account_value_comparison.js:70 erpnext:erpnext/erpnext/stock/report/stock_and_account_value_comparison/stock_and_account_value_comparison.js:89 erpnext:erpnext/erpnext/stock/report/stock_ledger_invariant_check/stock_ledger_invariant_check.js:82
+frappe.query_report.raw_chart_data,4,0,0,0,4,erpnext:erpnext/erpnext/buying/report/purchase_analytics/purchase_analytics.js:164 erpnext:erpnext/erpnext/selling/report/sales_analytics/sales_analytics.js:182 erpnext:erpnext/erpnext/stock/report/stock_analytics/stock_analytics.js:135
+frappe.route_hooks.after_submit,4,0,0,0,4,erpnext:erpnext/erpnext/manufacturing/doctype/work_order/work_order.js:695 erpnext:erpnext/erpnext/public/js/controllers/transaction.js:1138 erpnext:erpnext/erpnext/stock/doctype/stock_entry/stock_entry.js:1634
+frappe.show_progress,0,0,4,0,4,crm:crm/crm/domain_enrichment/doctype/crm_enrichment_run/crm_enrichment_run.js:22 crm:crm/crm/domain_enrichment/doctype/crm_enrichment_run/crm_enrichment_run.js:34 crm:crm/crm/public/js/domain_enrichment.js:29
+frappe.ui.FileUploader,4,0,0,0,4,erpnext:erpnext/erpnext/edi/doctype/code_list/code_list_import.js:9 erpnext:erpnext/erpnext/public/js/bom_creator/bom_tree.js:430 erpnext:erpnext/erpnext/public/js/bom_creator/bom_tree.js:446
+frappe.ui.NamingSeriesController,4,0,0,0,4,erpnext:erpnext/erpnext/accounts/doctype/accounts_settings/accounts_settings.js:13 erpnext:erpnext/erpnext/buying/doctype/buying_settings/buying_settings.js:6 erpnext:erpnext/erpnext/selling/doctype/selling_settings/selling_settings.js:6
+frappe.ui.Tree,4,0,0,0,4,erpnext:erpnext/erpnext/accounts/doctype/chart_of_accounts_importer/chart_of_accounts_importer.js:156 erpnext:erpnext/erpnext/accounts/doctype/chart_of_accounts_importer/chart_of_accounts_importer.js:229 erpnext:erpnext/erpnext/accounts/doctype/financial_report_template/financial_report_template.js:250
+frappe.ui.chart,4,0,0,0,4,erpnext:erpnext/erpnext/accounts/doctype/bisect_accounting_statements/bisect_accounting_statements.js:50 erpnext:erpnext/erpnext/public/js/party_overview.js:328 erpnext:erpnext/erpnext/public/js/party_overview.js:346
+frappe.ui.toast,4,0,0,0,4,erpnext:erpnext/erpnext/crm/doctype/lead/lead_kanban.js:11 erpnext:erpnext/erpnext/crm/doctype/opportunity/opportunity_kanban.js:11 erpnext:erpnext/erpnext/crm/doctype/opportunity/opportunity_kanban.js:22
+frappe.urllib.get_full_url,4,0,0,0,4,erpnext:erpnext/erpnext/accounts/doctype/process_statement_of_accounts/process_statement_of_accounts.js:29 erpnext:erpnext/erpnext/buying/doctype/request_for_quotation/request_for_quotation.js:130 erpnext:erpnext/erpnext/public/js/utils/serial_no_batch_selector.js:361
+frappe.utils.sum,4,0,0,0,4,erpnext:erpnext/erpnext/accounts/doctype/payment_entry/payment_entry.js:1219 erpnext:erpnext/erpnext/public/js/controllers/taxes_and_totals.js:829 erpnext:erpnext/erpnext/public/js/controllers/taxes_and_totals.js:1156
+frappe.views.trees,4,0,0,0,4,erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:304 erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:370 erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:426
+frappe.Chart,0,3,0,0,3,hrms:hrms/hrms/public/js/erpnext/employee_overview.js:411 hrms:hrms/hrms/public/js/erpnext/employee_overview.js:478 hrms:hrms/hrms/public/js/erpnext/employee_overview.js:517
+frappe.avatar,2,1,0,0,3,erpnext:erpnext/erpnext/public/js/templates/crm_activities.html:79 erpnext:erpnext/erpnext/public/js/templates/crm_notes.html:18 hrms:hrms/hrms/public/js/templates/feedback_history.html:9
+frappe.boot,3,0,0,0,3,erpnext:erpnext/banking/src/lib/currency.ts:3 erpnext:erpnext/banking/src/main.tsx:15 erpnext:erpnext/banking/src/main.tsx:17
+frappe.boot.docs,3,0,0,0,3,erpnext:erpnext/banking/src/main.tsx:22 erpnext:erpnext/banking/src/main.tsx:34 erpnext:erpnext/erpnext/public/js/utils.js:16
+frappe.boot.lang,3,0,0,0,3,erpnext:erpnext/erpnext/buying/doctype/request_for_quotation/request_for_quotation.js:118 erpnext:erpnext/erpnext/buying/doctype/request_for_quotation/request_for_quotation.js:136 erpnext:erpnext/erpnext/selling/page/point_of_sale/pos_past_order_summary.js:263
+frappe.boot.sysdefaults,3,0,0,0,3,erpnext:erpnext/banking/src/lib/currency.ts:5 erpnext:erpnext/erpnext/public/js/controllers/taxes_and_totals.js:232 erpnext:erpnext/erpnext/public/js/utils.js:542
+frappe.boot.sysdefaults.currency,3,0,0,0,3,erpnext:erpnext/banking/src/lib/currency.ts:8 erpnext:erpnext/erpnext/public/js/utils.js:11 erpnext:erpnext/erpnext/public/js/utils.js:12
+frappe.boot.sysdefaults.enable_operations_and_job_cards,3,0,0,0,3,erpnext:erpnext/erpnext/manufacturing/doctype/bom/bom.js:274 erpnext:erpnext/erpnext/manufacturing/doctype/bom_creator/bom_creator.js:46 erpnext:erpnext/erpnext/manufacturing/doctype/manufacturing_settings/manufacturing_settings.js:7
+frappe.boot.user.can_create.includes,3,0,0,0,3,erpnext:erpnext/erpnext/crm/doctype/lead/lead_list.js:11 erpnext:erpnext/erpnext/crm/doctype/prospect/prospect.js:6 erpnext:erpnext/erpnext/crm/doctype/prospect/prospect.js:18
+frappe.boot.user.can_read.indexOf,3,0,0,0,3,erpnext:erpnext/erpnext/accounts/doctype/account/account.js:108 erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:120 erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:311
+frappe.datetime.obj_to_str,1,2,0,0,3,erpnext:erpnext/erpnext/accounts/doctype/period_closing_voucher/period_closing_voucher.js:6 hrms:hrms/hrms/hr/doctype/attendance/attendance_list.js:49 hrms:hrms/hrms/hr/doctype/attendance/attendance_list.js:68
+frappe.db.get_list,2,1,0,0,3,erpnext:erpnext/erpnext/accounts/report/general_ledger/general_ledger.js:259 erpnext:erpnext/erpnext/selling/page/point_of_sale/pos_item_details.js:399 hrms:hrms/hrms/hr/doctype/employee_checkin/employee_checkin_list.js:109
+frappe.db.set_value,3,0,0,0,3,erpnext:erpnext/erpnext/projects/doctype/project/project.js:318 erpnext:erpnext/erpnext/public/js/bom_creator/design_view.js:473 erpnext:erpnext/erpnext/public/js/utils/crm_activities.js:105
+frappe.dynamic_link.doctype,3,0,0,0,3,erpnext:erpnext/erpnext/public/js/queries.js:73 erpnext:erpnext/erpnext/public/js/queries.js:106 erpnext:erpnext/erpnext/selling/doctype/quotation/quotation.js:237
+frappe.ellipsis,3,0,0,0,3,erpnext:erpnext/erpnext/selling/page/point_of_sale/pos_item_cart.js:685 erpnext:erpnext/erpnext/selling/page/point_of_sale/pos_item_selector.js:200 erpnext:erpnext/erpnext/selling/page/point_of_sale/pos_past_order_list.js:118
+frappe.flags.last_updated_element,3,0,0,0,3,erpnext:erpnext/erpnext/stock/doctype/quick_stock_balance/quick_stock_balance.js:48 erpnext:erpnext/erpnext/stock/doctype/quick_stock_balance/quick_stock_balance.js:54 erpnext:erpnext/erpnext/stock/doctype/quick_stock_balance/quick_stock_balance.js:67
+frappe.form.formatters.Date,2,1,0,0,3,erpnext:erpnext/erpnext/public/js/bank_reconciliation_tool/data_table_manager.js:43 erpnext:erpnext/erpnext/public/js/bank_reconciliation_tool/dialog_manager.js:193 hrms:hrms/hrms/hr/doctype/leave_allocation/leave_allocation.js:210
+frappe.form.link_formatters,3,0,0,0,3,erpnext:erpnext/erpnext/public/js/utils.js:1275 erpnext:erpnext/erpnext/public/js/utils.js:1279 erpnext:erpnext/erpnext/public/js/utils.js:1283
+frappe.get_indicator,3,0,0,0,3,erpnext:erpnext/erpnext/accounts/doctype/bank_statement_import/bank_statement_import.js:126 erpnext:erpnext/erpnext/manufacturing/doctype/work_order/work_order.js:1558 erpnext:erpnext/erpnext/projects/doctype/project/project.js:193
+frappe.kanban_v2.settings,3,0,0,0,3,erpnext:erpnext/erpnext/crm/doctype/lead/lead_kanban.js:4 erpnext:erpnext/erpnext/crm/doctype/opportunity/opportunity_kanban.js:4 erpnext:erpnext/erpnext/projects/doctype/task/task_kanban.js:1
+frappe.model.core_doctypes_list,3,0,0,0,3,erpnext:erpnext/erpnext/accounts/doctype/accounting_dimension/accounting_dimension.js:7 erpnext:erpnext/erpnext/stock/doctype/inventory_dimension/inventory_dimension.js:11 erpnext:erpnext/erpnext/support/doctype/service_level_agreement/service_level_agreement.js:117
+frappe.model.no_value_type.includes,0,3,0,0,3,hrms:hrms/hrms/public/js/utils/employee_quick_entry.js:83 hrms:hrms/hrms/public/js/utils/index.js:249 hrms:hrms/hrms/public/js/utils/telemetry.js:133
+frappe.model.remove_from_locals,3,0,0,0,3,erpnext:erpnext/erpnext/projects/doctype/task/task.js:69 erpnext:erpnext/erpnext/stock/doctype/stock_entry/stock_entry.js:1691 erpnext:erpnext/erpnext/stock/doctype/stock_entry/stock_entry.js:1695
+frappe.perm.is_visible,3,0,0,0,3,erpnext:erpnext/erpnext/templates/form_grid/item_grid.html:65 erpnext:erpnext/erpnext/templates/form_grid/item_grid.html:79 erpnext:erpnext/erpnext/templates/form_grid/item_grid.html:85
+frappe.phone_call.handler,3,0,0,0,3,erpnext:erpnext/erpnext/public/js/telephony.js:22 erpnext:erpnext/erpnext/public/js/telephony.js:36 erpnext:erpnext/erpnext/telephony/doctype/call_log/call_log.js:10
+frappe.report_dump.data,3,0,0,0,3,erpnext:erpnext/erpnext/public/js/stock_analytics.js:157 erpnext:erpnext/erpnext/public/js/stock_grid_report.js:113 erpnext:erpnext/erpnext/public/js/stock_grid_report.js:114
+frappe.telemetry,0,3,0,0,3,hrms:hrms/hrms/hr/doctype/job_offer/job_offer.js:124 hrms:hrms/hrms/public/js/utils/telemetry.js:78 hrms:hrms/hrms/public/js/utils/telemetry.js:199
+frappe.tests.make,3,0,0,0,3,erpnext:erpnext/erpnext/manufacturing/doctype/workstation/_test_workstation.js:13 erpnext:erpnext/erpnext/projects/doctype/project/project_timesheet.js:12 erpnext:erpnext/erpnext/projects/doctype/project/project_timesheet.js:68
+frappe.ui,2,1,0,0,3,erpnext:erpnext/erpnext/public/js/sales_order_proforma.js:325 erpnext:erpnext/erpnext/stock/doctype/item/item.js:787 hrms:hrms/hrms/public/js/erpnext/employee.js:130
+frappe.ui.FieldGroup,2,1,0,0,3,erpnext:erpnext/erpnext/manufacturing/page/bom_comparison_tool/bom_comparison_tool.js:18 erpnext:erpnext/erpnext/public/js/call_popup/call_popup.js:105 hrms:hrms/hrms/public/js/utils/employee_quick_entry.js:125
+frappe.ui.SortSelector,3,0,0,0,3,erpnext:erpnext/erpnext/projects/doctype/project/project.js:240 erpnext:erpnext/erpnext/stock/page/stock_balance/stock_balance.js:45 erpnext:erpnext/erpnext/stock/page/warehouse_capacity_summary/warehouse_capacity_summary.js:63
+frappe.ui.VisualPlantFloor,3,0,0,0,3,erpnext:erpnext/erpnext/manufacturing/doctype/plant_floor/plant_floor.js:60 erpnext:erpnext/erpnext/manufacturing/page/visual_plant_floor/visual_plant_floor.js:8 erpnext:erpnext/erpnext/public/js/plant_floor_visual/visual_plant.js:177
+frappe.ui.form.ContactAddressQuickEntryForm,3,0,0,0,3,erpnext:erpnext/erpnext/public/js/utils/contact_address_quick_entry.js:3 erpnext:erpnext/erpnext/public/js/utils/customer_quick_entry.js:3 erpnext:erpnext/erpnext/public/js/utils/supplier_quick_entry.js:3
+frappe.ui.form.QuickEntryForm,2,1,0,0,3,erpnext:erpnext/erpnext/public/js/utils/contact_address_quick_entry.js:4 erpnext:erpnext/erpnext/public/js/utils/item_quick_entry.js:3 hrms:hrms/hrms/public/js/utils/employee_quick_entry.js:43
+frappe.ui.sidebar_banners,3,0,0,0,3,erpnext:erpnext/erpnext/public/js/sidebar_banners.js:2 erpnext:erpnext/erpnext/public/js/sidebar_banners.js:4 erpnext:erpnext/erpnext/public/js/sidebar_banners.js:4
+frappe.user_info,3,0,0,0,3,erpnext:erpnext/erpnext/projects/doctype/project/project.js:228 erpnext:erpnext/erpnext/projects/doctype/task/task_list.js:62 erpnext:erpnext/erpnext/public/js/controllers/transaction.js:2906
+frappe.utils.get_url_arg,3,0,0,0,3,erpnext:erpnext/erpnext/templates/pages/projects.js:48 erpnext:erpnext/erpnext/templates/pages/projects.js:83 erpnext:erpnext/erpnext/templates/pages/projects.js:99
+frappe.auth.get_logged_user,0,0,2,0,2,crm:crm/e2e/helpers/auth.ts:37 crm:crm/e2e/tests/auth.setup.ts:27
+frappe.boot.allowed_reports,2,0,0,0,2,erpnext:erpnext/erpnext/stock/doctype/warehouse/warehouse.js:66 erpnext:erpnext/erpnext/stock/doctype/warehouse/warehouse.js:85
+frappe.boot.developer_mode,0,0,2,0,2,crm:crm/crm/fcrm/doctype/crm_form_script/crm_form_script.js:12 crm:crm/crm/fcrm/doctype/crm_form_script/crm_form_script.js:21
+frappe.boot.hr_only_setup,1,1,0,0,2,erpnext:erpnext/erpnext/public/js/setup_wizard.js:20 hrms:hrms/hrms/public/js/setup_wizard.js:11
+frappe.boot.setup_wizard_completed_apps,1,1,0,0,2,erpnext:erpnext/erpnext/public/js/setup_wizard.js:12 hrms:hrms/hrms/public/js/setup_wizard.js:5
+frappe.boot.setup_wizard_completed_apps.includes,1,1,0,0,2,erpnext:erpnext/erpnext/public/js/setup_wizard.js:13 hrms:hrms/hrms/public/js/setup_wizard.js:6
+frappe.boot.sysdefaults.disable_serial_no_and_batch_selector,2,0,0,0,2,erpnext:erpnext/erpnext/public/js/controllers/transaction.js:958 erpnext:erpnext/erpnext/stock/doctype/stock_entry/stock_entry.js:136
+frappe.boot.sysdefaults.quotation_valid_till,2,0,0,0,2,erpnext:erpnext/erpnext/selling/doctype/quotation/quotation.js:114 erpnext:erpnext/erpnext/selling/doctype/quotation/quotation.js:119
+frappe.boot.user.can_write.includes,0,2,0,0,2,hrms:hrms/hrms/hr/doctype/exit_interview/exit_interview.js:9 hrms:hrms/hrms/hr/doctype/exit_interview/exit_interview_list.js:14
+frappe.boot.user.can_write.indexOf,2,0,0,0,2,erpnext:erpnext/erpnext/stock/dashboard/item_dashboard.js:170 erpnext:erpnext/erpnext/stock/dashboard/item_dashboard.js:190
+frappe.boot.user_info,2,0,0,0,2,erpnext:erpnext/banking/src/lib/namespace/sync.js:44 erpnext:erpnext/banking/src/lib/namespace/sync.js:45
+frappe.core.doctype.data_import.data_import.download_template,1,0,1,0,2,erpnext:erpnext/erpnext/accounts/doctype/bank_statement_import/bank_statement_import.js:253 crm:crm/frontend/src/components/Setup/SetupImportUpload.vue:87
+frappe.csrf_token,1,1,0,0,2,erpnext:erpnext/erpnext/public/js/bom_creator/design_view.js:465 hrms:hrms/hrms/hr/page/employee_profile/employee_profile.island.js:10
+frappe.datetime.comment_when,1,1,0,0,2,erpnext:erpnext/erpnext/public/js/party_items.js:257 hrms:hrms/hrms/public/js/templates/feedback_history.html:42
+frappe.datetime.convert_to_system_tz,2,0,0,0,2,erpnext:erpnext/erpnext/manufacturing/report/cost_of_poor_quality_report/cost_of_poor_quality_report.js:18 erpnext:erpnext/erpnext/manufacturing/report/downtime_analysis/downtime_analysis.js:10
+frappe.datetime.user_to_str,2,0,0,0,2,erpnext:erpnext/erpnext/selling/page/sales_funnel/sales_funnel.js:86 erpnext:erpnext/erpnext/selling/page/sales_funnel/sales_funnel.js:87
+frappe.defaults.get_user_permissions,1,1,0,0,2,erpnext:erpnext/erpnext/public/js/utils.js:456 hrms:hrms/hrms/hr/report/employee_leave_balance/employee_leave_balance.js:88
+frappe.desk.reportview.export_query,0,0,2,0,2,crm:crm/frontend/src/components/ViewControls.vue:815 crm:crm/frontend/src/components/ViewControls.vue:833
+frappe.dom.freeze_count,1,1,0,0,2,erpnext:erpnext/erpnext/accounts/doctype/pos_invoice/pos_invoice.js:456 hrms:hrms/hrms/payroll/doctype/payroll_entry/payroll_entry.js:459
+frappe.flags.ignore_company_party_validation,2,0,0,0,2,erpnext:erpnext/erpnext/public/js/controllers/transaction.js:2698 erpnext:erpnext/erpnext/stock/doctype/item/item.js:1551
+frappe.flags.ignore_root_company_validation,2,0,0,0,2,erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:37 erpnext:erpnext/erpnext/accounts/doctype/account/account_tree.js:298
+frappe.flags.round_off_applicable_accounts,2,0,0,0,2,erpnext:erpnext/erpnext/public/js/controllers/taxes_and_totals.js:344 erpnext:erpnext/erpnext/public/js/controllers/taxes_and_totals.js:352
+frappe.flags.round_off_applicable_accounts.includes,2,0,0,0,2,erpnext:erpnext/erpnext/public/js/controllers/taxes_and_totals.js:790 erpnext:erpnext/erpnext/public/js/controllers/taxes_and_totals.js:804
+frappe.form.formatters.Link,2,0,0,0,2,erpnext:erpnext/erpnext/public/js/bank_reconciliation_tool/data_table_manager.js:118 erpnext:erpnext/erpnext/public/js/bank_reconciliation_tool/dialog_manager.js:186
+frappe.get_route_str,2,0,0,0,2,erpnext:erpnext/erpnext/accounts/doctype/pos_invoice/pos_invoice.js:31 erpnext:erpnext/erpnext/selling/page/point_of_sale/pos_controller.js:171
+frappe.help.youtube_id,2,0,0,0,2,erpnext:erpnext/erpnext/manufacturing/doctype/bom/bom_list.js:16 erpnext:erpnext/erpnext/stock/doctype/item/item_list.js:85
+frappe.hide_msgprint,1,1,0,0,2,erpnext:erpnext/erpnext/accounts/doctype/payment_entry/payment_entry.js:1790 hrms:hrms/hrms/hr/doctype/employee_checkin/employee_checkin_list.js:147
+frappe.meta,2,0,0,0,2,erpnext:erpnext/erpnext/projects/doctype/project/project.js:446 erpnext:erpnext/erpnext/public/js/controllers/taxes_and_totals.js:224
+frappe.meta.get_field,2,0,0,0,2,erpnext:erpnext/banking/src/lib/namespace/sync.js:95 erpnext:erpnext/erpnext/accounts/doctype/payment_entry/payment_entry.js:1999
+frappe.model.can_cancel,2,0,0,0,2,erpnext:erpnext/erpnext/selling/doctype/sales_order/sales_order.js:127 erpnext:erpnext/erpnext/subcontracting/doctype/subcontracting_order/subcontracting_order.js:197
+frappe.model.get_new_name,2,0,0,0,2,erpnext:erpnext/banking/src/lib/namespace/sync.js:58 erpnext:erpnext/banking/src/lib/namespace/sync.js:116
+frappe.model.is_tree,1,1,0,0,2,erpnext:erpnext/erpnext/accounts/doctype/accounting_dimension_filter/accounting_dimension_filter.js:35 hrms:hrms/hrms/hr/doctype/full_and_final_statement/full_and_final_statement.js:34
+frappe.model.make_new_doc_and_get_name,2,0,0,0,2,erpnext:erpnext/erpnext/selling/page/point_of_sale/pos_controller.js:599 erpnext:erpnext/erpnext/stock/doctype/stock_entry/stock_entry.js:1781
+frappe.query_report.chart.draw,2,0,0,0,2,erpnext:erpnext/erpnext/stock/report/stock_analytics/stock_analytics.js:132 erpnext:erpnext/erpnext/support/report/issue_analytics/issue_analytics.js:131
+frappe.query_report.chart.update,2,0,0,0,2,erpnext:erpnext/erpnext/stock/report/stock_analytics/stock_analytics.js:128 erpnext:erpnext/erpnext/support/report/issue_analytics/issue_analytics.js:127
+frappe.query_report.chart_options,2,0,0,0,2,erpnext:erpnext/erpnext/buying/report/purchase_analytics/purchase_analytics.js:159 erpnext:erpnext/erpnext/selling/report/sales_analytics/sales_analytics.js:177
+frappe.query_report.render_chart,2,0,0,0,2,erpnext:erpnext/erpnext/buying/report/purchase_analytics/purchase_analytics.js:162 erpnext:erpnext/erpnext/selling/report/sales_analytics/sales_analytics.js:180
+frappe.realtime.doctype_subscribe,2,0,0,0,2,erpnext:erpnext/erpnext/manufacturing/doctype/plant_floor/plant_floor.js:68 erpnext:erpnext/erpnext/public/js/plant_floor_visual/visual_plant.js:16
+frappe.render,2,0,0,0,2,erpnext:erpnext/erpnext/accounts/doctype/cheque_print_template/cheque_print_template.js:59 erpnext:erpnext/erpnext/accounts/doctype/financial_report_template/financial_report_template.js:388
+frappe.request.url,2,0,0,0,2,erpnext:erpnext/erpnext/accounts/doctype/sales_invoice/regional/italy.js:13 erpnext:erpnext/erpnext/manufacturing/doctype/production_plan/production_plan.js:573
+frappe.session.user_fullname,2,0,0,0,2,erpnext:erpnext/erpnext/buying/doctype/purchase_order/purchase_order.js:709 erpnext:erpnext/erpnext/selling/doctype/sales_order/sales_order.js:1861
+frappe.setup.add_slide,1,1,0,0,2,erpnext:erpnext/erpnext/public/js/setup_wizard.js:23 hrms:hrms/hrms/public/js/setup_wizard.js:21
+frappe.setup.intro_apps,0,2,0,0,2,hrms:hrms/hrms/public/js/setup_wizard.js:14 hrms:hrms/hrms/public/js/setup_wizard.js:14
+frappe.setup.on,1,1,0,0,2,erpnext:erpnext/erpnext/public/js/setup_wizard.js:10 hrms:hrms/hrms/public/js/setup_wizard.js:3
+frappe.sys_defaults.currency_precision,2,0,0,0,2,erpnext:erpnext/erpnext/selling/page/point_of_sale/pos_item_cart.js:1068 erpnext:erpnext/erpnext/selling/page/point_of_sale/pos_payment.js:143
+frappe.telemetry.capture,0,2,0,0,2,hrms:hrms/hrms/hr/doctype/job_offer/job_offer.js:125 hrms:hrms/hrms/public/js/utils/telemetry.js:80
+frappe.ui.FilterGroup,1,1,0,0,2,erpnext:erpnext/erpnext/accounts/doctype/financial_report_template/financial_report_template.js:98 hrms:hrms/hrms/public/js/utils/index.js:57
+frappe.ui.form.ControlData,2,0,0,0,2,erpnext:erpnext/erpnext/public/js/telephony.js:1 erpnext:erpnext/erpnext/public/js/telephony.js:1
+frappe.ui.form.MultiSelectDialog,1,1,0,0,2,erpnext:erpnext/erpnext/public/js/utils.js:1232 hrms:hrms/hrms/hr/doctype/staffing_plan/staffing_plan.js:29
+frappe.ui.form.PrintView.prototype.preview,2,0,0,0,2,erpnext:erpnext/erpnext/public/js/print.js:17 erpnext:erpnext/erpnext/public/js/print.js:18
+frappe.ui.sidebar_banners.push,2,0,0,0,2,erpnext:erpnext/erpnext/public/js/sidebar_banners.js:6 erpnext:erpnext/erpnext/public/js/sidebar_banners.js:22
+frappe.ui.skeleton,1,1,0,0,2,erpnext:erpnext/erpnext/public/js/party_overview.js:445 hrms:hrms/hrms/public/js/erpnext/employee_overview.js:636
+frappe.ui.skeleton.html,2,0,0,0,2,erpnext:erpnext/erpnext/stock/page/valuation_rate_breakdown/valuation_rate_breakdown.js:351 erpnext:erpnext/erpnext/stock/page/valuation_rate_breakdown/valuation_rate_breakdown.js:1458
+frappe.ui.tab_buttons,2,0,0,0,2,erpnext:erpnext/erpnext/public/js/bom_creator/design_view.js:191 erpnext:erpnext/erpnext/public/js/bom_creator/operation_panels.js:8
+frappe.unscrub,1,1,0,0,2,erpnext:erpnext/erpnext/accounts/doctype/payment_entry/payment_entry.js:1982 hrms:hrms/hrms/payroll/doctype/payroll_entry/payroll_entry.js:242
+frappe.user.full_name,1,1,0,0,2,erpnext:erpnext/erpnext/selling/page/point_of_sale/pos_past_order_summary.js:313 hrms:hrms/hrms/hr/doctype/leave_application/leave_application.js:136
+frappe.user_roles,0,2,0,0,2,hrms:hrms/hrms/hr/doctype/leave_application/leave_application.js:99 hrms:hrms/hrms/payroll/doctype/salary_slip/salary_slip_list.js:4
+frappe.utils.bold,2,0,0,0,2,erpnext:erpnext/erpnext/setup/doctype/company/company.js:228 erpnext:erpnext/erpnext/setup/doctype/company/company.js:248
+frappe.utils.debounce,2,0,0,0,2,erpnext:erpnext/erpnext/accounts/doctype/chart_of_accounts_importer/chart_of_accounts_importer.js:184 erpnext:erpnext/erpnext/assets/doctype/asset_capitalization/asset_capitalization.js:268
+frappe.utils.get_formatted_duration,2,0,0,0,2,erpnext:erpnext/erpnext/crm/report/first_response_time_for_opportunity/first_response_time_for_opportunity.js:46 erpnext:erpnext/erpnext/support/report/first_response_time_for_issues/first_response_time_for_issues.js:45
+frappe.utils.is_rtl,0,2,0,0,2,hrms:hrms/hrms/hr/page/organizational_chart/components/EmployeePopover.vue:19 hrms:hrms/hrms/hr/page/organizational_chart/organizational_chart.vue:63
+frappe.utils.scroll_to,2,0,0,0,2,erpnext:erpnext/erpnext/accounts/doctype/bank_reconciliation_tool/bank_reconciliation_tool.js:138 erpnext:erpnext/erpnext/accounts/doctype/pos_closing_entry/pos_closing_entry.js:56
+frappe.utils.shorten_number,1,1,0,0,2,erpnext:erpnext/erpnext/public/js/party_overview.js:261 hrms:hrms/hrms/public/js/erpnext/employee_overview.js:273
+frappe.utils.warn_page_name_change,2,0,0,0,2,erpnext:erpnext/erpnext/setup/doctype/item_group/item_group.js:150 erpnext:erpnext/erpnext/stock/doctype/item/item.js:359
+frappe.valuation_rate_breakdown,2,0,0,0,2,erpnext:erpnext/erpnext/stock/page/valuation_rate_breakdown/valuation_rate_breakdown.js:8 erpnext:erpnext/erpnext/stock/page/valuation_rate_breakdown/valuation_rate_breakdown.js:12
+frappe.views.CommunicationComposer,0,2,0,0,2,hrms:hrms/hrms/hr/page/organizational_chart/components/EmployeePopover.vue:36 hrms:hrms/hrms/public/js/utils/print_utils.js:3
+frappe.views.GanttView.prototype._work_order_status_colors,2,0,0,0,2,erpnext:erpnext/erpnext/manufacturing/doctype/work_order/work_order_calendar.js:61 erpnext:erpnext/erpnext/manufacturing/doctype/work_order/work_order_calendar.js:62
+frappe.views.GanttView.prototype.prepare_tasks,2,0,0,0,2,erpnext:erpnext/erpnext/manufacturing/doctype/work_order/work_order_calendar.js:64 erpnext:erpnext/erpnext/manufacturing/doctype/work_order/work_order_calendar.js:65
+frappe.views.GanttView.prototype.set_colors,2,0,0,0,2,erpnext:erpnext/erpnext/manufacturing/doctype/work_order/work_order_calendar.js:72 erpnext:erpnext/erpnext/manufacturing/doctype/work_order/work_order_calendar.js:73
+frappe.views.InteractionComposer,2,0,0,0,2,erpnext:erpnext/erpnext/public/js/utils/crm_activities.js:76 erpnext:erpnext/erpnext/public/js/utils/crm_activities.js:94
+frappe.views.KanbanView._job_applicant_kanban_patched,0,2,0,0,2,hrms:hrms/hrms/hr/doctype/job_applicant/job_applicant_list.js:113 hrms:hrms/hrms/hr/doctype/job_applicant/job_applicant_list.js:129
+frappe.views.KanbanView.show_kanban_dialog,0,2,0,0,2,hrms:hrms/hrms/hr/doctype/job_applicant/job_applicant_list.js:115 hrms:hrms/hrms/hr/doctype/job_applicant/job_applicant_list.js:116
+frappe.warn,1,1,0,0,2,erpnext:erpnext/erpnext/stock/doctype/stock_settings/stock_settings.js:113 hrms:hrms/hrms/payroll/doctype/bulk_salary_structure_assignment/bulk_salary_structure_assignment.js:269
+frappe.wizard.values.country,2,0,0,0,2,erpnext:erpnext/erpnext/public/js/setup_wizard.js:196 erpnext:erpnext/erpnext/public/js/setup_wizard.js:218
+frappe._messages,1,0,0,0,1,erpnext:erpnext/banking/src/main.tsx:17
+frappe.assets.bundled_asset,0,1,0,0,1,hrms:hrms/hrms/public/js/utils/print_utils.js:38
+frappe.boot.letter_heads,0,1,0,0,1,hrms:hrms/hrms/payroll/report/salary_register/salary_register.html:5
+frappe.boot.service_level_agreement_doctypes,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/utils.js:1342
+frappe.boot.setup_complete,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/utils.js:547
+frappe.boot.sitename,1,0,0,0,1,erpnext:erpnext/erpnext/erpnext_integrations/doctype/plaid_settings/plaid_settings.js:65
+frappe.boot.sms_gateway_enabled,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/controllers/transaction.js:752
+frappe.boot.sysdefaults.allow_sales_order_creation_for_expired_quotation,1,0,0,0,1,erpnext:erpnext/erpnext/selling/doctype/quotation/quotation.js:130
+frappe.boot.sysdefaults.allow_stale,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/utils.js:145
+frappe.boot.sysdefaults.campaign_naming_by,1,0,0,0,1,erpnext:erpnext/erpnext/crm/doctype/campaign/campaign.js:11
+frappe.boot.sysdefaults.company_abbr,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/setup_wizard.js:273
+frappe.boot.sysdefaults.company_name,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/setup_wizard.js:258
+frappe.boot.sysdefaults.country,1,0,0,0,1,erpnext:erpnext/erpnext/stock/doctype/stock_entry/stock_entry.js:1777
+frappe.boot.sysdefaults.date_format,0,1,0,0,1,hrms:hrms/hrms/hr/page/employee_profile/components/CardEditor.vue:54
+frappe.boot.sysdefaults.demo_company,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/utils/demo.js:8
+frappe.boot.sysdefaults.disable_include_dimensions,1,0,0,0,1,erpnext:erpnext/erpnext/accounts/report/general_ledger/general_ledger.js:181
+frappe.boot.sysdefaults.hide_currency_symbol,1,0,0,0,1,erpnext:erpnext/banking/src/lib/currency.ts:5
+frappe.boot.sysdefaults.over_billing_allowance,1,0,0,0,1,erpnext:erpnext/erpnext/selling/doctype/sales_order/sales_order.js:1205
+frappe.boot.sysdefaults.pick_serial_and_batch_based_on,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/utils/serial_no_batch_selector.js:14
+frappe.boot.sysdefaults.repost_allowed_doctypes,1,0,0,0,1,erpnext:erpnext/erpnext/accounts/doctype/accounts_settings/accounts_settings.js:9
+frappe.boot.sysdefaults.use_legacy_js_reactivity,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/controllers/transaction.js:776
+frappe.boot.user.can_import,1,0,0,0,1,erpnext:erpnext/erpnext/accounts/doctype/bank_statement_import/bank_statement_import.js:67
+frappe.boot.user.defaults,1,0,0,0,1,erpnext:erpnext/banking/src/lib/namespace/defaults.js:3
+frappe.boot.user.defaults.crm_demo_data_created,0,0,1,0,1,crm:crm/crm/fcrm/doctype/fcrm_settings/fcrm_settings.js:9
+frappe.boot.user.defaults.editable_price_list_rate,1,0,0,0,1,erpnext:erpnext/erpnext/selling/doctype/selling_settings/selling_settings.js:42
+frappe.boot.versions,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/utils.js:500
+frappe.boot.versions.payments,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/utils.js:500
+frappe.breadcrumbs.add,1,0,0,0,1,erpnext:erpnext/erpnext/selling/page/sales_funnel/sales_funnel.js:16
+frappe.client.get_value,0,0,1,0,1,crm:crm/frontend/src/data/document.js:360
+frappe.client.set_value,0,0,1,0,1,crm:crm/e2e/tests/auth.setup.ts:55
+frappe.cur_grid_report.show_stock_ledger,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/stock_analytics.js:26
+frappe.data_import.ImportPreview,1,0,0,0,1,erpnext:erpnext/erpnext/accounts/doctype/bank_statement_import/bank_statement_import.js:367
+frappe.datetime,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/controllers/transaction.js:2915
+frappe.datetime.is_timezone_same,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/utils.js:1321
+frappe.datetime.year_end,0,1,0,0,1,hrms:hrms/hrms/hr/report/employees_working_on_a_holiday/employees_working_on_a_holiday.js:18
+frappe.db.count,1,0,0,0,1,erpnext:erpnext/erpnext/setup/doctype/employee/employee_list.js:14
+frappe.db.delete,0,0,1,0,1,crm:crm/frontend/tests/unit/flowChat.test.js:448
+frappe.db.delete_doc,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/party_items.js:197
+frappe.db.insert,0,1,0,0,1,hrms:hrms/hrms/hr/doctype/employee_checkin/employee_checkin_list.js:224
+frappe.defaults,1,0,0,0,1,erpnext:erpnext/banking/src/lib/namespace/defaults.js:1
+frappe.dom.get_unique_id,1,0,0,0,1,erpnext:erpnext/erpnext/accounts/doctype/bank_statement_import/bank_statement_import.js:523
+frappe.flags.dont_fetch_price_list_rate,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/controllers/transaction.js:1844
+frappe.flags.round_off_applicable_accounts.push,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/controllers/taxes_and_totals.js:358
+frappe.form.formatters.FileSize,1,0,0,0,1,erpnext:erpnext/erpnext/templates/pages/projects.js:38
+frappe.form.get_formatter,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/utils/barcode_scanner.js:500
+frappe.freeze,1,0,0,0,1,erpnext:erpnext/erpnext/templates/includes/rfq.js:76
+frappe.get_palette,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/utils/item_selector.js:109
+frappe.get_prev_route,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/utils/party.js:137
+frappe.help.show_video,1,0,0,0,1,erpnext:erpnext/erpnext/utilities/doctype/video/video.js:15
+frappe.last_response,1,0,0,0,1,erpnext:erpnext/erpnext/accounts/doctype/payment_entry/payment_entry.js:1775
+frappe.link_search,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/utils/item_selector.js:105
+frappe.meta.get_field_precision,1,0,0,0,1,erpnext:erpnext/erpnext/accounts/doctype/payment_entry/payment_entry.js:1999
+frappe.meta.get_parentfield,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/utils/sales_common.js:362
+frappe.model.can_delete,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/party_items.js:12
+frappe.model.can_submit,1,0,0,0,1,erpnext:erpnext/erpnext/projects/doctype/project/project.js:671
+frappe.model.copy_doc,1,0,0,0,1,erpnext:erpnext/erpnext/manufacturing/doctype/bom/bom.js:358
+frappe.model.delete_doc,1,0,0,0,1,erpnext:erpnext/erpnext/selling/page/point_of_sale/pos_controller.js:513
+frappe.model.get_docinfo,1,0,0,0,1,erpnext:erpnext/erpnext/projects/doctype/project/project.js:442
+frappe.model.is_submittable,0,1,0,0,1,hrms:hrms/hrms/hr/doctype/full_and_final_statement/full_and_final_statement.js:38
+frappe.model.no_value_type.indexOf,1,0,0,0,1,erpnext:erpnext/erpnext/accounts/doctype/pos_settings/pos_settings.js:5
+frappe.model.on,1,0,0,0,1,erpnext:erpnext/erpnext/selling/page/point_of_sale/pos_item_details.js:375
+frappe.model.sync_docinfo,1,0,0,0,1,erpnext:erpnext/banking/src/lib/namespace/sync.js:31
+frappe.model.table_fields.includes,1,0,0,0,1,erpnext:erpnext/banking/src/lib/namespace/sync.js:96
+frappe.model.trigger,1,0,0,0,1,erpnext:erpnext/erpnext/stock/doctype/item/item.js:1552
+frappe.model.unscrub,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/utils.js:455
+frappe.model.update_in_locals,1,0,0,0,1,erpnext:erpnext/banking/src/lib/namespace/sync.js:22
+frappe.model.user_settings.get,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/print.js:139
+frappe.msgprint_dialog,1,0,0,0,1,erpnext:erpnext/erpnext/stock/doctype/item/item.js:1332
+frappe.msgprint_dialog.$wrapper.find,1,0,0,0,1,erpnext:erpnext/erpnext/stock/doctype/item/item.js:1344
+frappe.msgprint_dialog.hide_on_page_refresh,1,0,0,0,1,erpnext:erpnext/erpnext/stock/doctype/item/item.js:1343
+frappe.open_in_new_tab,1,0,0,0,1,erpnext:erpnext/erpnext/accounts/report/bank_reconciliation_statement/bank_reconciliation_statement.js:69
+frappe.push_notification.subscribe,0,1,0,0,1,hrms:hrms/frontend/public/frappe-push-notification.js:248
+frappe.push_notification.unsubscribe,0,1,0,0,1,hrms:hrms/frontend/public/frappe-push-notification.js:275
+frappe.query_report,1,0,0,0,1,erpnext:erpnext/erpnext/subcontracting/report/subcontracting_inward_order_summary/subcontracting_inward_order_summary.js:10
+frappe.query_report.report_settings.name_field,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/financial_statements.js:253
+frappe.quick_entry,0,1,0,0,1,hrms:hrms/hrms/public/js/erpnext/employee.js:206
+frappe.refresh_field,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/utils.js:485
+frappe.render_grid,1,0,0,0,1,erpnext:erpnext/erpnext/accounts/doctype/repost_accounting_ledger/repost_accounting_ledger.js:56
+frappe.request.report_error,1,0,0,0,1,erpnext:erpnext/erpnext/accounts/doctype/bank_statement_import/bank_statement_import.js:233
+frappe.route_options.item_code,1,0,0,0,1,erpnext:erpnext/erpnext/stock/page/stock_balance/stock_balance.js:26
+frappe.route_options.item_group,1,0,0,0,1,erpnext:erpnext/erpnext/stock/page/stock_balance/stock_balance.js:38
+frappe.route_options.warehouse,1,0,0,0,1,erpnext:erpnext/erpnext/stock/page/stock_balance/stock_balance.js:14
+frappe.router.make_url,1,0,0,0,1,erpnext:erpnext/erpnext/stock/report/stock_ledger/stock_ledger.js:165
+frappe.router.on,0,1,0,0,1,hrms:hrms/hrms/public/js/utils/telemetry.js:205
+frappe.setup.slides.findIndex,0,1,0,0,1,hrms:hrms/hrms/public/js/setup_wizard.js:17
+frappe.setup.slides.splice,0,1,0,0,1,hrms:hrms/hrms/public/js/setup_wizard.js:19
+frappe.sys_defaults,1,0,0,0,1,erpnext:erpnext/erpnext/setup/doctype/global_defaults/global_defaults.js:10
+frappe.sys_defaults.company,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/setup_wizard.js:4
+frappe.sys_defaults.cust_master_name,1,0,0,0,1,erpnext:erpnext/erpnext/selling/page/point_of_sale/pos_past_order_summary.js:76
+frappe.sys_defaults.time_zone,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/utils.js:1333
+frappe.sys_defaults.valuation_method,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/stock_analytics.js:176
+frappe.timeout,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/utils/item_selector.js:83
+frappe.toast,1,0,0,0,1,erpnext:erpnext/erpnext/buying/doctype/purchase_order/purchase_order.js:826
+frappe.translate.load_all_translations,0,1,0,0,1,hrms:hrms/frontend/src/plugins/translationsPlugin.js:17
+frappe.ui.Dropdown,1,0,0,0,1,erpnext:erpnext/erpnext/projects/doctype/project/project.js:267
+frappe.ui.OptionalSections,0,1,0,0,1,hrms:hrms/hrms/public/js/utils/employee_quick_entry.js:112
+frappe.ui.Tree.prototype.filter_nodes,1,0,0,0,1,erpnext:erpnext/erpnext/accounts/doctype/chart_of_accounts_importer/chart_of_accounts_importer.js:161
+frappe.ui.Tree.prototype.get_expansion_state,1,0,0,0,1,erpnext:erpnext/erpnext/accounts/doctype/chart_of_accounts_importer/chart_of_accounts_importer.js:160
+frappe.ui.avatar_group.html,1,0,0,0,1,erpnext:erpnext/erpnext/projects/doctype/project/project.js:226
+frappe.ui.button.dress,0,1,0,0,1,hrms:hrms/hrms/public/js/utils/employee_quick_entry.js:162
+frappe.ui.empty_state.html,0,1,0,0,1,hrms:hrms/hrms/hr/doctype/employee_checkin/employee_checkin_list.js:88
+frappe.ui.form.AssignToDialog,1,0,0,0,1,erpnext:erpnext/erpnext/projects/doctype/project/project.js:596
+frappe.ui.form.CustomerQuickEntryForm,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/utils/customer_quick_entry.js:3
+frappe.ui.form.EmployeeQuickEntryForm,0,1,0,0,1,hrms:hrms/hrms/public/js/utils/employee_quick_entry.js:42
+frappe.ui.form.Form,1,0,0,0,1,erpnext:erpnext/erpnext/selling/page/point_of_sale/pos_controller.js:598
+frappe.ui.form.ItemQuickEntryForm,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/utils/item_quick_entry.js:3
+frappe.ui.form.SupplierQuickEntryForm,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/utils/supplier_quick_entry.js:3
+frappe.ui.form.trigger,1,0,0,0,1,erpnext:erpnext/erpnext/assets/doctype/asset/asset.js:93
+frappe.ui.hide_open_dialog,0,1,0,0,1,hrms:hrms/hrms/public/js/utils/index.js:5
+frappe.ui.toolbar.clear_cache,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/utils/demo.js:23
+frappe.ui.tooltip,1,0,0,0,1,erpnext:erpnext/erpnext/accounts/doctype/chart_of_accounts_importer/chart_of_accounts_importer.js:215
+frappe.unfreeze,1,0,0,0,1,erpnext:erpnext/erpnext/templates/includes/rfq.js:85
+frappe.urllib.get_base_url,0,1,0,0,1,hrms:hrms/hrms/public/js/utils/print_utils.js:38
+frappe.user_defaults.set_serial_and_batch_bundle_naming_based_on_naming_series,1,0,0,0,1,erpnext:erpnext/erpnext/stock/doctype/serial_and_batch_bundle/serial_and_batch_bundle.js:138
+frappe.user_roles.includes,0,1,0,0,1,hrms:hrms/hrms/hr/doctype/leave_encashment/leave_encashment.js:49
+frappe.utils.bind_actions_with_object,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/call_popup/call_popup.js:18
+frappe.utils.build_summary_item,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/bank_reconciliation_tool/number_card.js:52
+frappe.utils.deep_equal,1,0,0,0,1,erpnext:erpnext/erpnext/projects/doctype/project/project.js:565
+frappe.utils.get_installed_apps,1,0,0,0,1,erpnext:erpnext/erpnext/crm/doctype/crm_settings/crm_settings.js:32
+frappe.utils.get_query_params,0,1,0,0,1,hrms:hrms/hrms/www/jobs/index.js:2
+frappe.utils.is_url,1,0,0,0,1,erpnext:erpnext/erpnext/utilities/doctype/video/video.js:13
+frappe.utils.logtypes.show_log_retention_message,1,0,0,0,1,erpnext:erpnext/erpnext/manufacturing/doctype/bom_update_log/bom_update_log_list.js:25
+frappe.utils.print,1,0,0,0,1,erpnext:erpnext/erpnext/selling/page/point_of_sale/pos_past_order_summary.js:258
+frappe.utils.to_title_case,1,0,0,0,1,erpnext:erpnext/erpnext/selling/page/point_of_sale/pos_item_cart.js:243
+frappe.utils.validate_type,0,1,0,0,1,hrms:hrms/hrms/hr/page/employee_profile/components/CardEditor.vue:87
+frappe.verify_password,1,0,0,0,1,erpnext:erpnext/erpnext/setup/doctype/company/company.js:219
+frappe.views.TreeGridReport,1,0,0,0,1,erpnext:erpnext/erpnext/public/js/stock_grid_report.js:4
+frappe.visual_plant_floor,1,0,0,0,1,erpnext:erpnext/erpnext/manufacturing/page/visual_plant_floor/visual_plant_floor.js:8
+frappe.visual_plant_floor.bind_realtime,1,0,0,0,1,erpnext:erpnext/erpnext/manufacturing/page/visual_plant_floor/visual_plant_floor.js:15
+frappe.visual_plant_floor.render_plant_visualization,1,0,0,0,1,erpnext:erpnext/erpnext/manufacturing/page/visual_plant_floor/visual_plant_floor.js:16
+frappe.visual_stock,1,0,0,0,1,erpnext:erpnext/erpnext/manufacturing/doctype/plant_floor/plant_floor.js:94
+frappe.whitelist,1,0,0,0,1,erpnext:erpnext/erpnext/accounts/doctype/financial_report_template/financial_report_template.js:389
