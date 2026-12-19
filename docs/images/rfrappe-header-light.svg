@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="150" viewBox="0 0 720 150" role="img" aria-label="rfrappe (beta): a Rust framework that runs Frappe apps">
+<defs><linearGradient id="rust" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E4633F"/><stop offset="1" stop-color="#B5361F"/></linearGradient></defs>
+<rect x="12" y="19" width="112" height="112" rx="26" fill="url(#rust)"/>
+<g transform="translate(12 19) scale(0.4375)" fill="#FFF7F2">
+<rect x="74" y="50" width="32" height="156" rx="10"/>
+<rect x="74" y="50" width="120" height="30" rx="12"/>
+<rect x="74" y="114" width="94" height="28" rx="11"/>
+<rect x="150" y="166" width="40" height="40" rx="10" fill="#FFD9C9"/>
+</g>
+<text x="152" y="84" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Inter,Helvetica,Arial,sans-serif" font-size="68" font-weight="800" letter-spacing="-2" fill="#1F2328"><tspan fill="#CE422B">r</tspan>frappe</text>
+<text x="156" y="120" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Inter,Helvetica,Arial,sans-serif" font-size="21" fill="#59636E">A Rust framework that runs Frappe apps</text>
+<rect x="394" y="38" width="86" height="34" rx="17" fill="none" stroke="#CE422B" stroke-width="2.5"/>
+<text x="437" y="62" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Inter,Helvetica,Arial,sans-serif" font-size="18" font-weight="700" letter-spacing="1.5" fill="#CE422B">BETA</text>
+</svg>
