@@ -5,12 +5,15 @@ Assumptions:
   python_lines_per_day: (30, 60)
   overhead: (0.35, 0.6)
   days_per_month: 21
-  core_prefixes: ('frappe/model/', 'frappe/__init__.py')
-  adapted_lines_per_day: (100, 200)
+  named_definition_lines: 32467
+  python_layer_share: (0.1, 0.2)
 
+earlier plan, Rust kernels and fresh Python (not chosen):
 traced surface (lower bound): 87398 lines; Rust kernels 17706, fresh Python 69692
   engineer-months: 113 to 267
 all Frappe Python outside tests and patches (upper scope): 195777 lines; Rust kernels 28040, fresh Python 167737
   engineer-months: 240 to 568
-declared reuse, traced surface: Rust kernels 17706, fresh core Python 5192, adapted stock Python 64500
-  engineer-months: 64 to 152
+
+chosen plan, all of Frappe in Rust with a thin Python layer (D8, D9):
+  traced surface (lower bound): 87398 lines in Rust; engineer-months 191 to 460
+  all Frappe Python outside tests and patches (upper scope): 195777 lines in Rust; engineer-months 423 to 1011

@@ -1,7 +1,39 @@
 # 0002: Who owns the document lifecycle
 
-Status: accepted by both personas, 19 Dec 2026. **One point needs the owner's approval**: the
-reading of ARC-01's "document operation sequencing" (below).
+Status: **decided by the owner, 19 Dec 2026: A with virtual dispatch.** The personas recommended B
+(the step order in Python); the owner kept ARC-01 literal (D9), so Rust owns the step order. The
+debate's design and evidence are kept below because they set the rules the chosen design must
+follow.
+
+## Owner decision
+
+ARC-01 stands as written: Rust owns document operation sequencing. Together with D8 (Frappe's own
+Python is rebuilt in Rust, not reused or rewritten in Python), the lifecycle is:
+
+- A Rust entry, `_core.run_action(doc, action)`, owns the order of steps for insert, save, submit,
+  cancel and delete, the action state machine, transactions, naming, permission evaluation, the
+  validation kernels, hook resolution and the SQL.
+- **Virtual dispatch.** For every step stock calls through the instance, Rust looks the step up on
+  the Python object (`check_if_latest`, `run_before_save_methods`, `db_insert`, `run_method`,
+  `submit`, `cancel` and the rest) and calls it, so ERPNext's overrides still run. Python `Document`
+  keeps a method of each stock name whose default body calls the Rust kernel for that step. Rust
+  never calls its own copy of a step past an override.
+- Rust reads `doc._action` back from the instance after `check_if_latest`, because an override
+  runs before it is decided (Appointment's lock).
+- `Document` stays a plain Python class: fields in `__dict__`, `BaseDocument = Document`, the
+  extended classes and pickling as stock. Option C stays rejected.
+- No Rust lock is held across a Python call (ARC-04); a hook's exception passes through unchanged
+  (ARC-05). The lifecycle opens no savepoint or commit that stock does not.
+
+Costs the owner accepts with this, each to be measured, not assumed:
+
+- Each step is a Python to Rust to Python round trip.
+- The Recorder (`frappe:frappe/recorder.py:85-103`) shows Python frames only; the `insert` and
+  `_save` frames between the caller and a hook are replaced by the Rust entry. Probe 7 measures the
+  difference; if an operator-visible difference remains, it is recorded as a known one.
+- Recursion through Rust frames: probe 6 must show a clean `RecursionError`, not a crash.
+
+The sections below are the personas' recommendation (B) and its evidence, kept as the record.
 
 ## Question
 
@@ -18,7 +50,7 @@ Options debated:
   primitives underneath.
 - **C.** A Rust `#[pyclass(subclass)]` base class that controllers subclass.
 
-## Decision
+## The personas' recommendation (not adopted)
 
 **B with Rust decision kernels.**
 
@@ -52,8 +84,9 @@ the stock exception class):
    observes and guards; it does not drive. No Rust lock is held across any Python call (ARC-04),
    as in the prototype.
 
-C is rejected; A is rejected. The prototype's `insert_document` (`crates/frappe-py/src/lib.rs`), where
-Rust calls the hooks itself, follows A; it is reworked to this split when DOC work starts.
+C is rejected; A was rejected by the personas and then chosen by the owner, in the virtual-dispatch
+form above. The prototype's `insert_document` (`crates/frappe-py/src/lib.rs`), where
+Rust calls the hooks itself, follows A; it already has the Rust entry; it gains virtual dispatch of each step when DOC work starts.
 
 ## Evidence
 
@@ -85,7 +118,7 @@ All read at the pinned commits; citations checked.
 - Nothing in the three apps inspects frames or recursion depth outside tests (searched for
   `sys._getframe`, `inspect.stack`, `f_back`, `setrecursionlimit`).
 
-## Rejected
+## Rejected by the personas
 
 - **A**: to honour the overrides above it must look up every step on the instance and read
   `_action` back after Python sets it. Rust would own a list of names and follow Python, not own
@@ -96,16 +129,16 @@ All read at the pinned commits; citations checked.
   every field read would cross the boundary; native methods have no source for `inspect`
   (PY-04). Both personas rejected it.
 
-## ARC-01: needs the owner's approval
+## ARC-01 (decided: literal)
 
 ARC-01: "Rust shall own site binding, metadata lookup, document operation sequencing, database
 transaction state and permission decisions", verified by tracing a save and naming the owning Rust
 function for each. Under this decision Rust owns four of the five outright. For **sequencing** it
 owns the transition table (which action a step is) and the operation frame, but **not the order in
 which steps are called**: that stays in Python because the apps override the steps and depend on
-reordering them (the evidence above). Reading ARC-01's "sequencing" as "the action state machine
-and the operation frame" is a deviation from the literal text and needs the owner's approval, or a
-change request to the SRS. Without it, no design meets ARC-01 and keeps ERPNext unmodified.
+reordering them (the evidence above). The personas proposed reading "sequencing" as "the action
+state machine and the operation frame". The owner declined (D9): Rust owns the order, and virtual
+dispatch is how it does so without changing ERPNext.
 
 ## Probes before G1
 
@@ -126,5 +159,6 @@ From both personas; none run yet. Each compares with stock.
 
 ## Reopen if
 
-The owner rejects the ARC-01 reading; a probe shows a Rust kernel changes what an app or operator
-observes; or a measured Sales Invoice save shows the kernels cost more than 5% over stock.
+A probe shows virtual dispatch changes what an app observes (call order, `_action`, rows left after
+a failure); a probe shows a Rust kernel changes what an app or operator
+observes; or a measured Sales Invoice save costs more than 5% over stock.
