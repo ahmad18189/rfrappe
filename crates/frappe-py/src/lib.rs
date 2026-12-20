@@ -15,32 +15,25 @@ use pyo3::create_exception;
 use pyo3::exceptions::{PyNotImplementedError, PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PyTuple};
-use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 
+mod cache;
 mod context;
 mod delete;
 mod doc;
+mod jobs;
 mod pyval;
 mod query;
+mod serve;
 mod site;
+mod trace;
 
 /// `TRANSACTION_DISABLED_MSG` (frappe:frappe/database/database.py:81-83).
 const TRANSACTION_DISABLED_MSG: &str =
     "Commit/rollback are disabled during certain events. This command will
 be ignored. Commit/Rollback from here WILL CAUSE very hard to debug problems with atomicity and
 concurrent data update bugs.";
-
-/// Work queued to run after the transaction commits (`frappe.db.after_commit`,
-/// frappe:frappe/database/database.py:132,1245).
-pub(crate) enum AfterCommit {
-    /// `delete_dynamic_links(doctype, name)`: stock enqueues it as a job after the commit
-    /// (frappe:frappe/model/delete_doc.py:209-224). RFrappe has no job queue yet and runs the
-    /// same statements in-process, then commits as the job would
-    /// (frappe:frappe/utils/background_jobs.py:393). The known difference of M5.
-    DeleteDynamicLinks { doctype: String, name: String },
-}
 
 create_exception!(
     _core,
@@ -105,13 +98,13 @@ pub(crate) struct Database {
     link: Mutex<Option<Arc<Link>>>,
     connector: Option<Py<PyAny>>,
     state: Mutex<TxnState>,
-    trace: Mutex<Vec<String>>,
-    trace_on: AtomicBool,
     /// `_disable_transaction_control` (frappe:frappe/database/database.py:138): raised around
     /// doc_events handlers; while above 0, commit and rollback are refused with a warning.
     txn_control: AtomicI64,
-    after_commit: Mutex<VecDeque<AfterCommit>>,
     after_commit_errors: Mutex<Vec<String>>,
+    /// `before_commit`, `after_commit`, `before_rollback`, `after_rollback`
+    /// (frappe:frappe/database/database.py:131-134): app callbacks, run by `commit`/`rollback`.
+    callbacks: [Py<serve::CallbackManager>; 4],
 }
 
 /// `select connection_id()` on a raw driver connection, outside the transaction rules.
@@ -173,29 +166,9 @@ impl Database {
         Ok(link)
     }
 
-    /// Record one step of the ARC-01 trace, when tracing is on.
+    /// Record one step of the ARC-01 trace (`trace`), when this thread is recording.
     pub(crate) fn note(&self, event: impl FnOnce() -> String) {
-        if self.trace_on.load(Ordering::Relaxed) {
-            let event = event();
-            self.trace
-                .lock()
-                .unwrap_or_else(|poison| poison.into_inner())
-                .push(event);
-        }
-    }
-
-    pub(crate) fn add_after_commit(&self, work: AfterCommit) {
-        self.after_commit
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
-            .push_back(work);
-    }
-
-    fn next_after_commit(&self) -> Option<AfterCommit> {
-        self.after_commit
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
-            .pop_front()
+        trace::note(event)
     }
 
     pub(crate) fn raise_txn_control(&self) {
@@ -305,32 +278,35 @@ impl Database {
         Ok(())
     }
 
-    /// A failed after-commit job does not fail the caller's commit, which has already happened.
-    /// Stock runs the job in a worker: on failure it rolls back, writes an Error Log and marks
-    /// the job failed (frappe:frappe/utils/background_jobs.py:338-378), and retries a deadlock
-    /// or lock timeout up to five times. RFrappe rolls the job's transaction back, logs the
-    /// error with its traceback on the `frappe` Python logger at ERROR, and keeps it in
-    /// `Database.after_commit_errors`. It writes no Error Log and does not retry.
-    fn contain_after_commit_error(
-        &self,
-        py: Python<'_>,
-        doctype: &str,
-        name: &str,
-        err: PyErr,
-    ) -> PyResult<()> {
-        self.execute(py, "rollback", None, false)?;
-        self.execute(py, "start transaction", None, false)?;
-        let message = format!("after-commit delete_dynamic_links for {doctype} {name} failed");
-        self.note(|| format!("[txn] rust:Database::contain_after_commit_error {message}: {err}"));
-        let kwargs = pyo3::types::PyDict::new(py);
-        kwargs.set_item("exc_info", err.value(py))?;
-        py.import("logging")?
-            .call_method1("getLogger", ("frappe",))?
-            .call_method("error", (message.as_str(),), Some(&kwargs))?;
-        self.after_commit_errors
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
-            .push(format!("{message}: {}", err.value(py).repr()?));
+    /// `commit and chain` (frappe:frappe/database/database.py:1238-1239).
+    fn commit_chained(&self, py: Python<'_>) -> PyResult<()> {
+        self.execute(py, "commit and chain", None, false)?;
+        Ok(())
+    }
+
+    fn callback(&self, py: Python<'_>, which: usize) -> Py<serve::CallbackManager> {
+        self.callbacks[which].clone_ref(py)
+    }
+
+    /// `run_after_transaction_callbacks` (database.py:1247-1259): each failure is contained,
+    /// as stock does; stock writes a deferred Error Log, RFrappe logs it on the `frappe` logger
+    /// and keeps it in `after_commit_errors` (no deferred insert yet).
+    fn run_after_transaction_callbacks(&self, py: Python<'_>, which: usize) -> PyResult<()> {
+        let manager = self.callback(py, which);
+        while let Some(func) = manager.get().pop() {
+            if let Err(err) = func.call0(py) {
+                let message = "Failed to run after transaction callback";
+                let kwargs = PyDict::new(py);
+                kwargs.set_item("exc_info", err.value(py))?;
+                py.import("logging")?
+                    .call_method1("getLogger", ("frappe",))?
+                    .call_method("error", (message,), Some(&kwargs))?;
+                self.after_commit_errors
+                    .lock()
+                    .unwrap_or_else(|poison| poison.into_inner())
+                    .push(format!("{message}: {}", err.value(py).repr()?));
+            }
+        }
         Ok(())
     }
 }
@@ -393,11 +369,14 @@ impl Database {
             link: Mutex::new(link),
             connector,
             state: Mutex::new(TxnState::default()),
-            trace: Mutex::new(Vec::new()),
-            trace_on: AtomicBool::new(false),
             txn_control: AtomicI64::new(0),
-            after_commit: Mutex::new(VecDeque::new()),
             after_commit_errors: Mutex::new(Vec::new()),
+            callbacks: [
+                Py::new(py, serve::CallbackManager::new())?,
+                Py::new(py, serve::CallbackManager::new())?,
+                Py::new(py, serve::CallbackManager::new())?,
+                Py::new(py, serve::CallbackManager::new())?,
+            ],
         })
     }
 
@@ -421,35 +400,53 @@ impl Database {
     /// `COMMIT`, open the next transaction, then run the work queued for after the commit
     /// (database.py:1225-1245, non-chained form). Refused with stock's warning while the
     /// transaction-control depth is raised (:1229-1231).
-    pub(crate) fn commit(&self, py: Python<'_>) -> PyResult<()> {
+    #[pyo3(signature = (*, chain=false))]
+    pub(crate) fn commit(&self, py: Python<'_>, chain: bool) -> PyResult<()> {
         if self.txn_control_raised() {
             self.note(|| {
                 "[txn] rust:Database::commit ignored: transaction control is disabled".into()
             });
             return Self::warn_disabled(py);
         }
-        self.commit_now(py)?;
-        // The work queued for after the commit, one item at a time with no lock held while it
-        // runs (ARC-04), each in a transaction of its own as stock's job is.
-        while let Some(work) = self.next_after_commit() {
-            match work {
-                AfterCommit::DeleteDynamicLinks { doctype, name } => {
-                    self.note(|| {
-                        format!("[txn] rust:Database::commit runs after_commit delete_dynamic_links {doctype} {name}")
-                    });
-                    let done = delete::delete_dynamic_links(py, self, &doctype, &name)
-                        .and_then(|()| self.commit_now(py));
-                    if let Err(err) = done {
-                        self.contain_after_commit_error(py, &doctype, &name, err)?;
-                    }
-                }
-            }
+        self.callbacks[2].get().reset();
+        self.callbacks[3].get().reset();
+        self.callback(py, 0).get().run(py)?;
+        if chain {
+            self.commit_chained(py)?;
+        } else {
+            self.commit_now(py)?;
         }
+        self.run_after_transaction_callbacks(py, 1)
+    }
+
+    #[getter]
+    fn before_commit(&self, py: Python<'_>) -> Py<serve::CallbackManager> {
+        self.callback(py, 0)
+    }
+
+    #[getter]
+    fn after_commit(&self, py: Python<'_>) -> Py<serve::CallbackManager> {
+        self.callback(py, 1)
+    }
+
+    #[getter]
+    fn before_rollback(&self, py: Python<'_>) -> Py<serve::CallbackManager> {
+        self.callback(py, 2)
+    }
+
+    #[getter]
+    fn after_rollback(&self, py: Python<'_>) -> Py<serve::CallbackManager> {
+        self.callback(py, 3)
+    }
+
+    fn release_savepoint(&self, py: Python<'_>, save_point: &str) -> PyResult<()> {
+        check_savepoint(save_point)?;
+        self.execute(py, &format!("release savepoint {save_point}"), None, false)?;
         Ok(())
     }
 
-    /// The after-commit work that failed since this connection was made (see
-    /// `contain_after_commit_error`).
+    /// The after-commit callbacks that failed since this connection was made (see
+    /// `run_after_transaction_callbacks`).
     #[getter]
     fn after_commit_errors(&self) -> Vec<String> {
         self.after_commit_errors
@@ -458,8 +455,15 @@ impl Database {
             .clone()
     }
 
-    #[pyo3(signature = (*, save_point=None))]
-    pub(crate) fn rollback(&self, py: Python<'_>, save_point: Option<&str>) -> PyResult<()> {
+    /// `ROLLBACK` (database.py:1261-1280): to a savepoint, or the transaction, dropping the
+    /// commit callbacks and running the rollback ones.
+    #[pyo3(signature = (*, save_point=None, chain=false))]
+    pub(crate) fn rollback(
+        &self,
+        py: Python<'_>,
+        save_point: Option<&str>,
+        chain: bool,
+    ) -> PyResult<()> {
         match save_point {
             Some(name) => {
                 check_savepoint(name)?;
@@ -472,12 +476,16 @@ impl Database {
                 return Self::warn_disabled(py);
             }
             None => {
-                self.after_commit
-                    .lock()
-                    .unwrap_or_else(|poison| poison.into_inner())
-                    .clear();
-                self.execute(py, "rollback", None, false)?;
-                self.execute(py, "start transaction", None, false)?;
+                self.callbacks[0].get().reset();
+                self.callbacks[1].get().reset();
+                self.callback(py, 2).get().run(py)?;
+                if chain {
+                    self.execute(py, "rollback and chain", None, false)?;
+                } else {
+                    self.execute(py, "rollback", None, false)?;
+                    self.execute(py, "start transaction", None, false)?;
+                }
+                self.run_after_transaction_callbacks(py, 3)?;
             }
         }
         Ok(())
@@ -633,28 +641,28 @@ impl Database {
         self.with_state(|state| state.rollbacks())
     }
 
-    /// Ordered record of Rust steps and Python callbacks (ARC-01 trace).
+    /// This thread's ARC-01 record (`_core.trace`); kept here for callers that hold a Database.
     fn trace(&self) -> Vec<String> {
-        self.trace
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
-            .clone()
+        frappe_core::trace::snapshot()
     }
 
     fn clear_trace(&self) {
-        self.trace
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
-            .clear();
+        frappe_core::trace::clear()
     }
 
-    /// Turn the ARC-01 trace on or off; it starts off, so a long run does not grow it.
+    /// Start or stop this thread's ARC-01 record (`_core.set_trace`).
     fn set_trace(&self, on: bool) {
-        self.trace_on.store(on, Ordering::Relaxed);
+        frappe_core::trace::set(on)
     }
 }
 
 /// The `Database` bound to the current Python context (`frappe.local.db`).
+/// `frappe.local.db` when it is a Database, else None.
+pub(crate) fn current_db_opt<'py>(py: Python<'py>) -> PyResult<Option<Bound<'py, Database>>> {
+    let db = py.import("frappe")?.getattr("local")?.getattr_opt("db")?;
+    Ok(db.and_then(|d| d.cast_into::<Database>().ok()))
+}
+
 pub(crate) fn current_db<'py>(py: Python<'py>) -> PyResult<Bound<'py, Database>> {
     let not_connected =
         || PyRuntimeError::new_err("no database in this context; call frappe.connect() first");
@@ -714,5 +722,9 @@ fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     site::register(module)?;
     delete::register(module)?;
     query::register(module)?;
+    serve::register(module)?;
+    jobs::register(module)?;
+    trace::register(module)?;
+    cache::register(module)?;
     Ok(())
 }

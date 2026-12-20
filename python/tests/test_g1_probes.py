@@ -271,32 +271,50 @@ def test_connection_is_not_used_across_fork(ctx):
 	assert frappe.db.transaction_writes == 1
 
 
-def test_after_commit_job_failure_does_not_fail_the_commit(ctx, observer, caplog):
-	"""ARC-05 / known difference: delete_dynamic_links runs after the commit, in its own
-	transaction; when it fails, the caller's commit stands, the job's writes are rolled back and
-	the error is logged (stock: a failed RQ job, frappe:frappe/utils/background_jobs.py:338-378)."""
+def test_after_commit_callback_failure_does_not_fail_the_commit(ctx, observer, caplog):
+	"""ARC-05: an after_commit callback that fails does not fail the commit, which has happened,
+	and the next callback still runs (frappe:frappe/database/database.py:1247-1259). Stock logs a
+	deferred Error Log; RFrappe logs on the `frappe` logger and keeps the error."""
+	ran = []
 
-	class ProbeParent(Document):
-		no_feed_on_delete = True  # the delete feed (a Comment insert) is not built
+	def boom():
+		raise RuntimeError("boom")
 
-	use_controller(ProbeParent)
-	parent("to-delete").insert()
+	frappe.db.after_commit.add(boom)
+	frappe.db.after_commit.add(lambda: ran.append(1))
+	parent("p-callback").insert()
+	with caplog.at_level("ERROR", logger="frappe"):
+		frappe.db.commit()
+
+	assert observer.count("tabProbe Parent") == 1
+	assert ran == [1]
+	assert len(frappe.db.after_commit) == 0
+	assert "Failed to run after transaction callback" in frappe.db.after_commit_errors[0]
+	assert "Failed to run after transaction callback" in caplog.text
+	observer.query("delete from `tabProbe Parent`")
+
+
+def test_job01_rollback_drops_after_commit_callbacks(ctx, observer):
+	"""JOB-01: work queued for after the commit (an enqueue_after_commit job) is dropped by a
+	rollback, and the rollback callbacks run (frappe:frappe/database/database.py:1261-1280)."""
+	ran = []
+	frappe.db.after_commit.add(lambda: ran.append("commit"))
+	frappe.db.after_rollback.add(lambda: ran.append("rollback"))
+	frappe.db.rollback()
 	frappe.db.commit()
-	frappe.delete_doc("Probe Parent", "to-delete")
-	observer.query("rename table `tabToDo` to `tabToDo_away`")
-	try:
-		with caplog.at_level("ERROR", logger="frappe"):
-			frappe.db.commit()
-	finally:
-		observer.query("rename table `tabToDo_away` to `tabToDo`")
+	assert ran == ["rollback"]
 
-	assert observer.count("tabProbe Parent") == 0
-	assert observer.query("select deleted_name from `tabDeleted Document`") == (("to-delete",),)
-	assert len(frappe.db.after_commit_errors) == 1
-	assert "delete_dynamic_links for Probe Parent to-delete failed" in frappe.db.after_commit_errors[0]
-	assert "delete_dynamic_links for Probe Parent to-delete failed" in caplog.text
-	assert frappe.db.transaction_writes == 0
-	observer.query("delete from `tabDeleted Document`")
+
+def test_arc03_commit_and_chain_keeps_one_transaction_open(ctx, observer):
+	"""ARC-03: a request's terminal commit is `commit and chain` (frappe:frappe/app.py:449), which
+	opens the next transaction itself."""
+	parent("p-chain").insert()
+	frappe.db.commit(chain=True)
+	assert observer.count("tabProbe Parent") == 1
+	parent("p-chain-2").insert()
+	frappe.db.rollback(chain=True)
+	assert observer.count("tabProbe Parent") == 1
+	observer.query("delete from `tabProbe Parent`")
 
 
 def test_lifecycle_refuses_a_context_without_a_site(ctx):

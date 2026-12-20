@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""Decision 0005 (shared Redis cache tier): the tests the decision lists, pair C (SRS p.3):
+stock-built sites with the RFrappe framework (m5b) against stock Frappe 16.66.0 (m5a), one bench,
+one MariaDB, one Redis.
+
+Usage (dev container, after tools/m5-fixture), with the stock interpreter:
+  /benches/m5/b/env/bin/python tools/cache-0005 --out /tmp/cache-out
+
+Each step runs in a fresh process of the implementation it names (stock: /benches/m5/b/env,
+RFrappe: /target/rfrappe/venv), in the bench's sites folder. Requests go through each side's
+own `frappe.app.application` with werkzeug's test client. Connection counts are MariaDB's
+`Connections` status, read on a root connection the step opened before it started. Secrets are
+read from the site config and the environment by the step itself and never printed. Exit 1 on
+any failed test.
+"""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+
+BENCH = "/benches/m5/b"
+SITES = os.path.join(BENCH, "sites")
+PY = {"stock": "/benches/m5/b/env/bin/python", "rfrappe": "/target/rfrappe/venv/bin/python"}
+SITE = {"stock": "m5a.localhost", "rfrappe": "m5b.localhost"}
+SHARED = "m5b.localhost"  # the RFrappe site both implementations read and write here
+PREAMBLE = r'''
+import json, os, sys, pickle
+import frappe
+def out(**kw):
+	print("@@" + json.dumps(kw, default=str))
+def root():
+	import pymysql
+	return pymysql.connect(host=os.environ.get("DB_HOST", "mariadb"), user="root", password=os.environ["DB_ROOT_PASSWORD"], autocommit=True)
+def connections(r):
+	c = r.cursor(); c.execute("show global status like 'Connections'"); return int(c.fetchone()[1])
+def site(name, request=False):
+	frappe.init(name, sites_path=".", force=True, is_request=request)
+	frappe.connect()
+'''
+
+
+def env(side):
+	base = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "VIRTUAL_ENV", "DEV_SERVER", "RFRAPPE_TRACE")}
+	return base | ({"PYTHONPATH": os.path.join(BENCH, "apps", "qa_m5")} if side == "rfrappe" else {})
+
+
+def run(side, code, stdin=None):
+	"""One step in a fresh process of `side`; returns the dicts it printed with out()."""
+	p = subprocess.run([PY[side], "-c", PREAMBLE + code], cwd=SITES, env=env(side), input=stdin,
+					   capture_output=True, text=True, timeout=300)
+	found = [json.loads(line[2:]) for line in p.stdout.splitlines() if line.startswith("@@")]
+	if p.returncode != 0 and not found:
+		return [{"error": (p.stderr.strip().splitlines() or ["?"])[-1][:300]}]
+	return found
+
+
+def redis_conn():
+	import redis
+
+	with open(os.path.join(SITES, "common_site_config.json")) as f:
+		return redis.from_url(json.load(f)["redis_cache"])
+
+
+def db_of(site):
+	with open(os.path.join(SITES, site, "site_config.json")) as f:
+		return json.load(f)["db_name"]
+
+
+def doc_keys(r):
+	return sorted(k.decode() for k in r.keys("*document_cache*"))
+
+
+REQUESTS = r'''
+from werkzeug.test import Client
+from frappe.app import application
+r = root()
+c = r.cursor()
+with open(os.path.join(HOST, "site_config.json")) as f:
+	conf = json.load(f)
+user = conf.get("db_user") or conf["db_name"]
+def site_connects():
+	# Connections this site's database user opened (the healthcheck and root are not counted).
+	c.execute("select count(*) from mysql.general_log where command_type='Connect' and convert(argument using utf8mb4) like %s", (user + "@%",))
+	return c.fetchone()[0]
+c.execute("set global general_log = 0"); c.execute("truncate table mysql.general_log")
+c.execute("set global log_output = 'TABLE'"); c.execute("set global general_log = 1")
+client = Client(application)
+counts = []
+for _ in range(2):
+	before = site_connects()
+	resp = client.get("/api/method/qa_m5.p3.probe?types=1", headers={"Host": HOST}, buffered=True)
+	counts.append(site_connects() - before)
+	body = json.loads(resp.get_data(as_text=True)).get("message", {})
+c.execute("set global general_log = 0")
+out(counts=counts, status=resp.status_code, types=body.get("types"), attrs=body.get("local_attributes"))
+'''
+
+
+def arc03_cold_then_warm(results):
+	"""After stock's clear-cache, the first request's connection count, then a warm one's."""
+	got = {}
+	for side in ("stock", "rfrappe"):
+		subprocess.run(["/benches/.bench-cli/bin/bench", "--site", SITE[side], "clear-cache"], cwd=BENCH, check=True, capture_output=True)
+		got[side] = run(side, f"HOST = {SITE[side]!r}\n" + REQUESTS)[-1]
+	ok = all("counts" in g for g in got.values()) and got["stock"]["counts"] == got["rfrappe"]["counts"]
+	results["arc03_cold_then_warm"] = {"ok": ok, "stock": got["stock"].get("counts", got["stock"]), "rfrappe": got["rfrappe"].get("counts", got["rfrappe"])}
+	return got
+
+
+def attrs(results, got):
+	"""arc01_http_request_attr and arc03_system_settings_attr: presence and type in a request."""
+	for name in ("http_request", "system_settings"):
+		present = {s: name in (got[s].get("attrs") or []) for s in got}
+		types = {s: (got[s].get("types") or {}).get(name) for s in got}
+		key = "arc01_http_request_attr" if name == "http_request" else "arc03_system_settings_attr"
+		results[key] = {"ok": present["stock"] and present["rfrappe"], "present": present, "types": types,
+						"type_difference_recorded": types["stock"] != types["rfrappe"]}
+	# local.system_settings answers .get and attribute access (frappe-expert's addition).
+	got_rf = run("rfrappe", f'''
+site({SHARED!r})
+tz = frappe.get_system_settings("time_zone")
+s = frappe.local.system_settings
+out(get=s.get("time_zone") == tz, attr=getattr(s, "time_zone", None) == tz, type=type(s).__qualname__)
+''')[-1]
+	results["arc03_system_settings_attr"]["rfrappe_get_and_attribute"] = got_rf
+	results["arc03_system_settings_attr"]["ok"] &= bool(got_rf.get("get") and got_rf.get("attr"))
+
+
+def job05_rfrappe_written_key_loads_in_stock(results, r):
+	key = f"{db_of(SHARED)}|installed_app_modules"
+	r.delete(key)
+	wrote = run("rfrappe", f"frappe.init({SHARED!r}, sites_path='.', force=True, is_request=True)\nout(app_modules=frappe.local.app_modules)")[-1]
+	raw = r.get(key)
+	if raw is None:
+		results["job05_rfrappe_written_key_loads_in_stock"] = {"ok": False, "detail": "RFrappe wrote no key", "step": wrote}
+		return
+	stock = run("stock", f'''
+import base64
+raw = base64.b64decode(sys.stdin.read())
+value = pickle.loads(raw)  # stock's own interpreter and pickle
+frappe.init({SHARED!r}, sites_path=".", force=True, is_request=True)  # a hit: stock uses RFrappe's value
+hit = dict(frappe.local.app_modules) if frappe.local.app_modules else None
+frappe.cache.delete_value("installed_app_modules")
+frappe.client_cache.clear_cache()
+frappe.init({SHARED!r}, sites_path=".", force=True, is_request=True)  # a miss: stock computes its own
+own = pickle.loads(frappe.cache.get({key!r}))
+out(loads=type(value).__name__, equal_own=value == own, hit_used=hit == value, protocol=raw[1])
+''', stdin=__import__("base64").b64encode(raw).decode())[-1]
+	ok = stock.get("loads") == "dict" and stock.get("equal_own") and stock.get("hit_used") and stock.get("protocol") == 5
+	results["job05_rfrappe_written_key_loads_in_stock"] = {"ok": bool(ok), "stock": stock}
+
+
+def arc02_stock_install_seen_by_rfrappe(results, r):
+	"""Stock changes the installed-app map (as an install does, then caches it); RFrappe's next
+	request sees it; stock's clear_cache drops it and RFrappe recomputes."""
+	stock = run("stock", f'''
+site({SHARED!r})
+frappe.client_cache.get_value("installed_app_modules")
+value = dict(frappe.local.app_modules)
+value["qa_m5"] = list(value["qa_m5"]) + ["c5_probe_module"]
+frappe.client_cache.set_value("installed_app_modules", value)
+out(set=True)
+''')[-1]
+	seen = run("rfrappe", f"frappe.init({SHARED!r}, sites_path='.', force=True, is_request=True)\nout(seen='c5_probe_module' in (frappe.local.module_app or {{}}))")[-1]
+	cleared = run("stock", f"site({SHARED!r})\nfrappe.clear_cache()\nout(cleared=True)")[-1]
+	after = run("rfrappe", f"frappe.init({SHARED!r}, sites_path='.', force=True, is_request=True)\nout(seen='c5_probe_module' in (frappe.local.module_app or {{}}))")[-1]
+	ok = stock.get("set") and seen.get("seen") is True and cleared.get("cleared") and after.get("seen") is False
+	results["arc02_stock_install_seen_by_rfrappe"] = {"ok": bool(ok), "after_stock_change": seen, "after_stock_clear": after}
+
+
+HOLD = r'''
+# A long-lived stock worker: its client cache has the local tier and CLIENT TRACKING.
+site(SHARED)
+first_doc = frappe.get_cached_doc("M5 Order", "c5-cached").amount
+first_ss = frappe.get_system_settings("email_footer_address")
+out(phase="warm", doc=first_doc, ss=first_ss)
+sys.stdout.flush()
+sys.stdin.readline()  # RFrappe acts meanwhile
+import time; time.sleep(1)  # stock promises nothing tighter than "not sub-second" (redis_wrapper.py:498-503)
+frappe.destroy()  # the request ends (release_local); the next one inits again
+site(SHARED)  # same process: the client cache's local tier survives, as in a gunicorn worker
+out(phase="after", doc=frappe.get_cached_doc("M5 Order", "c5-cached").amount, ss=frappe.get_system_settings("email_footer_address"))
+'''
+
+
+def arc06_rfrappe_ss_save_invalidates_stock(results, r, root):
+	cur = root.cursor()
+	db = db_of(SHARED)
+	cur.execute(f"select value from `{db}`.tabSingles where doctype='System Settings' and field='email_footer_address'")
+	old = cur.fetchone()
+	cur.execute(f"delete from `{db}`.`tabM5 Order Item` where parent='c5-cached'")
+	cur.execute(f"delete from `{db}`.`tabM5 Order` where name='c5-cached'")
+	made = run("rfrappe", f'''
+site({SHARED!r})
+frappe.get_doc({{"doctype": "M5 Order", "title": "c5-cached", "amount": 1, "items": [{{"item": "a", "qty": 1}}]}}).insert()
+frappe.db.commit()
+out(made=True)
+''')[-1]
+	before_keys = doc_keys(r)
+	hold = subprocess.Popen([PY["stock"], "-c", PREAMBLE + f"SHARED = {SHARED!r}\n" + HOLD], cwd=SITES, env=env("stock"),
+							stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+	warm = json.loads(hold.stdout.readline()[2:])
+	warm_keys = doc_keys(r)
+	# RFrappe: save the cached order (Document.clear_cache), try System Settings, and do what its
+	# on_update does to the cache after the row changes.
+	acted = run("rfrappe", f'''
+site({SHARED!r})
+d = frappe.get_doc("M5 Order", "c5-cached"); d.amount = 2; d.save(); frappe.db.commit()
+try:
+	frappe.get_doc("System Settings").save()
+	ss_save = "saved"
+except NotImplementedError as e:
+	ss_save = "not built: " + str(e)[:80]
+frappe.db.sql("update tabSingles set value='c5-new' where doctype='System Settings' and field='email_footer_address'")
+if not frappe.db.sql("select 1 from tabSingles where doctype='System Settings' and field='email_footer_address'"):
+	frappe.db.sql("insert into tabSingles (doctype, field, value) values ('System Settings', 'email_footer_address', 'c5-new')")
+frappe.db.commit()
+from frappe.core.doctype.system_settings.system_settings import clear_system_settings_cache
+clear_system_settings_cache()
+out(ss_save=ss_save)
+''')[-1]
+	acted_keys = doc_keys(r)
+	hold.stdin.write("go\n")
+	hold.stdin.flush()
+	after = json.loads(hold.stdout.readline()[2:])
+	hold.wait(60)
+	# Restore the System Settings row.
+	if old is None:
+		cur.execute(f"delete from `{db}`.tabSingles where doctype='System Settings' and field='email_footer_address'")
+	else:
+		cur.execute(f"update `{db}`.tabSingles set value=%s where doctype='System Settings' and field='email_footer_address'", old)
+	r.delete(f"{db}|document_cache::System Settings::System Settings")
+	written_by_rfrappe = sorted(set(acted_keys) - set(warm_keys))
+	order_key = f"{db}|document_cache::M5 Order::c5-cached"
+	invalidated = (made.get("made") and warm.get("doc") == 1 and after.get("doc") == 2 and after.get("ss") == "c5-new"
+				   and order_key in warm_keys and order_key not in acted_keys)
+	# The test is named for an RFrappe System Settings save; it passes only if that save ran.
+	results["arc06_rfrappe_ss_save_invalidates_stock"] = {
+		"ok": bool(invalidated and acted.get("ss_save") == "saved"), "rfrappe_save": acted.get("ss_save"),
+		"invalidation_after_rfrappe_order_save_and_clear_system_settings_cache": bool(invalidated),
+		"stock_warm": warm, "stock_after_rfrappe": after,
+	}
+	results["document_cache_none_written_by_rfrappe"] = {
+		"ok": not written_by_rfrappe, "keys_new_after_rfrappe": written_by_rfrappe,
+		"document_cache_keys_before_warm_after": [len(before_keys), len(warm_keys), len(acted_keys)],
+	}
+
+
+def main():
+	p = argparse.ArgumentParser()
+	p.add_argument("--out", default="/tmp/cache-out")
+	a = p.parse_args()
+	os.makedirs(a.out, exist_ok=True)
+	sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+	import pymysql
+
+	root = pymysql.connect(host=os.environ.get("DB_HOST", "mariadb"), user="root", password=os.environ["DB_ROOT_PASSWORD"], autocommit=True)
+	r = redis_conn()
+	results = {}
+	got = arc03_cold_then_warm(results)
+	attrs(results, got)
+	job05_rfrappe_written_key_loads_in_stock(results, r)
+	arc02_stock_install_seen_by_rfrappe(results, r)
+	arc06_rfrappe_ss_save_invalidates_stock(results, r, root)
+	with open(os.path.join(a.out, "cache-0005.json"), "w") as f:
+		json.dump(results, f, indent=1, default=str)
+	print("cache-0005: pair C: stock (m5a) vs RFrappe framework (m5b), shared Redis\n")
+	failed = 0
+	for name, res in results.items():
+		failed += not res["ok"]
+		detail = {k: v for k, v in res.items() if k != "ok"}
+		print(f"  {'ok  ' if res['ok'] else 'FAIL'}  {name}: {json.dumps(detail, default=str)[:600]}")
+	print(f"\n{failed} failed; details in {a.out}/cache-0005.json")
+	sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+	main()

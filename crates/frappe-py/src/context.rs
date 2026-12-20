@@ -330,6 +330,33 @@ fn module_map<'py>(py: Python<'py>, apps: Vec<(String, String)>) -> PyResult<Mod
     Ok((app_modules, module_app, map.clashes))
 }
 
+/// The module map from a cached `installed_app_modules` value (decision 0005). The value must be
+/// stock's shape, `dict[str, list[str]]`; anything else fails visibly.
+#[pyfunction]
+fn module_index<'py>(py: Python<'py>, cached: Bound<'py, PyAny>) -> PyResult<ModuleMapResult<'py>> {
+    let dict = cached.cast::<PyDict>().map_err(|_| {
+        pyo3::exceptions::PyTypeError::new_err(
+            "installed_app_modules in Redis is not a dict of app -> [module]",
+        )
+    })?;
+    let mut app_modules = Vec::new();
+    for (app, modules) in dict.iter() {
+        let app: String = app.extract()?;
+        let modules: Vec<String> = modules.extract()?;
+        app_modules.push((app, modules));
+    }
+    let map = ctx::index_modules(app_modules);
+    let app_modules = PyDict::new(py);
+    for (app, modules) in &map.app_modules {
+        app_modules.set_item(app, PyList::new(py, modules)?)?;
+    }
+    let module_app = PyDict::new(py);
+    for (module, app) in &map.module_app {
+        module_app.set_item(module, app)?;
+    }
+    Ok((app_modules, module_app, map.clashes))
+}
+
 /// Refuse a second provider of the `frappe` package (ARC-02). `own` is the folder of the package
 /// being imported; `cwd` stands for the empty `sys.path` entry.
 #[pyfunction]
@@ -373,6 +400,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
         wrap_pyfunction!(is_valid_site_name, module)?,
         wrap_pyfunction!(get_sites, module)?,
         wrap_pyfunction!(request_site, module)?,
+        wrap_pyfunction!(module_index, module)?,
         wrap_pyfunction!(command_sites, module)?,
         wrap_pyfunction!(all_apps, module)?,
         wrap_pyfunction!(module_map, module)?,

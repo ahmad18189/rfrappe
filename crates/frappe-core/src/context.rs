@@ -509,6 +509,12 @@ pub fn module_map(apps: &[(String, PathBuf)]) -> Result<ModuleMap, FileError> {
             None => app_modules.push((app.clone(), modules)),
         }
     }
+    Ok(index_modules(app_modules))
+}
+
+/// The reverse map and clashes of an app -> modules map, as `setup_module_map` builds them on a
+/// cache hit and a miss alike (frappe:frappe/__init__.py:1091-1103).
+pub fn index_modules(app_modules: Vec<(String, Vec<String>)>) -> ModuleMap {
     let mut module_app: Vec<(String, String)> = Vec::new();
     let mut clashes = Vec::new();
     for (app, modules) in &app_modules {
@@ -522,11 +528,11 @@ pub fn module_map(apps: &[(String, PathBuf)]) -> Result<ModuleMap, FileError> {
             }
         }
     }
-    Ok(ModuleMap {
+    ModuleMap {
         app_modules,
         module_app,
         clashes,
-    })
+    }
 }
 
 /// `get_all_apps` (frappe:frappe/__init__.py:925-941): `sites/apps.txt`, then the site's own

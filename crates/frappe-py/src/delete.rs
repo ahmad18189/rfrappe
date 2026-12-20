@@ -2,7 +2,7 @@
 
 use crate::doc::{kwargs, none, pybool, pystr, Doc};
 use crate::site::Ctx;
-use crate::{is_db_error, quote_identifier, AfterCommit, Database};
+use crate::{is_db_error, quote_identifier, Database};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyInt, PyString};
 
@@ -142,15 +142,18 @@ fn delete_doc<'py>(
             if now {
                 delete_dynamic_links(py, ctx.db()?.get(), &dt, &dn)?;
             } else {
+                // Enqueued to run after the commit, as stock's job (delete_doc.py:211-224).
                 ctx.note(|| {
-                    format!("[txn] rust:Database::add_after_commit delete_dynamic_links {dt} {dn}")
+                    format!("[txn] rust:delete::delete_doc enqueues delete_dynamic_links {dt} {dn} after commit")
                 });
-                ctx.db()?
-                    .get()
-                    .add_after_commit(AfterCommit::DeleteDynamicLinks {
-                        doctype: dt,
-                        name: dn,
-                    });
+                let kw = pyo3::types::PyDict::new(py);
+                kw.set_item("doctype", &dt)?;
+                kw.set_item("name", &dn)?;
+                kw.set_item("now", false)?;
+                kw.set_item("enqueue_after_commit", true)?;
+                ctx.frappe
+                    .getattr("enqueue")?
+                    .call(("frappe.model.delete_doc.delete_dynamic_links",), Some(&kw))?;
             }
         }
         // delete_all_passwords_for (frappe:frappe/utils/password.py:180-185)
@@ -331,6 +334,12 @@ fn insert_feed(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
         return Ok(());
     }
     Err(ctx.not_built("the delete feed (insert_feed Comment)", &doc.doctype()?))
+}
+
+/// `frappe.model.delete_doc.delete_dynamic_links(doctype, name)`, the job's entry point.
+#[pyfunction]
+fn delete_dynamic_links_job(py: Python<'_>, doctype: &str, name: &str) -> PyResult<()> {
+    delete_dynamic_links(py, crate::current_db(py)?.get(), doctype, name)
 }
 
 /// `delete_dynamic_links` (delete_doc.py:542-558): the statements stock's background job runs.
@@ -664,5 +673,6 @@ fn raise_link_exists(
 
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(delete_doc, module)?)?;
+    module.add_function(wrap_pyfunction!(delete_dynamic_links_job, module)?)?;
     Ok(())
 }

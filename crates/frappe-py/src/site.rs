@@ -67,9 +67,7 @@ impl<'py> Ctx<'py> {
     }
 
     pub fn note(&self, event: impl FnOnce() -> String) {
-        if let Ok(db) = current_db(self.py) {
-            db.get().note(event)
-        }
+        crate::trace::note(event)
     }
 
     pub fn sql(&self, query: &str, params: Vec<Bound<'py, PyAny>>) -> PyResult<Bound<'py, PyAny>> {
@@ -551,7 +549,12 @@ fn permission_decision<'py>(
         _ => ctx.user()?,
     };
     if user == "Administrator" {
-        ctx.note(|| format!("[perm] rust:site::has_permission {ptype} {doctype}: Administrator"));
+        ctx.note(|| {
+            format!(
+                "[perm] rust:site::has_permission {ptype} {doctype}: Administrator, allowed; no \
+                 Python callback (stock frappe:frappe/permissions.py:108-110)"
+            )
+        });
         return Ok(true);
     }
     if ptype == "share" {

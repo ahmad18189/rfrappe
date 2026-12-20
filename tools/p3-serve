@@ -1,0 +1,1048 @@
+#!/usr/bin/env python3
+"""Piece 3: serve requests and run jobs with stock and with RFrappe, and compare (ARC-03, ARC-05,
+ARC-01/ARC-04 inside a real request and job). Pair C (SRS p.3): stock-built sites, stock bench
+layout and the RFrappe framework (m5b + m5d) against the reference, stock Frappe 16.66.0 (m5a +
+m5c); one bench, one MariaDB, one Redis.
+
+Usage (dev container, after tools/m5-fixture), with the stock interpreter:
+  /benches/m5/b/env/bin/python tools/p3-serve --out /tmp/p3-out
+
+Each implementation runs as production does (bench:bench/config/templates/supervisor.conf:7):
+gunicorn -w 2 --preload frappe.app:application from sites/, Frappe's gunicorn fork, no DEV_SERVER.
+Calls come from tools/p3_scenario.py. API keys come from /benches/m5/.api-keys.json (mode 600) and
+are never printed or written out. Jobs: each side's request enqueues, then that side's burst worker
+(`python -m frappe.utils.bench_helper frappe worker --queue short --burst`) runs them. Payloads
+cross: a job stock enqueued runs in RFrappe's worker and the reverse.
+
+Compared per call: status, normalised body (_server_messages parsed), selected headers, the M5
+rows, whether User.last_active changed, and the writes and transaction statements of that
+call's connection(s) from the general log, by kind and table. Exit 1 on any difference.
+
+Checked on each side (no comparison needed): ARC-01 (RFrappe's request and job traces, which Rust
+starts before the site is bound, RFRAPPE_TRACE, carry all five tags with a Rust owner); ARC-03
+(after every call a Guest probe on the other tenant reaches the same worker pid and finds no state
+left; every tenant is served by every worker; no connection without a marker; Redis clients per
+worker); ARC-04 (the nested save of an existing order, as a PUT and as a job: 10 s limit, one
+commit on the call's connection, every level on that connection with the same site and user);
+ARC-05 (a replacement worker serves after the kill; the delete_dynamic_links jobs on `default`
+are drained by each implementation's own worker and compared).
+"""
+
+import argparse
+import http.client
+import json
+import os
+import re
+import shutil
+import signal
+import socket
+import subprocess
+from collections import Counter
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import p3_scenario  # noqa: E402
+
+KEYS = "/benches/m5/.api-keys.json"
+CLERK = "m5-clerk@example.com"
+# Both cross payloads go to `long`: each is drained by the other implementation's worker before
+# the next side enqueues its own (main). `default` holds only delete_dynamic_links jobs.
+SIDES = {
+	"stock": {"X": "m5a.localhost", "Y": "m5c.localhost", "port": 8131, "cross_queue": "long"},
+	"rfrappe": {"X": "m5b.localhost", "Y": "m5d.localhost", "port": 8132, "cross_queue": "long"},
+}
+TAGS = ("[site]", "[meta]", "[sequence]", "[txn]", "[perm]")
+CITATION = re.compile(r"frappe:frappe/\S+\.py:\d+")
+COVERAGE_SECONDS = 120
+SITE_DB_USERS = set()  # filled by main from the four sites' site_config.json
+NOTE = re.compile(r"step=(\S*) user=(\S+) site=(\S+) conn=(\d+)")
+HEADERS = ("Content-Type", "Cache-Control", "X-Frappe-Request-Id", "Set-Cookie", "Content-Disposition", "WWW-Authenticate")
+TS = re.compile(r"\d{4}-\d{2}-\d{2}([ T])\d{2}:\d{2}:\d{2}(\.\d+)?")
+HASH = re.compile(r"^[0-9a-z]{10}$")
+DIE_EXC = "Work-horse terminated unexpectedly; waitpid returned 9 (signal 9); "
+
+
+def load_classify():
+	"""The statement classes of tools/m5-lifecycle, so both tools compare the same things."""
+	src = open(os.path.join(HERE, "m5-lifecycle")).read()
+	ns = {"__file__": os.path.join(HERE, "m5-lifecycle")}
+	exec(compile(src.split("\ndef main")[0], "m5-lifecycle", "exec"), ns)
+	return ns["root_connection"], ns["classify"]
+
+
+root_connection, _classify = load_classify()
+
+
+def classify(sql):
+	"""tools/m5-lifecycle's classes, plus the chained forms a request and a job end with
+	(`commit and chain`, `rollback and chain`: frappe:frappe/database/database.py:1238,1276)."""
+	low = " ".join(sql.split()).lower()
+	if low in ("commit and chain", "rollback and chain"):
+		return (low, "")
+	return _classify(sql)
+
+
+def site_db(bench, site):
+	with open(os.path.join(bench, "sites", site, "site_config.json")) as f:
+		return json.load(f)["db_name"]
+
+
+def workers_of(master):
+	out = set()
+	for pid in os.listdir("/proc"):
+		if pid.isdigit():
+			try:
+				with open(f"/proc/{pid}/stat") as f:
+					if int(f.read().rsplit(")", 1)[1].split()[1]) == master:
+						out.add(int(pid))
+			except OSError:
+				pass
+	return out
+
+
+class Server:
+	def __init__(self, side, python, bench, env, log):
+		self.port = SIDES[side]["port"]
+		gunicorn = os.path.join(os.path.dirname(python), "gunicorn")
+		self.log = open(log, "w")
+		self.proc = subprocess.Popen(
+			[gunicorn, "-b", f"127.0.0.1:{self.port}", "-w", "2", "-t", "120", "--graceful-timeout", "30",
+			 "frappe.app:application", "--preload"],
+			cwd=os.path.join(bench, "sites"), env=env, stdout=self.log, stderr=subprocess.STDOUT,
+		)
+		for _ in range(200):
+			if self.proc.poll() is not None:
+				sys.exit(f"p3-serve: gunicorn for {side} exited; see {log}")
+			if len(workers_of(self.proc.pid)) == 2:
+				try:
+					socket.create_connection(("127.0.0.1", self.port), 1).close()
+					return
+				except OSError:
+					pass
+			time.sleep(0.1)
+		sys.exit(f"p3-serve: gunicorn for {side} did not start; see {log}")
+
+	def stop(self):
+		self.proc.send_signal(signal.SIGTERM)
+		self.proc.wait(60)
+		self.log.close()
+
+
+def request(port, host, method, path, body, auth, step, trace=None, timeout=120):
+	conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
+	headers = {"Host": host, "Accept": "application/json", "X-QA-Step": step, "Connection": "close"}
+	if auth:
+		headers["Authorization"] = f"token {auth}"
+	if trace:
+		headers["X-QA-Trace"] = trace
+	data = None
+	if body is not None:
+		data = json.dumps(body)
+		headers["Content-Type"] = "application/json"
+	from urllib.parse import quote
+
+	try:
+		conn.request(method, quote(path, safe="/?=&"), body=data, headers=headers)
+		r = conn.getresponse()
+		raw = r.read()
+	except TimeoutError:
+		return {"error": f"no response in {timeout} s"}
+	except (ConnectionError, http.client.RemoteDisconnected) as e:
+		return {"error": type(e).__name__}
+	finally:
+		conn.close()
+	head = {h: r.getheader(h) for h in HEADERS if r.getheader(h) is not None}
+	pid = r.getheader("X-QA-Pid")
+	if "Set-Cookie" in head:
+		# In order, values and attributes kept; only the expiry date varies between runs.
+		cookies = [re.sub(r"Expires=[^;]+", "Expires=<date>", c) for c in r.msg.get_all("Set-Cookie")]
+		# The deletions come last, from `set(self.to_delete)` (frappe:frappe/auth.py:457-461), whose
+		# order is the per-process string hash order: compared as a set.
+		deleted = sorted(c for c in cookies if re.match(r"[^=]+=; Expires=<date>; Path=/$", c))
+		head["Set-Cookie"] = [c for c in cookies if c not in deleted] + deleted
+	try:
+		parsed = json.loads(raw)
+	except ValueError:
+		parsed = {"<non-json>": raw.decode("utf-8", "replace")[:300]}
+	return {"status": r.status, "headers": head, "body": parsed, "_pid": int(pid) if pid else None}
+
+
+def probe_pair(port, host, marker):
+	"""Two concurrent Guest probes: the first holds its worker for a second, the second, sent
+	0.3 s later, goes to the other worker. Returns [(response, connections in flight)] in the
+	order the probes were sent."""
+	import threading
+
+	held = {}
+	t = threading.Thread(target=lambda: held.update(r=request(port, host, "GET", "/api/method/qa_m5.p3.probe?hold=1", None, None, marker)))
+	t.start()
+	time.sleep(0.3)
+	second = request(port, host, "GET", "/api/method/qa_m5.p3.probe", None, None, marker)
+	t.join()
+	return [(held["r"], 1), (second, 2)]
+
+
+def normal(value, names):
+	"""Timestamps, hash names, sites and connection ids replaced by placeholders."""
+	if isinstance(value, dict):
+		out = {}
+		for k, v in value.items():
+			if k in ("_server_messages",) and isinstance(v, str):
+				v = [json.loads(m) for m in json.loads(v)]
+			if k in ("creation", "modified") and v:
+				v = "<ts>"
+			if k == "__frappe_exc_id" and v:
+				v = "<exc-id>"
+			if k == "pid" and v:
+				v = "<pid>"
+			if k == "_pid":
+				continue  # the worker pid: checked per side (ARC-03 coverage), not compared
+			out[k] = normal(v, names)
+		return out
+	if isinstance(value, list):
+		return [normal(v, names) for v in value]
+	if isinstance(value, str):
+		for real, alias in names.items():
+			value = value.replace(real, alias)
+		value = TS.sub(lambda m: "<ts>" if m.group(1) == " " else "<ts T>", value)
+		value = re.sub(r"conn=\d+", "conn=<id>", value)  # equality to the marked thread: checks()
+		return "<hash>" if HASH.match(value) else value
+	return value
+
+
+def rows(cur, db):
+	cur.execute(f"select name, title, amount, docstatus from `{db}`.`tabM5 Order` where title like 'p3-%%' order by name")
+	orders = [list(r) for r in cur.fetchall()]
+	cur.execute(f"select note from `{db}`.`tabM5 Note` where note like 'p3-%%' or note like 'step=%%' order by note")
+	notes = [r[0] for r in cur.fetchall()]
+	cur.execute(f"select method from `{db}`.`tabError Log` where method like 'qa_m5.%%' order by method")
+	errors = [r[0] for r in cur.fetchall()]
+	cur.execute(f"select deleted_doctype, deleted_name like 'p3-%%' from `{db}`.`tabDeleted Document` where deleted_name like 'p3-%%' or deleted_doctype='M5 Note' order by 1, 2")
+	deleted = [list(r) for r in cur.fetchall()]
+	return {"orders": orders, "notes": notes, "error_logs": errors, "deleted": deleted}
+
+
+def last_active(cur, db):
+	cur.execute(f"select name, last_active from `{db}`.tabUser where name in ('Administrator', %s)", (CLERK,))
+	return dict(cur.fetchall())
+
+
+def clean(cur, db):
+	for table, where in (("tabM5 Order Item", "parent like 'p3-%%'"), ("tabM5 Order", "title like 'p3-%%'"),
+						 ("tabM5 Note", "note like 'p3-%%' or note like 'step=%%' or note like 'user=%%'"), ("tabError Log", "method like 'qa_m5.%%'"),
+						 ("tabDeleted Document", "deleted_name like 'p3-%%' or deleted_doctype='M5 Note'")):
+		cur.execute(f"delete from `{db}`.`{table}` where {where}")
+
+
+def connections(cur):
+	"""Connections the four sites' database users have opened since the general log was last
+	cleared (ARC-03, decision 0005). MariaDB's `Connections` status would also count the
+	container healthcheck and the harness."""
+	cur.execute("select argument from mysql.general_log where command_type='Connect'")
+	users = [(a.decode() if isinstance(a, (bytes, bytearray)) else a).split("@", 1)[0] for (a,) in cur.fetchall()]
+	return sum(u in SITE_DB_USERS for u in users)
+
+
+def threads(cur):
+	cur.execute("show status like 'Threads_connected'")
+	return int(cur.fetchone()[1])
+
+
+def settle(cur, baseline, seconds=5.0):
+	"""Whether Threads_connected comes back to the baseline: the response is sent before the
+	worker's after-response work and frappe.destroy close the connection, so the next request
+	can race it."""
+	end = time.monotonic() + seconds
+	while time.monotonic() < end:
+		if threads(cur) == baseline:
+			return True
+		time.sleep(0.05)
+	return False
+
+
+def general_log(root, on):
+	cur = root.cursor()
+	cur.execute("set global general_log = 0")
+	if on:
+		cur.execute("truncate table mysql.general_log")
+		cur.execute("set global log_output = 'TABLE'")
+		cur.execute("set global general_log = 1")
+
+
+def statements_by_marker(root, harness):
+	"""Every connection's statements, attributed to the step whose qa-p3 marker it carries.
+	Returns (steps, thread ids per marker, unmarked): `unmarked` lists the connections other than
+	the harness's own that ran queries without any marker (ARC-03: none may exist)."""
+	cur = root.cursor()
+	cur.execute("select engine from information_schema.tables where table_schema='mysql' and table_name='general_log'")
+	if cur.fetchone()[0] != "CSV":
+		sys.exit("p3-serve: mysql.general_log is not CSV; its read order is not the write order")
+	cur.execute("select thread_id, argument from mysql.general_log where command_type='Connect'")
+	users = {tid: (a.decode() if isinstance(a, (bytes, bytearray)) else a).split("@", 1)[0] for tid, a in cur.fetchall()}
+	cur.execute("select thread_id, argument from mysql.general_log where command_type='Query'")
+	threads = {}
+	for tid, arg in cur.fetchall():
+		threads.setdefault(tid, []).append(arg.decode("utf-8", "replace") if isinstance(arg, (bytes, bytearray)) else arg)
+	steps, tids, unmarked = {}, {}, []
+	for tid, sqls in sorted(threads.items()):
+		marks = [m.group(1) for s in sqls for m in [re.search(r"qa-p3:([A-Za-z0-9_.~-]+)", s)] if m]
+		if not marks:
+			# Only the sites' own database users count: root is the harness, and MariaDB's
+			# container healthcheck connects on its own.
+			if tid not in harness and users.get(tid) in SITE_DB_USERS:
+				unmarked.append({"thread": tid, "user": users.get(tid), "queries": [" ".join(q.split())[:100] for q in sqls[:6]]})
+			continue
+		compared = [list(c) for c in map(classify, sqls) if c]
+		if len(set(marks)) > 1:
+			# ARC-03: one connection carried two requests or jobs.
+			compared.append(["SHARED CONNECTION", ",".join(marks)])
+		steps.setdefault(marks[0], []).append(compared)
+		tids.setdefault(marks[0], []).append(tid)
+	return steps, tids, unmarked
+
+
+def harness_threads(root):
+	cur = root.cursor()
+	cur.execute("select connection_id()")
+	return {cur.fetchone()[0]}
+
+
+def request_commits(statements):
+	"""Commits on one connection before stock's after-response session update (the first
+	`update tabSessions`, frappe:frappe/sessions.py:448-487), and after it."""
+	cut = next((i for i, s in enumerate(statements) if s == ["update", "tabSessions"]), len(statements))
+	is_commit = lambda s: s[0] in ("commit", "commit and chain")  # noqa: E731
+	return sum(map(is_commit, statements[:cut])), sum(map(is_commit, statements[cut:]))
+
+
+def socket_ports(pid):
+	"""Local and remote (ip, port) of the TCP sockets a process holds, from /proc."""
+	inodes = set()
+	try:
+		for fd in os.listdir(f"/proc/{pid}/fd"):
+			try:
+				link = os.readlink(f"/proc/{pid}/fd/{fd}")
+			except OSError:
+				continue
+			if link.startswith("socket:["):
+				inodes.add(link[8:-1])
+	except OSError:
+		return []
+	out = []
+	for table in ("/proc/net/tcp", "/proc/net/tcp6"):
+		try:
+			lines = open(table).read().splitlines()[1:]
+		except OSError:
+			continue
+		for line in lines:
+			f = line.split()
+			if f[9] in inodes and f[3] == "01":  # ESTABLISHED
+				local, remote = f[1], f[2]
+				out.append((int(local.rsplit(":", 1)[1], 16), int(remote.rsplit(":", 1)[1], 16)))
+	return out
+
+
+def redis_clients(pids, urls):
+	"""ARC-03: per worker pid, how many connections each Redis server lists (CLIENT LIST) from
+	that process (matched on the client's local port)."""
+	import redis
+
+	lists = {}
+	for name, url in urls.items():
+		lists[name] = [c for c in redis.from_url(url).client_list()]
+	out = {}
+	for pid in sorted(pids):
+		ports = {local for local, remote in socket_ports(pid) if remote == 6379}
+		out[pid] = {name: sum(1 for c in clients if int(c["addr"].rsplit(":", 1)[1]) in ports) for name, clients in lists.items()}
+	return out
+
+
+def redis_keys(url):
+	import redis
+
+	return set(k.decode() for k in redis.from_url(url).scan_iter(count=1000))
+
+
+def run_http(side, python, bench, env, root, out, auths, common):
+	cfg = SIDES[side]
+	dbs = {t: site_db(bench, cfg[t]) for t in ("X", "Y")}
+	names = {cfg["X"]: "<site-X>", cfg["Y"]: "<site-Y>", dbs["X"]: "<db-X>", dbs["Y"]: "<db-Y>", f"-{side}.txt": "-<side>.txt"}
+	cur = root.cursor()
+	for db in dbs.values():
+		clean(cur, db)
+	baseline = threads(cur)
+	server = Server(side, python, bench, env, os.path.join(out, f"gunicorn-{side}.log"))
+	# Production runs warm: one Guest call per site and worker fills stock's client cache
+	# (installed_app_modules, frappe:frappe/__init__.py:1068-1089) before anything is recorded.
+	for _ in range(6):
+		for t in ("X", "Y"):
+			request(cfg["port"], cfg[t], "GET", "/api/method/qa_m5.p3.probe", None, None, "warmup")
+	settle(cur, baseline)
+	general_log(root, True)
+	conn_before = connections(cur)
+	results, by_step, served = [], {}, []
+	first_workers = workers_of(server.proc.pid)
+	pre_crash = set(first_workers)
+	redis, live, conn_delta, coverage_done, rounds = {}, set(), None, False, 0
+	coverage_probes, live_after = [], set()
+	try:
+		for call in p3_scenario.CALLS:
+			tenant = call["site"]
+			other_tenant = "Y" if tenant == "X" else "X"
+			site, db = cfg[tenant], dbs[tenant]
+			auth = {"admin": auths[site]["Administrator"], "clerk": auths[site][CLERK], "bad": "nokey:nosecret"}[call["user"]]
+			body = call.get("body")
+			if call.get("doc_from"):
+				body = {"doc": json.dumps(by_step[call["doc_from"]]["raw"].get("body", {}).get("data", {}))}
+			if body and body.get("trace") == "TRACE":
+				body = body | {"trace": os.path.join(out, f"arc01-job-{side}.txt")}
+			if body and body.get("queue") == "CROSS":
+				body = body | {"queue": cfg["cross_queue"]}
+			trace = os.path.join(out, f"arc01-request-{side}.txt") if call.get("trace") else None
+			before_active = last_active(cur, db)
+			before_keys = redis_keys(common["redis_cache"])
+			workers_before = workers_of(server.proc.pid)
+			marker, attempts = call["step"], 1
+			if call.get("kind") == "die":
+				pre_crash |= workers_before
+			while True:
+				hold = None
+				if call.get("seek_new_pid"):
+					marker = f"{call['step']}~{attempts}"
+					if attempts > 1:
+						# Sync workers share one accept socket and the idle one that last served
+						# tends to win again: a Guest probe holds one worker for a second, so this
+						# attempt must go to the other. The probe is counted like every request.
+						import threading
+
+						hold = {"marker": f"{marker}-hold"}
+						hold["thread"] = threading.Thread(target=lambda h=hold: h.update(r=request(
+							cfg["port"], site, "GET", "/api/method/qa_m5.p3.probe?hold=1", None, None, h["marker"])))
+						hold["thread"].start()
+						time.sleep(0.3)
+				r = request(cfg["port"], site, call["method"], call["path"], body, auth, marker, trace, call.get("timeout", 120))
+				served.append((r.get("_pid"), tenant, marker))
+				if hold:
+					hold["thread"].join()
+					served.append((hold["r"].get("_pid"), tenant, hold["marker"]))
+				if not call.get("seek_new_pid") or r.get("_pid") not in pre_crash or attempts >= 20:
+					break
+				settle(cur, baseline)
+				attempts += 1
+			if call.get("kind") == "die":
+				for _ in range(100):
+					now = workers_of(server.proc.pid)
+					if len(now) == 2 and now != workers_before:
+						break
+					time.sleep(0.1)
+				r["worker_replaced"] = len(now) == 2 and len(now & workers_before) == 1
+			# ARC-03: the call's connection is closed (after the response, by frappe.destroy).
+			# Read the after-response writes (session update) only once it is.
+			settled = settle(cur, baseline)
+			after_active = last_active(cur, db)
+			new_keys = redis_keys(common["redis_cache"]) - before_keys
+			other = dbs[other_tenant]
+			raw_rows = rows(cur, db)
+			entry = {
+				"step": call["step"],
+				"response": normal(r, names),
+				"rows": normal(raw_rows, names),
+				"last_active_changed": sorted(u for u in after_active if after_active[u] != before_active.get(u)),
+				"redis_keys_under_other_tenant": sorted(k for k in new_keys if k.startswith(other + "|")),
+				"_marker": marker,
+				"_pid": r.get("_pid"),
+				"_attempts": attempts,
+				"_tenant": tenant,
+				"_raw_notes": raw_rows["notes"],
+				"_raw_message": (r.get("body") or {}).get("message") if isinstance(r.get("body"), dict) else None,
+			}
+			if call.get("seek_new_pid"):
+				entry["served_by_replacement_worker"] = r.get("_pid") not in pre_crash
+			if "expect" in call and r.get("status") != call["expect"]:
+				entry["unexpected_status"] = f"{r.get('status')} != {call['expect']}"
+			if call["step"] == "conn-y":
+				entry["response"]["body"]["message"] = "<connection id: checked against the marked thread>"
+			entry["threads_back_at_baseline"] = settled
+			by_step[call["step"]] = {"raw": r}
+			# ARC-03: right after the call, a Guest probe on the other tenant, sent until it lands
+			# on the worker that served the call; the misses go to the other worker.
+			probe, tries, in_flight = None, 0, 1
+			if r.get("_pid"):
+				while tries < 20 and probe is None:
+					tries += 1
+					if tries == 1:
+						sent = [(request(cfg["port"], cfg[other_tenant], "GET", "/api/method/qa_m5.p3.probe", None, None, f"{call['step']}-probe.1"), 1)]
+					else:
+						# The workers are not picked evenly: a probe that holds one worker for a
+						# second, and a second probe sent meanwhile, which the other worker takes.
+						sent = probe_pair(cfg["port"], cfg[other_tenant], f"{call['step']}-probe.{tries}")
+					for p, flight in sent:
+						served.append((p.get("_pid"), other_tenant, f"{call['step']}-probe.{tries}"))
+					settle(cur, baseline)
+					if any(p.get("_pid") is None for p, _ in sent):
+						break  # no X-QA-Pid: the probe failed; reported by checks
+					hit = [(p, flight) for p, flight in sent if p.get("_pid") == r.get("_pid")]
+					if hit:
+						probe, in_flight = hit[0]
+			entry["_probe_tries"] = tries
+			entry["_probe_in_flight"] = in_flight
+			entry["probe"] = None if probe is None else {"status": probe.get("status"), "body": normal(probe.get("body", {}).get("message"), names)}
+			if probe is not None:
+				entry["_probe_threads"] = (probe.get("body", {}).get("message") or {}).get("threads")
+				entry["probe"]["body"].pop("threads", None)
+				# Arguments other than the probe's own (cmd, hold) would be left over from the call.
+				fd = entry["probe"]["body"].pop("form_dict", None) or {}
+				entry["probe"]["body"]["form_dict_left_over"] = sorted(set(fd) - {"cmd", "hold"})
+			results.append(entry)
+		# ARC-03 coverage, deterministic and checked. Gunicorn's sync workers share one accept
+		# socket, so sequential probes can starve a worker. Each round sends one Guest probe per
+		# live worker at once, each holding its worker for a second, so every idle worker accepts
+		# exactly one; rounds alternate the tenant (X, Y, X, ...). Every coverage probe gets the
+		# full leak checks in checks(), and only these checked probes count as coverage: each
+		# live worker must serve X and then, next, a checked Y probe. At least two rounds; at most
+		# COVERAGE_SECONDS, past which checks() fails. The workers must be the same before and
+		# after, so they were alive at the same time.
+		import concurrent.futures
+
+		live = workers_of(server.proc.pid)
+		deadline = time.monotonic() + COVERAGE_SECONDS
+		while True:
+			seqs = {}
+			for c in coverage_probes:
+				seqs.setdefault(c["pid"], []).append(c["tenant"])
+			coverage_done = rounds >= 2 and all(
+				any(a == "X" and b == "Y" for a, b in zip(seqs.get(pid, []), seqs.get(pid, [])[1:])) for pid in live)
+			if coverage_done or time.monotonic() > deadline:
+				break
+			t = "XY"[rounds % 2]
+			marks = [f"coverage.{rounds}.{i}" for i in range(len(live))]
+			with concurrent.futures.ThreadPoolExecutor(len(live)) as pool:
+				got = list(pool.map(lambda m: request(cfg["port"], cfg[t], "GET", "/api/method/qa_m5.p3.probe?hold=1", None, None, m), marks))
+			for m, p in zip(marks, got):
+				served.append((p.get("_pid"), t, m))
+				body = p.get("body", {}).get("message") if isinstance(p.get("body"), dict) else None
+				body = dict(body or {})
+				seen_threads = body.pop("threads", None)
+				fd = body.pop("form_dict", None) or {}
+				body["form_dict_left_over"] = sorted(set(fd) - {"cmd", "hold"})
+				coverage_probes.append({"marker": m, "tenant": t, "site": cfg[t], "pid": p.get("_pid"), "status": p.get("status"),
+										"body": body, "threads": seen_threads, "in_flight": len(live)})
+			rounds += 1
+			settle(cur, baseline)
+		live_after = workers_of(server.proc.pid)
+		settle(cur, baseline)
+		conn_delta = connections(cur) - conn_before
+		redis = redis_clients(live, {"cache": common["redis_cache"], "queue": common["redis_queue"]})
+	finally:
+		server.stop()
+		general_log(root, False)
+	sql, tids, unmarked = statements_by_marker(root, harness_threads(root))
+	for entry in results:
+		entry["statements"] = sql.get(entry["_marker"], [])
+		entry["_threads"] = tids.get(entry["_marker"], [])
+	return {"calls": results, "served": served, "first_workers": sorted(first_workers), "live_workers": sorted(live), "unmarked": unmarked,
+			"redis_clients": redis, "baseline": baseline, "names": names, "connections": conn_delta,
+			"coverage": {"done": coverage_done, "rounds": rounds, "probes": coverage_probes,
+						 "live_before": sorted(live), "live_after": sorted(live_after)}}
+
+
+def run_worker(python, bench, env, queue, log):
+	with open(log, "a") as f:
+		p = subprocess.run(
+			[python, "-m", "frappe.utils.bench_helper", "frappe", "worker", "--queue", queue, "--burst"],
+			cwd=os.path.join(bench, "sites"), env=env, stdout=f, stderr=subprocess.STDOUT, timeout=600,
+		)
+	return p.returncode
+
+
+def job_state(queue_url, site, ids):
+	"""rq's record of each job; `site` prefixes the scenario's short ids (create_job_id,
+	frappe:frappe/utils/background_jobs.py:775-780), None takes the ids as they are."""
+	from redis import Redis
+	from rq.job import Job
+
+	conn = Redis.from_url(queue_url)
+	out = {}
+	for short in ids:
+		jid = f"{site}||{short}" if site else short
+		try:
+			job = Job.fetch(jid, connection=conn)
+		except Exception as e:
+			out[short] = {"missing": type(e).__name__}
+			continue
+		exc = job.exc_info or ""
+		out[short] = {
+			"status": job.get_status().value,
+			"func_name": job.func_name,
+			"kwargs": {k: v for k, v in job.kwargs.items() if k != "kwargs"} | {"kwargs": dict(sorted(job.kwargs.get("kwargs", {}).items()))},
+			"origin": job.origin.split(":", 1)[1],
+			"timeout": job.timeout, "result_ttl": job.result_ttl, "failure_ttl": job.failure_ttl,
+			"failure_callback": job._failure_callback_name,
+			"exc_last_line": exc if exc == DIE_EXC else (exc.strip().splitlines() or [""])[-1],
+			"in_failed_registry": jid in job.failed_job_registry,
+		}
+	return out
+
+
+def run_jobs(side, python, bench, env, root, queue_url, out):
+	cfg = SIDES[side]
+	general_log(root, True)
+	cur = root.cursor()
+	before = connections(cur)
+	code = run_worker(python, bench, env, "short", os.path.join(out, f"worker-{side}.log"))
+	delta = connections(cur) - before
+	general_log(root, False)
+	names = {cfg["X"]: "<site-X>", cfg["Y"]: "<site-Y>", f"-{side}.txt": "-<side>.txt"}
+	sql, tids, unmarked = statements_by_marker(root, harness_threads(root))
+	result = {"worker_exit": code, "statements": sql, "_threads": tids, "_unmarked": unmarked, "_connections": delta}
+	for t in ("X", "Y"):
+		db = site_db(bench, cfg[t])
+		ids = [j for j in p3_scenario.JOBS[t] if j != "p3-cross"]
+		raw = rows(cur, db)
+		result[t] = normal({"jobs": job_state(queue_url, cfg[t], ids), "rows": raw}, names)
+		result[t]["_raw_notes"] = raw["notes"]
+	return result
+
+
+def run_default(side, python, bench, env, root, queue_url, queue_name, out):
+	"""ARC-05: the delete_dynamic_links jobs this side's deletes left on `default`
+	(frappe:frappe/model/delete_doc.py:211-224), drained by this side's own worker."""
+	from redis import Redis
+	from rq import Queue
+
+	cfg = SIDES[side]
+	ids = Queue(queue_name, connection=Redis.from_url(queue_url)).job_ids
+	general_log(root, True)
+	before = connections(root.cursor())
+	code = run_worker(python, bench, env, "default", os.path.join(out, f"worker-default-{side}.log"))
+	delta = connections(root.cursor()) - before
+	general_log(root, False)
+	sql, tids, unmarked = statements_by_marker(root, harness_threads(root))
+	names = {cfg["X"]: "<site-X>", cfg["Y"]: "<site-Y>"}
+	jobs = sorted(job_state(queue_url, None, ids).values(), key=lambda j: json.dumps(normal(j, names), sort_keys=True, default=str))
+	return {"worker_exit": code, "jobs": normal(jobs, names), "statements": sql, "_unmarked": unmarked, "_connections": delta}
+
+
+def cross_one(runner, origin, bench, pythons, envs, root, queue_url, out):
+	"""A job `origin` enqueued runs in `runner`'s worker."""
+	run_worker(pythons[runner], bench, envs[runner], SIDES[origin]["cross_queue"], os.path.join(out, f"worker-cross-{runner}.log"))
+	site = SIDES[origin]["X"]
+	state = job_state(queue_url, site, ["p3-cross"])["p3-cross"]
+	cur = root.cursor()
+	db = site_db(bench, site)
+	cur.execute(f"select count(*) from `{db}`.`tabM5 Order` where title='p3-job-cross'")
+	state["row_committed"] = cur.fetchone()[0] == 1
+	state.pop("origin", None)
+	return f"{origin}-enqueued, {runner}-worker", normal(state, {site: "<site-X>"})
+
+
+def differences(a, b, path=""):
+	if isinstance(a, dict) and isinstance(b, dict):
+		out = []
+		for k in sorted(set(a) | set(b), key=str):
+			out += differences(a.get(k, "<absent>"), b.get(k, "<absent>"), f"{path}.{k}")
+		return out
+	if isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+		return [d for i, (x, y) in enumerate(zip(a, b)) for d in differences(x, y, f"{path}[{i}]")]
+	return [] if a == b else [f"{path}: stock={json.dumps(a, default=str)[:400]} rfrappe={json.dumps(b, default=str)[:400]}"]
+
+
+def leak_check(problems, label, b):
+	"""ARC-03: what a Guest probe finds left over from the previous request on its worker."""
+	leaks = {k: b.get(k) for k in ("job", "qa_p3_trace", "locked_documents", "form_dict_left_over") if b.get(k)}
+	if b.get("flags_commit"):
+		leaks["flags.commit"] = True
+	if (b.get("session_obj") or {}).get("user") not in (None, "Guest") or b.get("local_user") not in (None, "Guest"):
+		leaks["user"] = [b.get("local_user"), b.get("session_obj")]
+	if leaks:
+		problems.append(f"{label}: ARC-03 state left in frappe.local for the next request: {leaks}")
+
+
+CRATES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "crates")
+
+
+def owner_in_source(owner):
+	"""ARC-01: a trace line's `rust:` owner names a function that exists. `module::fn`,
+	`module::Type::method` and `Type::method` are looked up in frappe-py, `frappe_core::...` in
+	frappe-core; the module's file must define the function (and the type, when named)."""
+	parts = owner.split("::")
+	crate = "frappe-py"
+	if parts[0] == "frappe_core":
+		crate, parts = "frappe-core", parts[1:]
+	src = os.path.join(CRATES, crate, "src")
+	files = [os.path.join(src, f"{parts[0]}.rs")] if parts and parts[0][:1].islower() and os.path.exists(os.path.join(src, f"{parts[0]}.rs")) else []
+	rest = parts[1:] if files else parts
+	if not files:
+		files = [os.path.join(dp, f) for dp, _, fs in os.walk(src) for f in fs if f.endswith(".rs")]
+	if not rest:
+		return False
+	fn, typ = rest[-1], (rest[-2] if len(rest) > 1 else None)
+	for path in files:
+		text = open(path).read()
+		if re.search(rf"\bfn {re.escape(fn)}\b", text) and (typ is None or re.search(rf"\b(struct|enum) {re.escape(typ)}\b|impl(<[^>]*>)? {re.escape(typ)}\b", text)):
+			return True
+	return False
+
+
+def five_tags(path):
+	"""ARC-01: the trace has every tag; every line names a Rust owner; each tag shows either the
+	Python callbacks Rust made (`-> py:`) or says `no Python callback` with a stock citation."""
+	try:
+		lines = [l for l in open(path).read().splitlines() if l.strip()]
+	except OSError as e:
+		return {"error": f"no trace: {e}"}, [f"ARC-01 trace {os.path.basename(path)} missing"]
+	report, problems = {}, []
+	for line in lines:
+		tag = line.split(" ", 1)[0]
+		if tag not in TAGS or not line.split(" ", 2)[1].startswith("rust:"):
+			problems.append(f"ARC-01 {os.path.basename(path)}: line without a tag and a Rust owner: {line[:120]}")
+	for tag in TAGS:
+		mine = [l for l in lines if l.startswith(tag + " ")]
+		calls = [l for l in mine if "-> py:" in l]
+		none = [l for l in mine if "no Python callback" in l and CITATION.search(l)]
+		owners = sorted({l.split(" ", 2)[1].split(" ")[0] for l in mine})
+		report[tag] = {"lines": len(mine), "rust_owners": owners, "python_callbacks": len(calls),
+					   "no_callback_with_citation": len(none)}
+		for owner in owners:
+			if not owner_in_source(owner[len("rust:"):]):
+				problems.append(f"ARC-01 {os.path.basename(path)}: Rust owner {owner} is not a function in {CRATES}")
+		if not mine:
+			problems.append(f"ARC-01 {os.path.basename(path)}: no {tag} line")
+		elif not (calls or none):
+			problems.append(f"ARC-01 {os.path.basename(path)}: {tag} names neither a Python callback nor 'no Python callback' with a stock citation")
+	return report, problems
+
+
+CONTROL = r'''
+import sys
+from werkzeug.test import Client
+from frappe.app import application
+r = Client(application).get("/api/method/qa_m5.p3.probe", headers={"Host": sys.argv[1], "X-QA-Trace": sys.argv[2]}, buffered=True)
+print(r.status_code)
+'''
+
+
+def trace_control(python, bench, env, out):
+	"""ARC-01 control: one Guest request in RFrappe, in a fresh process, with RFRAPPE_TRACE unset
+	and then set. Unset, the trace must be empty; set, the same request must record lines (so an
+	empty control means "off", not "nothing traced")."""
+	got = {}
+	for label, extra in (("unset", {}), ("set", {"RFRAPPE_TRACE": "1"})):
+		path = os.path.join(out, f"arc01-control-{label}.txt")
+		if os.path.exists(path):
+			os.remove(path)
+		e = {k: v for k, v in env.items() if k != "RFRAPPE_TRACE"} | extra
+		p = subprocess.run([python, "-c", CONTROL, SIDES["rfrappe"]["X"], path], cwd=os.path.join(bench, "sites"), env=e,
+						   capture_output=True, text=True, timeout=120)
+		lines = [l for l in open(path).read().splitlines() if l.strip()] if os.path.exists(path) else None
+		got[label] = {"status": p.stdout.strip()[-3:], "lines": None if lines is None else len(lines)}
+	got["ok"] = got["unset"]["lines"] == 0 and (got["set"]["lines"] or 0) > 0 and got["unset"]["status"] == got["set"]["status"] == "200"
+	return got
+
+
+def first_lines(path, n=6):
+	try:
+		return open(path).read().splitlines()[:n]
+	except OSError:
+		return []
+
+
+def nested_notes(notes, step):
+	"""The (step, user, site, conn) every ARC-03/04 note of `step` recorded."""
+	return [(n, NOTE.search(n).groups()) for n in notes if NOTE.search(n) and NOTE.search(n).group(1) == step]
+
+
+def check_levels(label, notes, step, user, site, threads, expected_levels):
+	"""ARC-04: each nested level ran as the call's user, on its site, on its own connection."""
+	problems, found = [], nested_notes(notes, step)
+	if len(found) < expected_levels:
+		problems.append(f"{label}: ARC-04 expected {expected_levels} nested level note(s), found {len(found)}")
+	for note, (_, u, si, conn) in found:
+		if u != user or si != site:
+			problems.append(f"{label}: ARC-04 a nested level ran as {u} on {si}, not {user} on {site}: {note[:100]}")
+		if int(conn) not in threads:
+			problems.append(f"{label}: ARC-04 a nested level used connection {conn}, not the call's marked thread {threads}")
+	return problems, len(found)
+
+
+def checks(side, http, jobs, default):
+	"""Per-side requirement checks that do not need the other side."""
+	problems, facts = [], {}
+	cfg = SIDES[side]
+	calls = http["calls"]
+	for e in calls:
+		if e.get("unexpected_status"):
+			problems.append(f"{e['step']}: status {e['unexpected_status']}")
+		if e["response"].get("error") and e["step"] != "die":
+			problems.append(f"{e['step']}: {e['response']['error']}")
+		if e["redis_keys_under_other_tenant"]:
+			problems.append(f"{e['step']}: ARC-03 Redis keys under the other tenant: {e['redis_keys_under_other_tenant']}")
+		if not e["threads_back_at_baseline"]:
+			problems.append(f"{e['step']}: ARC-03 Threads_connected not back at baseline")
+		if any(s[-1:] and s[-1][0] == "SHARED CONNECTION" for s in e["statements"]):
+			problems.append(f"{e['step']}: ARC-03 a connection carried two requests")
+		if e["step"] == "die":
+			if e["response"].get("status") is not None or not e["response"].get("worker_replaced"):
+				problems.append(f"die: ARC-05 expected no response and a replaced worker, got {e['response']}")
+			if any(n == "p3-die-request" for n in e["rows"]["notes"]):
+				problems.append("die: ARC-05 the killed request's write was committed")
+			continue
+		if not e["_pid"]:
+			problems.append(f"{e['step']}: no X-QA-Pid header: the worker that served it is unknown")
+		probe = e["probe"]
+		if probe is None:
+			problems.append(f"{e['step']}: ARC-03 no Guest probe reached pid {e['_pid']} in {e['_probe_tries']} tries")
+			continue
+		b = probe["body"] or {}
+		if probe["status"] != 200 or b.get("user") != "Guest":
+			problems.append(f"{e['step']}: ARC-03 the Guest probe got {probe['status']} as {b.get('user')}")
+		if e["_probe_threads"] != http["baseline"] + e["_probe_in_flight"]:
+			problems.append(f"{e['step']}: ARC-03 the probe saw {e['_probe_threads']} connections, not baseline+{e['_probe_in_flight']}")
+		leak_check(problems, e["step"], b)
+	# ARC-03 coverage: only the checked coverage probes count. Each gets the leak checks; each
+	# live worker served X and then, next, a checked Y probe; at least two workers, the same
+	# ones before and after coverage, so they were alive at the same time.
+	cov = http["coverage"]
+	for c in cov["probes"]:
+		b = c["body"]
+		label = f"{c['marker']} (pid {c['pid']}, {c['tenant']})"
+		if not c["pid"]:
+			problems.append(f"{label}: no X-QA-Pid header: the worker that served it is unknown")
+		if c["status"] != 200 or b.get("user") != "Guest":
+			problems.append(f"{label}: ARC-03 the Guest probe got {c['status']} as {b.get('user')}")
+		if b.get("site") != c["site"]:
+			problems.append(f"{label}: ARC-03 the probe for {c['site']} saw site {b.get('site')}")
+		# One connection per request in flight: the round's probes overlap, so between 1 and all.
+		if not (c["threads"] is not None and http["baseline"] + 1 <= c["threads"] <= http["baseline"] + c["in_flight"]):
+			problems.append(f"{label}: ARC-03 the probe saw {c['threads']} connections, not baseline+1..{c['in_flight']}")
+		leak_check(problems, label, b)
+	per_pid = {}
+	for c in cov["probes"]:
+		if c["pid"]:
+			per_pid.setdefault(c["pid"], []).append(c["tenant"])
+	coverage = {pid: {"X": seq.count("X"), "Y": seq.count("Y"), "X then Y": any(a == "X" and b == "Y" for a, b in zip(seq, seq[1:])),
+					  "first_pair": pid in http["first_workers"], "live_at_end": pid in http["live_workers"]} for pid, seq in sorted(per_pid.items())}
+	facts["pid_coverage"] = coverage
+	if len(cov["live_before"]) < 2 or cov["live_before"] != cov["live_after"]:
+		problems.append(f"ARC-03 coverage needs the same two or more workers alive throughout: before {cov['live_before']}, after {cov['live_after']}")
+	for pid in cov["live_before"]:
+		if not coverage.get(pid, {}).get("X then Y"):
+			c = coverage.get(pid, {"X": 0, "Y": 0})
+			problems.append(f"ARC-03 worker {pid} did not serve X then a checked Y probe: X={c['X']} Y={c['Y']}")
+	if not cov["done"]:
+		problems.append(f"ARC-03 coverage not reached in {COVERAGE_SECONDS} s ({cov['rounds']} rounds)")
+	if http["unmarked"]:
+		problems.append(f"ARC-03 connections ran queries without a marker: {http['unmarked'][:3]}")
+	for unm in (jobs["_unmarked"], default["_unmarked"]):
+		if unm:
+			problems.append(f"ARC-03 job connections ran queries without a marker: {unm[:3]}")
+	facts["redis_clients"] = http["redis_clients"]
+	# arc03_warm_no_extra_connection (decision 0005): warm, every request opens one connection.
+	facts["connections"] = {"http": http["connections"], "http_requests": len(http["served"]),
+							"jobs": jobs["_connections"], "default": default["_connections"]}
+	if http["connections"] != len(http["served"]):
+		problems.append(f"arc03_warm_no_extra_connection: {http['connections']} connections for {len(http['served'])} requests served")
+
+	# ARC-05: the replacement worker served after the kill.
+	after = next((e for e in calls if e["step"] == "after-die"), None)
+	if after and not after.get("served_by_replacement_worker"):
+		problems.append(f"after-die: ARC-05 no replacement worker served it in {after['_attempts']} attempts")
+	facts["after_die"] = after and {"pid": after["_pid"], "attempts": after["_attempts"], "replacement": after.get("served_by_replacement_worker")}
+	# ARC-03/04: connection ids recorded inside a request are that request's marked thread.
+	by = {e["step"]: e for e in calls}
+	conn_y = by.get("conn-y")
+	if conn_y and conn_y["_raw_message"] not in conn_y["_threads"]:
+		problems.append(f"conn-y: ARC-03 connection_id {conn_y['_raw_message']} is not the marked thread {conn_y['_threads']}")
+	re_http = by.get("reentry-http")
+	if re_http:
+		p, _ = check_levels("reentry-http", re_http["_raw_notes"], "reentry-http", CLERK, cfg["X"], re_http["_threads"], 1)
+		problems += p
+	# ARC-04 as a request.
+	a4 = by.get("arc04-http")
+	if a4:
+		if len(a4["_threads"]) != 1:
+			problems.append(f"arc04-http: ARC-04 expected one connection, found {len(a4['_threads'])}")
+		commits = [request_commits(st) for st in a4["statements"]]
+		facts["arc04_http"] = {"status": a4["response"].get("status"), "error": a4["response"].get("error"),
+							   "commits_before_session_update": [c[0] for c in commits], "session_update_commits": [c[1] for c in commits],
+							   "threads": a4["_threads"]}
+		if [c[0] for c in commits] != [1]:
+			problems.append(f"arc04-http: ARC-04 expected exactly one commit on the request connection, found {commits}")
+		p, n = check_levels("arc04-http", a4["_raw_notes"], "arc04-http", CLERK, cfg["X"], a4["_threads"], 3)
+		facts["arc04_http"]["levels_checked"] = n
+		facts["arc04_http"]["notes"] = [x for x in a4["rows"]["notes"] if x.startswith("p3-arc04-") and "-http" in x]
+		problems += p
+	# ARC-04 as a job, and the job re-entry.
+	jx = jobs["X"]["jobs"]
+	job4 = jx.get("p3-arc04-job", {})
+	t4 = jobs["_threads"].get("arc04-job", [])
+	commits = [request_commits(st) for st in jobs["statements"].get("arc04-job", [])]
+	facts["arc04_job"] = {"status": job4.get("status"), "exc": job4.get("exc_last_line"), "commits": [c[0] + c[1] for c in commits], "threads": t4}
+	if job4.get("status") != "finished":
+		problems.append(f"arc04-job: ARC-04 the job did not finish within its 10 s timeout: {job4.get('status')} {job4.get('exc_last_line')}")
+	if len(t4) != 1 or [c[0] + c[1] for c in commits] != [1]:
+		problems.append(f"arc04-job: ARC-04 expected one connection with exactly one commit, found threads={t4} commits={commits}")
+	p, n = check_levels("arc04-job", jobs["X"]["_raw_notes"], "arc04-job", CLERK, cfg["X"], t4, 3)
+	facts["arc04_job"]["levels_checked"] = n
+	problems += p
+	p, _ = check_levels("jobs-1 reentry", jobs["X"]["_raw_notes"], "jobs-1", "Administrator", cfg["X"], jobs["_threads"].get("jobs-1", []), 1)
+	problems += p
+	if jx.get("p3-jobs-3-die", {}).get("exc_last_line") != DIE_EXC:
+		problems.append(f"ARC-05 job: killed horse not failed with rq's message: {jx.get('p3-jobs-3-die')}")
+	if jx.get("p3-jobs-4-insert", {}).get("status") != "finished":
+		problems.append("ARC-05 job: the job after the killed horse did not finish")
+	if "p3-job-die" in jobs["X"]["rows"]["notes"]:
+		problems.append("ARC-05 job: the killed horse's write was committed")
+	dl = [j for j in default["jobs"] if j.get("func_name") == "frappe.utils.background_jobs.execute_job"]
+	facts["default_jobs"] = [(j.get("kwargs", {}).get("method"), j.get("status")) for j in default["jobs"]]
+	if not default["jobs"] or any(j.get("status") != "finished" for j in default["jobs"]) or len(dl) != len(default["jobs"]):
+		problems.append(f"ARC-05 default: the delete_dynamic_links jobs did not all finish in this side's worker: {facts['default_jobs']}")
+	return problems, facts
+
+
+def main():
+	p = argparse.ArgumentParser()
+	p.add_argument("--bench", default="/benches/m5/b")
+	p.add_argument("--stock-python", default="/benches/m5/b/env/bin/python")
+	p.add_argument("--rfrappe-python", default="/target/rfrappe/venv/bin/python")
+	p.add_argument("--out", default="/tmp/p3-out")
+	p.add_argument("--only", choices=tuple(SIDES), help="run one side and write its record, no comparison")
+	a = p.parse_args()
+	os.makedirs(a.out, exist_ok=True)
+	for f in os.listdir(a.out):
+		os.remove(os.path.join(a.out, f))
+	shutil.copytree(os.path.join(HERE, "..", "tests", "apps", "qa_m5", "qa_m5"), os.path.join(a.bench, "apps", "qa_m5", "qa_m5"), dirs_exist_ok=True)
+	with open(KEYS) as f:
+		auths = json.load(f)
+	with open(os.path.join(a.bench, "sites", "common_site_config.json")) as f:
+		common = json.load(f)
+	base = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "VIRTUAL_ENV", "DEV_SERVER", "RFRAPPE_TRACE")}
+	# RFRAPPE_TRACE: Rust starts the ARC-01 record at the top of every request and job.
+	envs = {"stock": base, "rfrappe": base | {"PYTHONPATH": os.path.join(a.bench, "apps", "qa_m5"), "RFRAPPE_TRACE": "1"}}
+	pythons = {"stock": a.stock_python, "rfrappe": a.rfrappe_python}
+	# Hooks changed with the app copy: drop stock's cached hooks for all four sites.
+	for side in SIDES:
+		for t in ("X", "Y"):
+			subprocess.run(["/benches/.bench-cli/bin/bench", "--site", SIDES[side][t], "clear-cache"], cwd=a.bench, check=True, capture_output=True)
+	from redis import Redis
+
+	queue = Redis.from_url(common["redis_queue"])
+	for k in queue.scan_iter("rq:*"):
+		queue.delete(k)
+	default_queue = f"{common['bench_id']}:default"
+	for side in SIDES:
+		for t in ("X", "Y"):
+			with open(os.path.join(a.bench, "sites", SIDES[side][t], "site_config.json")) as f:
+				conf = json.load(f)
+			SITE_DB_USERS.update({conf["db_name"], conf.get("db_user") or conf["db_name"]})
+	root = root_connection()
+	http, jobs, default, crossed = {}, {}, {}, {}
+	sides = [a.only] if a.only else list(SIDES)
+	for side in sides:
+		http[side] = run_http(side, pythons[side], a.bench, envs[side], root, a.out, auths, common)
+		jobs[side] = run_jobs(side, pythons[side], a.bench, envs[side], root, common["redis_queue"], a.out)
+		default[side] = run_default(side, pythons[side], a.bench, envs[side], root, common["redis_queue"], default_queue, a.out)
+		if not a.only:
+			# This side's cross payload, on `long`, runs in the other side's worker now, before
+			# the next side enqueues its own.
+			runner = "rfrappe" if side == "stock" else "stock"
+			label, state = cross_one(runner, side, a.bench, pythons, envs, root, common["redis_queue"], a.out)
+			crossed[label] = state
+	results = {side: checks(side, http[side], jobs[side], default[side]) for side in sides}
+	traces = {}
+	control = None
+	if "rfrappe" in sides:
+		control = trace_control(pythons["rfrappe"], a.bench, base | {"PYTHONPATH": os.path.join(a.bench, "apps", "qa_m5")}, a.out)
+		for kind in ("request", "job"):
+			path = os.path.join(a.out, f"arc01-{kind}-rfrappe.txt")
+			traces[kind] = five_tags(path)
+	with open(os.path.join(a.out, "p3.json"), "w") as f:
+		json.dump({"http": http, "jobs": jobs, "default": default, "cross": crossed,
+				   "facts": {s: r[1] for s, r in results.items()}, "arc01": {k: v[0] for k, v in traces.items()},
+				   "arc01_control": control}, f, indent=1, default=str)
+	if a.only:
+		for problem in results[a.only][0]:
+			print(f"  FAIL  {a.only}: {problem}")
+		sys.exit(f"p3-serve: --only {a.only}: record written to {a.out}/p3.json, nothing compared")
+
+	failures = 0
+	print("p3-serve: pair C: stock (m5a + m5c) vs RFrappe framework (m5b + m5d), gunicorn -w 2 --preload, rq burst workers\n")
+	compared = lambda e: {k: v for k, v in e.items() if k != "step" and not k.startswith("_")}  # noqa: E731
+	for s, r in zip(http["stock"]["calls"], http["rfrappe"]["calls"]):
+		d = differences(compared(s), compared(r))
+		failures += bool(d)
+		print(f"  {'same' if not d else 'DIFF'}  {s['step']}")
+		for line in d[:8]:
+			print(f"        {line}")
+	for t in ("X", "Y"):
+		for jid in p3_scenario.JOBS[t]:
+			if jid == "p3-cross":
+				continue
+			d = differences(jobs["stock"][t]["jobs"].get(jid), jobs["rfrappe"][t]["jobs"].get(jid))
+			failures += bool(d)
+			print(f"  {'same' if not d else 'DIFF'}  job {jid}")
+			for line in d[:6]:
+				print(f"        {line}")
+		d = differences(jobs["stock"][t]["rows"], jobs["rfrappe"][t]["rows"])
+		failures += bool(d)
+		print(f"  {'same' if not d else 'DIFF'}  rows after jobs on site {t}")
+		for line in d[:6]:
+			print(f"        {line}")
+	d = differences(jobs["stock"]["statements"], jobs["rfrappe"]["statements"])
+	failures += bool(d)
+	print(f"  {'same' if not d else 'DIFF'}  job statements by marker")
+	for line in d[:8]:
+		print(f"        {line}")
+	for what in ("jobs", "statements"):
+		d = differences(default["stock"][what], default["rfrappe"][what])
+		failures += bool(d)
+		print(f"  {'same' if not d else 'DIFF'}  default queue (delete_dynamic_links) {what}, each side's own worker")
+		for line in d[:6]:
+			print(f"        {line}")
+	for label, state in crossed.items():
+		ok = state.get("status") == "finished" and state.get("row_committed")
+		failures += not ok
+		print(f"  {'ok  ' if ok else 'FAIL'}  cross payload: {label}: {state.get('status')}")
+	for kind, (report, problems) in traces.items():
+		print(f"  {'ok  ' if not problems else 'FAIL'}  ARC-01 {kind} trace tags: " + ", ".join(f"{t} {v['lines']}/{v['python_callbacks']}py/{v['no_callback_with_citation']}cited" for t, v in report.items() if isinstance(v, dict)))
+		for line in first_lines(os.path.join(a.out, f"arc01-{kind}-rfrappe.txt"), 5 if kind == "request" else 4):
+			print(f"        {line[:150]}")
+		for problem in problems:
+			failures += 1
+			print(f"  FAIL  {problem}")
+	if control is not None:
+		failures += not control["ok"]
+		print(f"  {'ok  ' if control['ok'] else 'FAIL'}  ARC-01 trace control: RFRAPPE_TRACE unset {control['unset']}, set {control['set']}")
+	# ARC-03: no worker holds more Redis connections than stock's workers do (stock's are its
+	# RedisWrapper pool and the client-cache tracking connection).
+	for server in ("cache", "queue"):
+		most = {side: max((by[server] for by in results[side][1]["redis_clients"].values()), default=0) for side in sides}
+		ok = most["rfrappe"] <= most["stock"]
+		failures += not ok
+		print(f"  {'ok  ' if ok else 'FAIL'}  ARC-03 Redis {server} connections per worker at most: stock {most['stock']}, rfrappe {most['rfrappe']}")
+	if len(sides) == 2:
+		# arc03_warm_no_extra_connection: the job phases open as many connections as stock's.
+		for phase in ("jobs", "default"):
+			c = {side: results[side][1]["connections"][phase] for side in sides}
+			ok = c["stock"] == c["rfrappe"]
+			failures += not ok
+			print(f"  {'ok  ' if ok else 'FAIL'}  arc03_warm_no_extra_connection {phase}: connections stock {c['stock']}, rfrappe {c['rfrappe']}")
+	for side in sides:
+		problems, facts = results[side]
+		print(f"  info  {side}: connections {facts['connections']}")
+		cov = "; ".join(f"pid{'*' if c['first_pair'] else ''}{'' if c['live_at_end'] else '(killed)'} X={c['X']} Y={c['Y']} X->Y={'yes' if c['X then Y'] else 'no'}" for c in facts["pid_coverage"].values())
+		print(f"  info  {side}: workers {cov}")
+		print(f"  info  {side}: redis clients per worker {list(facts['redis_clients'].values())}; after-die {facts['after_die']}")
+		print(f"  info  {side}: arc04-http {facts['arc04_http']}")
+		print(f"  info  {side}: arc04-job {facts['arc04_job']}")
+		for problem in problems:
+			failures += 1
+			print(f"  FAIL  {side}: {problem}")
+	print(f"\n{failures} difference(s) or failed check(s); details in {a.out}/p3.json")
+	sys.exit(1 if failures else 0)
+
+
+if __name__ == "__main__":
+	main()

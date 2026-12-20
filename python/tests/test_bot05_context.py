@@ -87,3 +87,45 @@ def test_arc02_version_is_the_target_and_build_is_apart():
 	info = frappe.build_info()
 	assert frappe.__version__ == info["compatibility_target"] == "16.66.0"
 	assert info["implementation"] == "RFrappe" and info["build"] != frappe.__version__
+
+
+def test_arc04_python_that_traces_inside_a_traced_rust_step_does_not_panic(sites, monkeypatch):
+	"""ARC-04: `init_request` builds a trace line by reading `frappe.local.conf` (Python). If that
+	Python reads or restarts the trace, the Rust record must not be borrowed at the time."""
+	from werkzeug.test import EnvironBuilder
+	from werkzeug.wrappers import Request
+
+	import frappe.app
+	from frappe import _core
+
+	seen = []
+
+	class TracingConf(frappe._dict):
+		def get(self, key, default=None):
+			if key == "db_name":
+				seen.append(len(_core.trace()))
+				_core.set_trace(True)
+			return super().get(key, default)
+
+	import frappe.config
+
+	real = frappe.config.get_site_config
+	monkeypatch.setattr(frappe.config, "get_site_config", lambda *a, **k: TracingConf(real(*a, **k)))
+	monkeypatch.setattr(frappe.app, "_sites_path", sites)
+	monkeypatch.setattr(frappe, "connect", lambda *a, **k: None)
+	monkeypatch.setattr(frappe, "_installed_apps_for_module_map", lambda: ["frappe"])  # no database here
+	request = Request(EnvironBuilder(path="/api/method/ping", headers={"Host": "a.localhost"}).get_environ())
+	_core.clear_trace()
+	_core.set_trace(True)
+	try:
+		_core.init_request(request)
+	except Exception as e:
+		seen.append(repr(e)[:200])
+		# No database here: what follows connect fails. A Rust panic (a RefCell borrowed twice)
+		# is a BaseException, not an Exception, so it is not caught.
+		pass
+	finally:
+		_core.set_trace(False)
+	assert seen, "the conf read inside the trace line did not run"
+	assert any("frappe.connect" in line for line in _core.trace()), (seen, _core.trace())
+	_core.clear_trace()

@@ -119,8 +119,8 @@ def init(site, sites_path=".", new_site=False, force=False, *, is_request=False,
 	"""Initialize frappe for the current site. Reset thread locals `frappe.local`.
 
 	Stock's steps and attribute order (frappe:frappe/__init__.py:144-226). Rust checks the site
-	name, reads the config and builds the module map. The Redis connections are not made: RFrappe
-	has no Redis layer yet, so `frappe.cache` stays None.
+	name, reads the config and builds the module map. `frappe.cache` is a plain redis-py client of
+	`redis_cache` (no RedisWrapper methods; the few the request cycle uses are in Rust).
 	"""
 	if force:
 		release_local(local)
@@ -188,6 +188,16 @@ def init(site, sites_path=".", new_site=False, force=False, *, is_request=False,
 	local.session = _dict(user="Guest", data=_dict())
 	local.dev_server = _dev_server
 	local.qb = get_query_builder(local.conf.db_type)
+
+	# frappe.cache: the redis-py client of `redis_cache` (frappe:frappe/__init__.py:341-352),
+	# made once per process and connecting on first use, before the module map reads it
+	# (frappe:frappe/__init__.py:221-223). Only the RedisWrapper methods the
+	# request cycle needs are built, in Rust (`_core` cache).
+	global cache
+	if cache is None and local.conf.redis_cache:
+		import redis
+
+		cache = redis.Redis.from_url(local.conf.redis_cache)
 
 	setup_module_map(include_all_apps=not (is_request or is_job or flags.in_migrate))
 
@@ -487,19 +497,29 @@ def _installed_apps_for_module_map():
 
 
 def setup_module_map(include_all_apps=True):
-	"""frappe:frappe/__init__.py:1060-1103, computed every time: stock keeps the map in Redis,
-	which RFrappe does not have yet."""
+	"""frappe:frappe/__init__.py:1060-1103. The site's installed-app map is read from stock's own
+	Redis key `{db}|installed_app_modules` (pickle 5 of `dict[str, list[str]]`); on a miss it is
+	computed over 0004's separate connection and written back in that format (decision 0005).
+	The all-apps map is computed every time: stock keeps it in `{db}|app_modules`, which RFrappe
+	neither reads nor writes (only deletes, in `clear_cache`)."""
 	if include_all_apps:
 		apps = get_all_apps(with_internal_apps=True)
+		cached = None
 	else:
-		apps = _installed_apps_for_module_map()
+		cached = _core.cache_get_shared("installed_app_modules")
+		apps = None if cached else _installed_apps_for_module_map()
 
-	pairs = [(app, get_app_path(app, "modules.txt")) for app in apps]
-	try:
-		app_modules, module_app, clashes = _core.module_map(pairs)
-	except _core.FileReadError as error:
-		read_file(error.args[1])
-		raise
+	if cached:
+		app_modules, module_app, clashes = _core.module_index(cached)
+	else:
+		pairs = [(app, get_app_path(app, "modules.txt")) for app in apps]
+		try:
+			app_modules, module_app, clashes = _core.module_map(pairs)
+		except _core.FileReadError as error:
+			read_file(error.args[1])
+			raise
+		if not include_all_apps:
+			_core.cache_set_shared("installed_app_modules", app_modules)
 	for module, first, second in clashes:
 		warnings.warn(f"WARNING: module `{module}` found in apps `{first}` and `{second}`", stacklevel=1)
 
@@ -904,13 +924,120 @@ def clear_last_message():
 
 
 def clear_cache(user=None, doctype=None):
-	"""What of stock's `clear_cache` RFrappe keeps: its metadata and hook caches, the
-	controllers and new-document templates. There is no Redis to clear."""
+	"""`frappe.clear_cache` (frappe:frappe/cache_manager.py:297-339), everything form only.
+
+	Redis: every key of the site but the `persistent_cache_keys`, the bench's shared keys and a
+	new `metadata_version`, as stock deletes them, so stock workers sharing the Redis see the
+	change (decision 0005). Then RFrappe's own metadata, hook and controller caches, and the
+	`frappe.local` state stock resets. The user and doctype forms are not built."""
+	if user or doctype:
+		raise NotImplementedError("frappe.clear_cache(user=, doctype=) is not implemented in RFrappe yet")
+	_core.clear_site_cache()
+	local.cache = {}
+	local.valid_columns = {}
+	local.new_doc_templates = {}
+	for fn in get_hooks("clear_cache"):
+		get_attr(fn)()
 	_core.clear_cache()
 	controllers.pop(getattr(local, "site", None), None)
-	local.new_doc_templates = {}
 	local.doc_events_hooks = None
+	local.role_permissions = {}
+	if hasattr(local, "request_cache"):
+		local.request_cache.clear()
+	for attr in ("system_settings", "website_settings"):
+		if hasattr(local, attr):
+			delattr(local, attr)
+
+
+def get_system_settings(key):
+	"""`frappe.get_system_settings` (frappe:frappe/core/doctype/system_settings/system_settings.py:
+	280-290): kept on `frappe.local.system_settings`, loaded by Rust on first use."""
+	return _core.get_system_settings(key)
 
 
 import frappe  # noqa: E402
 import frappe.utils  # noqa: E402
+
+
+# ---- piece 3: requests and jobs ------------------------------------------------------------------
+
+whitelisted = set()
+guest_methods = set()
+xss_safe_methods = set()
+allowed_http_methods_for_whitelisted_func = {}
+
+
+def whitelist(allow_guest=False, xss_safe=False, methods=None, rate_limit=None):
+	"""Register a function as callable over HTTP (frappe:frappe/__init__.py:438-490). The sets are
+	the registry Rust checks (`is_whitelisted`, `is_valid_http_method`). Argument type validation
+	(`validate_argument_types`) is not built: arguments reach the function as sent."""
+	if rate_limit is not None:
+		raise TypeError(
+			"Use the @rate_limit(...) decorator to rate limit a method; "
+			"rate_limit=None only marks a guest method as deliberately not rate limited."
+		)
+	if not methods:
+		methods = ("GET", "POST", "PUT", "DELETE", "QUERY")
+	elif isinstance(methods, str):
+		methods = (methods,)
+	else:
+		methods = tuple(methods)
+	if "GET" in methods and "QUERY" not in methods:
+		methods = (*methods, "QUERY")
+
+	def innerfn(fn):
+		whitelisted.add(fn)
+		allowed_http_methods_for_whitelisted_func[fn] = methods
+		if allow_guest:
+			guest_methods.add(fn)
+			if xss_safe:
+				xss_safe_methods.add(fn)
+		return fn
+
+	return innerfn
+
+
+def get_request_header(key, default=None):
+	"""frappe:frappe/__init__.py:414-419."""
+	return request.headers.get(key, default)
+
+
+def errprint(msg):
+	"""frappe:frappe/__init__.py:355-363."""
+	if not request or ("cmd" not in local.form_dict) or conf.developer_mode:
+		print(msg)
+	error_log.append({"exc": msg})
+
+
+def throw_permission_error():
+	"""frappe:frappe/utils/messages.py:174-175."""
+	throw(_("Not permitted"), PermissionError)  # noqa: F405
+
+
+def parse_json(val):
+	"""frappe:frappe/utils/data.py:2771-2779 (json in place of orjson)."""
+	if isinstance(val, str):
+		val = json.loads(val)
+	if isinstance(val, dict):
+		val = _dict(val)
+	return val
+
+
+def safe_decode(param, encoding="utf-8", fallback_map=None):
+	"""frappe:frappe/utils/data.py:2935-2955, without the fallback map."""
+	if fallback_map:
+		raise NotImplementedError("safe_decode(fallback_map=...) is not built in RFrappe yet")
+	try:
+		return param.decode(encoding)
+	except (UnicodeDecodeError, AttributeError):
+		return param
+
+
+def enqueue(*args, **kwargs):
+	"""frappe:frappe/utils/background_jobs.py:124-258, run by Rust."""
+	return _core.enqueue(*args, **kwargs)
+
+
+def log_error(title=None, message=None, reference_doctype=None, reference_name=None, *, defer_insert=False):
+	"""frappe:frappe/utils/error.py:39-100, run by Rust."""
+	return _core.log_error(title, message, reference_doctype, reference_name, defer_insert=defer_insert)

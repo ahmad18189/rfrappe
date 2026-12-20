@@ -1,5 +1,10 @@
-"""The request entry point's site context (BOT-05). Routing and responses are not here yet:
-`application` fails visibly."""
+"""`frappe.app.application`, the WSGI entry point gunicorn serves (decision 0001). The request
+cycle (frappe:frappe/app.py:91-221,262-292,341-455) is run by Rust (`_core.handle_request`); this
+module only adapts it to Werkzeug: the request wrapper and the closing iterator that runs the
+after-response callbacks, then `frappe.destroy`, once the body has been sent."""
+
+from werkzeug.wrappers import Request
+from werkzeug.wsgi import ClosingIterator
 
 import frappe
 from frappe import _core
@@ -8,34 +13,17 @@ _site = None
 _sites_path = "."
 
 
-def get_request_host(request):
-	"""frappe:frappe/utils/data.py:2030-2031."""
-	return request.host or request.headers.get("Host", "")
+# frappe:frappe/app.py:190-221, run by Rust; bound here under stock's name (tools/bot05_probe.py
+# calls it). Rust picks the site from the Host and binds it (ARC-01): no Python copy is kept.
+init_request = _core.init_request
 
-
-def request_site(request):
-	"""The server's fixed site, else `X-Frappe-Site-Name`, else the host without its port
-	(frappe:frappe/app.py:191). Rust decides."""
-	return _core.request_site(_site, request.headers.get("X-Frappe-Site-Name"), get_request_host(request))
-
-
-def init_request(request):
-	"""The context steps of frappe:frappe/app.py:190-202. Maintenance mode, uploads and the rest
-	of stock's request setup are not here yet."""
-	site = request_site(request)
-	try:
-		frappe.init(site, sites_path=_sites_path, force=True, is_request=True)
-	finally:
-		frappe.local.request = request
-
-	assert frappe.local.conf and frappe.local.conf.db_name, "config should be loaded"
-
-	frappe.local.is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
-
-	frappe.connect(set_admin_as_user=False)
-	if frappe.local.conf.maintenance_mode:
-		raise NotImplementedError("maintenance mode is not implemented in RFrappe yet")
+_handle = Request.application(_core.handle_request)
 
 
 def application(environ, start_response):
-	raise NotImplementedError("RFrappe does not serve requests yet (ARC-03, API)")
+	"""frappe:frappe/app.py:91-111."""
+	return ClosingIterator(_handle(environ, start_response), (_core.after_response, frappe.destroy))
+
+
+def serve(*args, **kwargs):
+	raise NotImplementedError("bench serve (the development server) is not implemented in RFrappe yet")

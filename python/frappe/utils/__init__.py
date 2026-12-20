@@ -38,15 +38,8 @@ DATETIME_FORMAT = f"{DATE_FORMAT} {TIME_FORMAT}"
 
 
 def get_system_timezone():
-	"""frappe:frappe/utils/data.py:389-391, read from `tabSingles` and kept in
-	`frappe.local.system_settings` as stock keeps System Settings."""
-	settings = getattr(frappe.local, "system_settings", None)
-	if settings is None:
-		rows = frappe.db.sql(
-			"select `field`, `value` from `tabSingles` where `doctype`=%s", ("System Settings",)
-		)
-		settings = frappe.local.system_settings = frappe._dict(rows)
-	return settings.get("time_zone") or "Asia/Kolkata"
+	"""frappe:frappe/utils/data.py:389-391."""
+	return frappe.get_system_settings("time_zone") or "Asia/Kolkata"
 
 
 def now_datetime():
@@ -234,3 +227,8 @@ def get_link_to_form(doctype, name=None, label=None):
 
 def bold(text):
 	return f"<strong>{text}</strong>"
+
+
+# `CallbackManager` (frappe:frappe/utils/__init__.py:1246-1300): Rust's, so `frappe.db.after_commit`
+# and the request's `after_response` queue are the same kind of object.
+CallbackManager = _core.CallbackManager

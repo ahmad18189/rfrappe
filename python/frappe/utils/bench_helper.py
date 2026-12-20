@@ -109,7 +109,32 @@ def main(argv=None):
 		elif rest:
 			sys.exit(f"RFrappe: unsupported arguments for version: {' '.join(rest)}")
 		return version(output)
+	if argv[:1] == ["worker"]:
+		return worker(argv[1:])
 	sys.exit(f"RFrappe: the framework command {' '.join(argv) or '(none)'} is not implemented yet")
+
+
+def worker(args):
+	"""`bench worker [--queue Q] [--quiet] [--burst]` (frappe:frappe/commands/scheduler.py:195-211);
+	the other options are not built."""
+	queue, quiet, burst = None, False, False
+	rest = list(args)
+	while rest:
+		arg = rest.pop(0)
+		if arg == "--queue" and rest:
+			queue = rest.pop(0)
+		elif arg.startswith("--queue="):
+			queue = arg.split("=", 1)[1]
+		elif arg == "--quiet":
+			quiet = True
+		elif arg == "--burst":
+			burst = True
+		else:
+			sys.exit(f"RFrappe: unsupported arguments for worker: {arg}")
+	frappe.init("")
+	from frappe.utils.background_jobs import start_worker
+
+	start_worker(queue, quiet=quiet, burst=burst)
 
 
 if __name__ == "__main__":

@@ -201,18 +201,14 @@ pub const NOT_BUILT: &[&str] = &[
     "after_app_install",
     "after_app_uninstall",
     "after_install",
-    "after_job",
     "after_migrate",
-    "after_request",
     "app_include_css",
     "app_include_icons",
     "app_include_js",
     "base_template",
     "before_app_uninstall",
     "before_install",
-    "before_job",
     "before_migrate",
-    "before_request",
     "before_tests",
     "calendars",
     "code_only_modules",
@@ -241,7 +237,6 @@ pub const NOT_BUILT: &[&str] = &[
     "pdf_generator",
     "pdf_header_html",
     "permission_query_conditions",
-    "persistent_cache_keys",
     "require_type_annotated_api_methods",
     "scheduler_events",
     "setup_wizard_exception",
@@ -521,10 +516,52 @@ pub fn frappe_hooks(version: &str) -> Vec<(String, HookValue)> {
             "ignore_links_on_delete".into(),
             list(IGNORE_LINKS_ON_DELETE),
         ),
+        // Request and job hooks (frappe:frappe/hooks.py:538-568). `frappe-py` runs each as the
+        // check that stock's does nothing (`frappe_core::serve::BUILT_IN_HOOKS`).
+        (
+            "before_request".into(),
+            list(&[
+                "frappe.recorder.record",
+                "frappe.monitor.start",
+                "frappe.rate_limiter.apply",
+                "frappe.integrations.oauth2.set_cors_for_privileged_requests",
+            ]),
+        ),
+        (
+            "after_request".into(),
+            list(&["frappe.monitor.stop", "frappe.flow.launcher.add_to_page"]),
+        ),
+        (
+            "before_job".into(),
+            list(&["frappe.recorder.record", "frappe.monitor.start"]),
+        ),
+        // Kept by frappe.clear_cache (frappe:frappe/hooks.py:621-632, decision 0005).
+        ("persistent_cache_keys".into(), list(PERSISTENT_CACHE_KEYS)),
+        (
+            "after_job".into(),
+            list(&[
+                "frappe.recorder.dump",
+                "frappe.monitor.stop",
+                "frappe.utils.file_lock.release_document_locks",
+            ]),
+        ),
     ];
     out.sort_by(|a, b| a.0.cmp(&b.0));
     out
 }
+
+/// `persistent_cache_keys` (frappe:frappe/hooks.py:622-632).
+pub const PERSISTENT_CACHE_KEYS: &[&str] = &[
+    "changelog-*",
+    "insert_queue_for_*",
+    "recorder-*",
+    "global_search_queue",
+    "monitor-transactions",
+    "rate-limit-counter-*",
+    "rl:*",
+    "concurrency:*",
+    "pulse-client:*",
+];
 
 /// Whether a handler path is one of Frappe's own (rebuilt as Rust checks, never imported).
 pub fn is_frappe_handler(path: &str) -> bool {
@@ -540,6 +577,37 @@ mod tests {
             name.into(),
             members.into_iter().map(|(k, v)| (k.into(), v)).collect(),
         )
+    }
+
+    #[test]
+    fn arc01_request_and_job_hooks_are_stocks_built_ins_first() {
+        let hooks = frappe_hooks("16.66.0");
+        let get = |n: &str| hooks.iter().find(|(k, _)| k == n).unwrap().1.strings();
+        assert_eq!(get("before_request")[0], "frappe.recorder.record");
+        assert_eq!(get("after_job").len(), 3);
+        for name in ["before_request", "after_request", "before_job", "after_job"] {
+            assert!(!NOT_BUILT.contains(&name));
+            for handler in get(name) {
+                assert!(
+                    crate::serve::BUILT_IN_HOOKS.contains(&handler.as_str())
+                        || crate::serve::BUILT_IN_NOOP_WHEN.contains(&handler.as_str()),
+                    "{handler} has no check"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn arc06_persistent_cache_keys_are_stocks_and_built() {
+        let hooks = frappe_hooks("16.66.0");
+        let got = hooks
+            .iter()
+            .find(|(k, _)| k == "persistent_cache_keys")
+            .unwrap()
+            .1
+            .strings();
+        assert_eq!(got, PERSISTENT_CACHE_KEYS);
+        assert!(!NOT_BUILT.contains(&"persistent_cache_keys"));
     }
 
     #[test]

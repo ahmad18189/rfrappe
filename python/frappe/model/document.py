@@ -408,6 +408,15 @@ class Document:
 		parent = f" parent={self.parent}" if getattr(self, "parent", None) else ""
 		return f"<{self.__class__.__name__}: {doctype} {name}{docstatus}{parent}>"
 
+	def apply_fieldlevel_read_permissions(self):
+		"""frappe:frappe/model/document.py:1214-1244: Rust checks there is nothing to remove or mask."""
+		_core.fieldlevel_read_unrestricted(self.doctype)
+
+	def copy_with_fieldlevel_read_permissions(self):
+		"""frappe:frappe/model/document.py:1246-1254: the document itself when nothing is restricted."""
+		_core.fieldlevel_read_unrestricted(self.doctype)
+		return self
+
 	def __json__(self):
 		return self.as_dict(no_nulls=True)
 

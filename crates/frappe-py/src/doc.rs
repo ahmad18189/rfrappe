@@ -560,6 +560,18 @@ fn frappe_handler_check(
     method: &str,
     handler: &str,
 ) -> PyResult<()> {
+    // clear_doctype_notifications (frappe:frappe/desk/notifications.py:161-176) for the core
+    // notification_config DocTypes (frappe:frappe/core/notifications.py:7-16) when no app adds a
+    // config: drop the cached count. Rebuilt now that RFrappe has the Redis cache. The
+    // subscribed-documents filter (notifications.py:218-224) is not applied, so a user who
+    // subscribed to other DocTypes only sees an extra cache invalidation.
+    if handler == "frappe.desk.notifications.clear_doctype_notifications"
+        && predicates::CORE_NOTIFICATION_DOCTYPES.contains(&doctype)
+        && ctx.merged_hook("notification_config")?.is_none()
+    {
+        ctx.note(|| format!("[sequence] rust:doc::frappe_handler_check {handler} drops notification_count:{doctype}"));
+        return crate::cache::delete_value(ctx.py, &format!("notification_count:{doctype}"));
+    }
     fn holds(
         ctx: &Ctx<'_>,
         doc: &Doc<'_>,
@@ -967,13 +979,12 @@ fn kernel<'py>(
         }
         "run_post_save_methods" => unit(run_post_save_methods(&ctx, &doc)),
         "clear_cache" => {
-            // frappe.clear_document_cache: the value cache and Redis, neither of which RFrappe has.
-            if doc.doctype()? == "System Settings" {
-                let local = ctx.frappe.getattr("local")?;
-                if local.hasattr("system_settings")? {
-                    local.delattr("system_settings")?;
-                }
-            }
+            // Document.clear_cache (frappe:frappe/model/document.py:1810-1811) ->
+            // clear_document_cache (:4062-4080): stock's document_cache key in the shared Redis,
+            // now and after commit or rollback, so a stock worker on this site does not serve
+            // the old document (decision 0005). RFrappe has no value cache to pop.
+            let name: Option<String> = doc.get("name")?.extract()?;
+            crate::cache::clear_document_cache(py, &doc.doctype()?, name)?;
             Ok(none(py))
         }
         // Realtime `doc_update`/`list_update` after commit (:1824-1844): RFrappe has no Redis or
