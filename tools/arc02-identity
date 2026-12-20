@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+"""ARC-02: package identity of RFrappe against stock Frappe (decision 0004).
+
+Usage (dev container):
+  tools/arc02-identity --wheel WHEEL --bench /benches/upd/b --bench-cli /benches/.bench-cli/bin/bench --out DIR
+
+1. Installs the wheel into a fresh environment, the way a release is installed.
+2. Inspects, in that environment and in the stock bench's: module origins, the installed
+   `frappe` distributions, `__version__`, the distribution's version, the `frappe` app's identity
+   in its hooks and where `get_app_path` points; and RFrappe's separate build report.
+3. Compares `bench version` (`-f json` and plain) from stock Bench with the same command run by
+   RFrappe's framework helper, in the same bench.
+4. Tries an environment with two providers four ways: RFrappe first and stock's package after it,
+   stock's first, a second `frappe` distribution with no package, and stock's interpreter with
+   RFrappe on its path (stock does no check: shown for reference). Each RFrappe case must refuse
+   with ImportError naming both; `pip` must still run in the same environment.
+
+Writes DIR/identity-stock.json, DIR/identity-rfrappe.json, DIR/version-*.txt, DIR/providers.json
+and DIR/summary.txt. Exit 0 when every check passes.
+"""
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+INSPECT = r'''
+import importlib.metadata as md, json, os, sys
+import frappe
+hooks = __import__("frappe.hooks", fromlist=["x"])
+dists = [d for d in md.distributions() if (d.metadata["Name"] or "").lower().replace("_", "-") == "frappe"]
+files = [str(f) for f in (dists[0].files or [])] if dists else []
+print(json.dumps({
+    "__version__": frappe.__version__,
+    "__title__": getattr(frappe, "__title__", None),
+    "module_origin": os.path.realpath(frappe.__file__),
+    "core_origin": os.path.realpath(frappe._core.__file__) if hasattr(frappe, "_core") else None,
+    "distributions": [{"name": d.metadata["Name"], "version": d.version, "path": os.path.realpath(str(d._path))} for d in dists],
+    "metadata_version": md.version("frappe"),
+    "distribution_lists_core": any("frappe/_core" in f for f in files),
+    "hooks": {k: getattr(hooks, k, None) for k in ("app_name", "app_title", "app_publisher", "app_version")},
+    "app_path_follows_origin": frappe.get_app_path("frappe") == os.path.dirname(os.path.realpath(frappe.__file__)),
+    "build_info": frappe.build_info() if hasattr(frappe, "build_info") else None,
+}))
+'''
+
+IMPORT = "import frappe, os; print('imported', frappe.__version__, os.path.realpath(frappe.__file__))"
+
+
+def sh(cmd, **kw):
+	return subprocess.run(cmd, capture_output=True, text=True, **kw)
+
+
+def last_line(text):
+	lines = [line for line in text.strip().splitlines() if line.strip()]
+	return lines[-1] if lines else ""
+
+
+def main():
+	p = argparse.ArgumentParser()
+	p.add_argument("--wheel", required=True)
+	p.add_argument("--bench", required=True)
+	p.add_argument("--bench-cli", required=True)
+	p.add_argument("--out", required=True)
+	p.add_argument("--rbench", default="/target/release/rbench")
+	p.add_argument("--work", default="/tmp/arc02-identity")
+	a = p.parse_args()
+	os.makedirs(a.out, exist_ok=True)
+	shutil.rmtree(a.work, ignore_errors=True)
+	os.makedirs(a.work)
+	checks = []
+
+	def check(name, ok, detail):
+		checks.append((name, bool(ok), detail))
+
+	# 1. A fresh environment from the wheel.
+	env_dir = os.path.join(a.work, "env")
+	subprocess.run([sys.executable, "-m", "venv", env_dir], check=True)
+	py = os.path.join(env_dir, "bin", "python")
+	install = sh([py, "-m", "pip", "install", "-q", "--disable-pip-version-check", a.wheel])
+	if install.returncode:
+		sys.exit(f"arc02-identity: installing the wheel failed:\n{install.stderr[-3000:]}")
+	stock_py = os.path.join(a.bench, "env", "bin", "python")
+	stock_frappe = os.path.join(a.bench, "apps", "frappe")
+	sites = os.path.join(a.bench, "sites")
+	clean = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "VIRTUAL_ENV")}
+
+	# 2. Identity.
+	ids = {}
+	for name, interpreter in (("stock", stock_py), ("rfrappe", py)):
+		run = sh([interpreter, "-c", INSPECT], cwd=a.work, env=clean)
+		if run.returncode:
+			sys.exit(f"arc02-identity: inspecting {name} failed:\n{run.stderr[-3000:]}")
+		ids[name] = json.loads(run.stdout)
+		with open(os.path.join(a.out, f"identity-{name}.json"), "w") as f:
+			json.dump(ids[name], f, indent=1)
+	s, r = ids["stock"], ids["rfrappe"]
+	for key in ("__version__", "__title__", "metadata_version", "hooks"):
+		check(f"identity: {key} the same as stock", s[key] == r[key], f"{s[key]} / {r[key]}")
+	check("identity: one frappe distribution, version = __version__",
+		len(r["distributions"]) == 1 and r["distributions"][0]["version"] == r["__version__"], r["distributions"])
+	check("identity: the distribution lists frappe/_core (the provider is RFrappe)", r["distribution_lists_core"], "")
+	check("identity: the module and the core load from the installed environment",
+		r["module_origin"].startswith(os.path.realpath(env_dir)) and (r["core_origin"] or "").startswith(os.path.realpath(env_dir)),
+		f"{r['module_origin']}, {r['core_origin']}")
+	check("identity: get_app_path follows the module origin (stock and RFrappe)",
+		s["app_path_follows_origin"] and r["app_path_follows_origin"], "")
+	bi = r["build_info"] or {}
+	check("identity: the build is reported apart from the target",
+		bi.get("implementation") == "RFrappe" and bi.get("compatibility_target") == r["__version__"]
+		and bi.get("build") and bi.get("build") != r["__version__"], bi)
+
+	# 3. bench version. The reference is stock Bench in the stock bench. Pair C is the same stock
+	# Bench in a bench whose environment is RFrappe's, with the same trialapp checkout and no
+	# apps/frappe checkout, as an RFrappe bench has; RFrappe's helper is also run directly there.
+	trialapp = os.path.join(a.bench, "apps", "trialapp")
+	pc = os.path.join(a.work, "pair-c")
+	for folder in ("apps", "sites", "config/pids", "logs"):
+		os.makedirs(os.path.join(pc, folder))
+	os.symlink(env_dir, os.path.join(pc, "env"))
+	os.symlink(trialapp, os.path.join(pc, "apps", "trialapp"))
+	with open(os.path.join(pc, "sites", "apps.txt"), "w") as f:
+		f.write("frappe\ntrialapp\n")
+	with_trialapp = clean | {"PYTHONPATH": trialapp}
+
+	def row_line(x):
+		return f"{x['app']} {x['version']} {x['branch']} ({x['commit']})"
+
+	for fmt in ("json", "plain"):
+		runs = {
+			"stock": sh([a.bench_cli, "version", "-f", fmt], cwd=a.bench, env=clean),
+			"pair-c": sh([a.bench_cli, "version", "-f", fmt], cwd=pc, env=with_trialapp),
+			"rfrappe-helper": sh([py, "-m", "frappe.utils.bench_helper", "frappe", "version", "-f", fmt],
+				cwd=os.path.join(pc, "sites"), env=with_trialapp),
+		}
+		for name, run in runs.items():
+			with open(os.path.join(a.out, f"version-{fmt}-{name}.txt"), "w") as f:
+				f.write(run.stdout + (f"\n[stderr]\n{run.stderr}" if run.stderr.strip() else ""))
+		check(f"bench version -f {fmt}: stock Bench runs RFrappe's environment (pair C)",
+			runs["pair-c"].returncode == 0, runs["pair-c"].stderr[-500:])
+		check(f"bench version -f {fmt}: stock Bench and RFrappe's helper print the same",
+			runs["pair-c"].stdout == runs["rfrappe-helper"].stdout, "")
+		if fmt == "json":
+			try:
+				sj, rj = json.loads(runs["stock"].stdout), json.loads(runs["pair-c"].stdout)
+			except ValueError:
+				check("bench version -f json parses", False, runs["pair-c"].stderr[-500:])
+				continue
+			check("bench version: same apps in the same order", [x["app"] for x in sj] == [x["app"] for x in rj],
+				f"{[x['app'] for x in sj]} / {[x['app'] for x in rj]}")
+			for x, y in zip(sj, rj):
+				check(f"bench version: {x['app']} version the same", x["version"] == y["version"], f"{x} / {y}")
+				if x["app"] == "frappe":
+					# Branch and commit come from git in apps/frappe (frappe:frappe/utils/change_log.py:150-165,
+					# frappe:frappe/commands/utils.py:1001-1004); stock prints "" for both when that is not a
+					# repository. An RFrappe bench has no frappe checkout.
+					check("bench version: frappe branch and commit empty with no frappe checkout, as stock's code prints",
+						(y["branch"], y["commit"]) == ("", ""), f"{y}")
+				else:
+					check(f"bench version: {x['app']} branch and commit the same",
+						(x["branch"], x["commit"]) == (y["branch"], y["commit"]), f"{x} / {y}")
+			plain_rows = None
+		else:
+			try:
+				expected = "\n".join(row_line(x) for x in json.loads(
+					sh([a.bench_cli, "version", "-f", "json"], cwd=pc, env=with_trialapp).stdout))
+				stock_expected = "\n".join(row_line(x) for x in json.loads(
+					sh([a.bench_cli, "version", "-f", "json"], cwd=a.bench, env=clean).stdout))
+			except ValueError:
+				expected = stock_expected = None
+			check("bench version -f plain: each row is stock's plain form of the json rows (stock and pair C)",
+				runs["stock"].stdout.strip() == stock_expected and runs["pair-c"].stdout.strip() == expected,
+				f"{runs['pair-c'].stdout!r} / {expected!r}")
+	for name, cmd in (("rbench --version", [a.rbench, "--version"]), ("stock bench --version", [a.bench_cli, "--version"])):
+		run = sh(cmd, cwd=pc, env=clean)
+		with open(os.path.join(a.out, "cli-versions.txt"), "a") as f:
+			f.write(f"{name}: {run.stdout.strip()}\n")
+		check(f"{name} is the CLI's own version, not the framework's", run.returncode == 0 and "16.66.0" not in run.stdout,
+			run.stdout.strip())
+
+	# 4. Two providers.
+	fake = os.path.join(a.work, "fake-dist")
+	os.makedirs(os.path.join(fake, "frappe-15.0.0.dist-info"))
+	with open(os.path.join(fake, "frappe-15.0.0.dist-info", "METADATA"), "w") as f:
+		f.write("Metadata-Version: 2.1\nName: frappe\nVersion: 15.0.0\n")
+	site_packages = sh([py, "-c", "import sysconfig; print(sysconfig.get_paths()['purelib'])"]).stdout.strip()
+	cases = [
+		("RFrappe alone", [py, "-c", IMPORT], {}, "imports"),
+		("RFrappe first, stock's package after it", [py, "-c", f"import sys; sys.path.append({stock_frappe!r}); " + IMPORT], {}, "refuses"),
+		("stock's package first (PYTHONPATH)", [py, "-c", IMPORT], {"PYTHONPATH": stock_frappe}, "refuses"),
+		("a second frappe distribution, no package", [py, "-c", IMPORT], {"PYTHONPATH": fake}, "refuses"),
+		("pip with stock's package first", [py, "-m", "pip", "--version"], {"PYTHONPATH": stock_frappe}, "runs"),
+		("stock's interpreter, RFrappe after stock on its path (reference)",
+			[stock_py, "-c", f"import sys; sys.path.append({site_packages!r}); " + IMPORT], {}, "reference"),
+	]
+	results = []
+	for name, cmd, extra, expect in cases:
+		run = sh(cmd, cwd=a.work, env=clean | extra)
+		line = last_line(run.stdout if run.returncode == 0 else run.stderr)
+		results.append({"case": name, "exit": run.returncode, "last_line": line, "expected": expect})
+		if expect == "imports":
+			check(f"providers: {name} imports", run.returncode == 0 and "imported 16.66.0" in line, line)
+		elif expect == "refuses":
+			check(f"providers: {name} is refused",
+				run.returncode != 0 and "DuplicateProviderError" in line and "more than one provider" in line, line)
+		elif expect == "runs":
+			check(f"providers: {name} still runs", run.returncode == 0, line)
+	# rbench self doctor names the provider and its build, and fails on two providers.
+	bench = os.path.join(a.work, "bench")
+	os.makedirs(os.path.join(bench, "sites"))
+	os.makedirs(os.path.join(bench, "apps", "frappe"))
+	for folder in ("config/pids", "logs"):
+		os.makedirs(os.path.join(bench, folder))
+	with open(os.path.join(bench, "sites", "apps.txt"), "w") as f:
+		f.write("frappe\n")
+	os.symlink(env_dir, os.path.join(bench, "env"))
+	for name, extra, want in (
+		("rbench self doctor names RFrappe's build and target", {}, "ok"),
+		("rbench self doctor fails with stock's package first", {"PYTHONPATH": stock_frappe}, "fail"),
+	):
+		run = sh([a.rbench, "self", "doctor", "--json"], cwd=bench, env=clean | extra)
+		try:
+			found = next(c for c in json.loads(run.stdout)["checks"] if c["name"] == "frappe provider")
+		except (ValueError, StopIteration, KeyError):
+			check(name, False, run.stdout[-500:] + run.stderr[-500:])
+			continue
+		results.append({"case": name, "doctor": found})
+		if want == "ok":
+			check(name, found["status"] == "ok" and found["detail"].startswith("RFrappe ")
+				and f"(compatibility target Frappe {r['__version__']})" in found["detail"], found)
+		else:
+			check(name, found["status"] == "fail" and "more than one provider" in found["detail"], found)
+	# An editable install of stock beside RFrappe, as `pip install -e apps/frappe` leaves it: a .pth
+	# file in site-packages that puts the checkout on the path.
+	editable = os.path.join(site_packages, "__editable__.frappe-16.66.0.pth")
+	with open(editable, "w") as f:
+		f.write(stock_frappe + "\n")
+	try:
+		for name, cmd in (("an editable stock install beside RFrappe", [py, "-c", IMPORT]),
+				("an editable stock install beside RFrappe, rbench self doctor", [a.rbench, "self", "doctor", "--json"])):
+			run = sh(cmd, cwd=bench if "doctor" in name else a.work, env=clean)
+			if "doctor" in name:
+				try:
+					found = next(c for c in json.loads(run.stdout)["checks"] if c["name"] == "frappe provider")
+				except (ValueError, StopIteration, KeyError):
+					found = {"status": "?", "detail": run.stdout[-300:] + run.stderr[-300:]}
+				results.append({"case": name, "doctor": found})
+				check(f"providers: {name} fails", found["status"] == "fail" and "more than one provider" in found["detail"], found)
+			else:
+				line = last_line(run.stderr if run.returncode else run.stdout)
+				results.append({"case": name, "exit": run.returncode, "last_line": line, "expected": "refuses"})
+				check(f"providers: {name} is refused", run.returncode != 0 and "DuplicateProviderError" in line, line)
+	finally:
+		os.remove(editable)
+	with open(os.path.join(a.out, "providers.json"), "w") as f:
+		json.dump(results, f, indent=1)
+
+	lines = ["ARC-02 package identity: RFrappe installed from its wheel, against stock Frappe 16.66.0", ""]
+	for name, ok, detail in checks:
+		lines.append(f"{'ok  ' if ok else 'FAIL'} {name}" + (f"\n       {detail}" if detail and not ok else ""))
+	ref = next(x for x in results if x.get("expected") == "reference")
+	lines += ["", f"reference, stock's own import with RFrappe also installed: exit {ref['exit']}, {ref['last_line']}",
+		"(stock checks nothing: whichever frappe comes first on the path is imported)"]
+	passed = sum(ok for _, ok, _ in checks)
+	lines += ["", f"{passed} of {len(checks)} checks pass"]
+	with open(os.path.join(a.out, "summary.txt"), "w") as f:
+		f.write("\n".join(lines) + "\n")
+	print("\n".join(lines))
+	shutil.rmtree(a.work, ignore_errors=True)
+	sys.exit(0 if passed == len(checks) else 1)
+
+
+if __name__ == "__main__":
+	main()

@@ -16,7 +16,9 @@ use pyo3::create_exception;
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PyTuple};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+
+mod context;
 
 create_exception!(
     _core,
@@ -64,15 +66,34 @@ fn check_savepoint(name: &str) -> PyResult<()> {
     }
 }
 
+/// An open driver connection, the process that opened it and its server-side id.
+struct Link {
+    handle: Py<PyAny>,
+    pid: u32,
+    id: u64,
+}
+
 /// One database connection and its transaction. `frappe.local.db` holds one of
 /// these per context; a context may create a second one and rebind it.
+///
+/// Made from a connector, it opens no socket until the first query, as stock's `Database`
+/// connects on first use (frappe:frappe/database/database.py:106-154, :267).
 #[pyclass(frozen, module = "frappe._core")]
 struct Database {
-    conn: Py<PyAny>,
+    link: Mutex<Option<Arc<Link>>>,
+    connector: Option<Py<PyAny>>,
     state: Mutex<TxnState>,
     trace: Mutex<Vec<String>>,
-    pid: u32,
-    connection_id: u64,
+}
+
+/// `select connection_id()` on a raw driver connection, outside the transaction rules.
+fn server_connection_id(py: Python<'_>, handle: &Bound<'_, PyAny>) -> PyResult<u64> {
+    let cursor = handle.call_method0("cursor")?;
+    let rows = fetch(py, &cursor, "select connection_id()", None, false);
+    let closed = cursor.call_method0("close");
+    let rows = rows?;
+    closed?;
+    rows.bind(py).get_item(0)?.get_item(0)?.extract()
 }
 
 impl Database {
@@ -82,6 +103,46 @@ impl Database {
             .lock()
             .unwrap_or_else(|poison| poison.into_inner());
         f(&mut guard)
+    }
+
+    fn current_link(&self) -> Option<Arc<Link>> {
+        self.link
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .clone()
+    }
+
+    /// The open connection, opening it through the connector on first use. No lock is held
+    /// while the connector runs; if two threads race, the first link stored wins and the other
+    /// connection is closed.
+    fn link(&self, py: Python<'_>) -> PyResult<Arc<Link>> {
+        if let Some(link) = self.current_link() {
+            return Ok(link);
+        }
+        if self.with_state(|state| state.is_closed()) {
+            return Err(ClosedConnectionError::new_err(TxnError::Closed.to_string()));
+        }
+        let connector = self.connector.as_ref().ok_or_else(|| {
+            PyRuntimeError::new_err("Database has neither a connection nor a connector")
+        })?;
+        let handle = connector.bind(py).call0()?;
+        let id = server_connection_id(py, &handle)?;
+        let link = Arc::new(Link {
+            handle: handle.unbind(),
+            pid: std::process::id(),
+            id,
+        });
+        let mut slot = self
+            .link
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        if let Some(existing) = slot.clone() {
+            drop(slot);
+            link.handle.bind(py).call_method0("close")?;
+            return Ok(existing);
+        }
+        *slot = Some(link.clone());
+        Ok(link)
     }
 
     fn note(&self, event: String) {
@@ -100,10 +161,14 @@ impl Database {
         values: Option<&Bound<'py, PyAny>>,
         as_dict: bool,
     ) -> PyResult<Py<PyAny>> {
-        if std::process::id() != self.pid {
+        if self.with_state(|state| state.is_closed()) {
+            return Err(ClosedConnectionError::new_err(TxnError::Closed.to_string()));
+        }
+        let link = self.link(py)?;
+        if std::process::id() != link.pid {
             return Err(InheritedConnectionError::new_err(format!(
                 "connection {} belongs to process {}",
-                self.connection_id, self.pid
+                link.id, link.pid
             )));
         }
         self.with_state(|state| state.before_query(classify(query)))
@@ -117,7 +182,7 @@ impl Database {
                 TxnError::Closed => ClosedConnectionError::new_err(err.to_string()),
             })?;
 
-        let cursor = self.conn.bind(py).call_method0("cursor")?;
+        let cursor = link.handle.bind(py).call_method0("cursor")?;
         let result = fetch(py, &cursor, query, values, as_dict);
         let closed = cursor.call_method0("close");
         let rows = result?;
@@ -159,21 +224,39 @@ fn fetch<'py>(
 
 #[pymethods]
 impl Database {
-    /// Take ownership of an open driver connection.
+    /// Take ownership of an open driver connection, or keep `connector`, a callable returning
+    /// one, to open on the first query.
     #[new]
-    fn new(py: Python<'_>, conn: Py<PyAny>) -> PyResult<Self> {
-        let db = Self {
-            conn,
+    #[pyo3(signature = (conn=None, *, connector=None))]
+    fn new(
+        py: Python<'_>,
+        conn: Option<Py<PyAny>>,
+        connector: Option<Py<PyAny>>,
+    ) -> PyResult<Self> {
+        let link = match conn {
+            Some(handle) => {
+                let id = server_connection_id(py, handle.bind(py))?;
+                Some(Arc::new(Link {
+                    handle,
+                    pid: std::process::id(),
+                    id,
+                }))
+            }
+            None if connector.is_some() => None,
+            None => return Err(PyValueError::new_err("give a connection or a connector")),
+        };
+        Ok(Self {
+            link: Mutex::new(link),
+            connector,
             state: Mutex::new(TxnState::default()),
             trace: Mutex::new(Vec::new()),
-            pid: std::process::id(),
-            connection_id: 0,
-        };
-        let connection_id = db.rust_connection_id(py)?;
-        Ok(Self {
-            connection_id,
-            ..db
         })
+    }
+
+    /// Whether a connection has been opened yet.
+    #[getter]
+    fn connected(&self) -> bool {
+        self.current_link().is_some()
     }
 
     #[pyo3(signature = (query, values=None, as_dict=false))]
@@ -223,8 +306,10 @@ impl Database {
             state.close();
             was_closed
         });
-        if !was_closed && std::process::id() == self.pid {
-            self.conn.bind(py).call_method0("close")?;
+        if let Some(link) = self.current_link() {
+            if !was_closed && std::process::id() == link.pid {
+                link.handle.bind(py).call_method0("close")?;
+            }
         }
         Ok(())
     }
@@ -239,13 +324,13 @@ impl Database {
     }
 
     #[getter]
-    fn connection_id(&self) -> u64 {
-        self.connection_id
+    fn connection_id(&self, py: Python<'_>) -> PyResult<u64> {
+        Ok(self.link(py)?.id)
     }
 
     #[getter]
-    fn pid(&self) -> u32 {
-        self.pid
+    fn pid(&self, py: Python<'_>) -> PyResult<u32> {
+        Ok(self.link(py)?.pid)
     }
 
     #[getter]
@@ -305,7 +390,10 @@ fn run_hook(db: &Database, doc: &Bound<'_, PyAny>, doctype: &str, hook: &str) ->
 /// optional extension), so the class is read from the connection in use rather than from a
 /// named driver.
 fn is_duplicate_entry(py: Python<'_>, db: &Database, err: &PyErr) -> bool {
-    let integrity = db.conn.bind(py).getattr("IntegrityError");
+    let Some(link) = db.current_link() else {
+        return false;
+    };
+    let integrity = link.handle.bind(py).getattr("IntegrityError");
     let Ok(integrity) = integrity else {
         return false;
     };
@@ -387,5 +475,6 @@ fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
         "IMPLEMENTATION_VERSION",
         frappe_core::IMPLEMENTATION_VERSION,
     )?;
+    context::register(module)?;
     Ok(())
 }

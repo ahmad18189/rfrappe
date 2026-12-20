@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""BOT-05: compare the site context of stock Frappe and RFrappe (decision 0004).
+
+Usage (dev container):
+  tools/bot05-context --source /benches/upd/b --stock-python /benches/upd/b/env/bin/python \
+      --rfrappe-python /target/rfrappe/venv/bin/python --out DIR
+
+Builds a fixture sites folder from a stock bench with two sites: different common and site
+settings, environment overrides, a site whose config is not valid JSON, a site whose database
+refuses the login, a missing site and a site with `extra_config` hooks (one raises). Then runs
+tools/bot05_probe.py, the same steps in one process, under each interpreter and compares every
+step's `frappe.local`, result, error and printed output.
+
+Writes DIR/stock.json, DIR/rfrappe.json and DIR/summary.txt. Secrets never reach the outputs:
+the probe replaces config values whose key names a password, secret, key or token, and this
+tool checks the outputs for the fixture's passwords before writing them. Exit 0 when every
+step is the same.
+"""
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+HOOKS = '''
+def add():
+	return {"qa_hook": "from extra_config", "lang": "es"}
+
+
+def boom():
+	raise RuntimeError("qa_bot05 hook failed on purpose")
+'''
+
+
+def load(path):
+	with open(path) as f:
+		return json.load(f)
+
+
+def save(path, data):
+	os.makedirs(os.path.dirname(path), exist_ok=True)
+	with open(path, "w") as f:
+		json.dump(data, f, indent=1)
+
+
+def fixture(source, root):
+	"""The fixture sites folder and the folder of the hook module, under `root`."""
+	shutil.rmtree(root, ignore_errors=True)
+	sites = os.path.join(root, "sites")
+	hooks = os.path.join(root, "hooks")
+	os.makedirs(hooks)
+	# A bench has logs/ beside sites/; stock's logger writes there.
+	os.makedirs(os.path.join(root, "logs"))
+	with open(os.path.join(hooks, "qa_bot05_hooks.py"), "w") as f:
+		f.write(HOOKS)
+	src = os.path.join(source, "sites")
+	os.makedirs(sites, exist_ok=True)
+	shutil.copy(os.path.join(src, "apps.txt"), os.path.join(sites, "apps.txt"))
+	common = load(os.path.join(src, "common_site_config.json"))
+	common.update({"qa_common": "common", "lang": "fr", "default_site": "two.localhost"})
+	save(os.path.join(sites, "common_site_config.json"), common)
+	secrets = []
+	for name, extra in (
+		("one.localhost", {"qa_site": "one", "lang": "de"}),
+		("two.localhost", {"qa_site": "two"}),
+	):
+		config = load(os.path.join(src, name, "site_config.json"))
+		secrets.append(config.get("db_password"))
+		config.update(extra)
+		save(os.path.join(sites, name, "site_config.json"), config)
+	hooked = load(os.path.join(sites, "two.localhost", "site_config.json"))
+	hooked["extra_config"] = ["qa_bot05_hooks.add", "qa_bot05_hooks.boom"]
+	save(os.path.join(sites, "hooked.localhost", "site_config.json"), hooked)
+	save(
+		os.path.join(sites, "badpw.localhost", "site_config.json"),
+		{"db_name": "qa_bot05_nodb", "db_user": "qa_bot05_nodb", "db_password": "qa-wrong-password"},
+	)
+	os.makedirs(os.path.join(sites, "broken.localhost"))
+	with open(os.path.join(sites, "broken.localhost", "site_config.json"), "w") as f:
+		f.write('{"db_name": "broken", ')
+	# Real sites have their own logs/ folder; stock's database logger writes there.
+	for name in os.listdir(sites):
+		if os.path.isdir(os.path.join(sites, name)):
+			os.makedirs(os.path.join(sites, name, "logs"), exist_ok=True)
+	return sites, hooks, [s for s in secrets if s]
+
+
+def run(python, sites, pythonpath, env_extra):
+	env = {k: v for k, v in os.environ.items() if not k.startswith("FRAPPE_")}
+	env.update(env_extra)
+	env["PYTHONPATH"] = os.pathsep.join(pythonpath)
+	proc = subprocess.run(
+		[python, os.path.join(HERE, "bot05_probe.py")], cwd=sites, env=env, capture_output=True, text=True
+	)
+	if proc.returncode:
+		sys.exit(f"bot05-context: the probe failed under {python}:\n{proc.stderr[-4000:]}")
+	return json.loads(proc.stdout)
+
+
+def differences(a, b, path=""):
+	if type(a) is not type(b):
+		return [f"{path}: {json.dumps(a)} != {json.dumps(b)}"]
+	if isinstance(a, dict):
+		out = []
+		if list(a) != list(b):
+			out.append(f"{path} keys: {list(a)} != {list(b)}")
+		for k in a:
+			if k in b:
+				out += differences(a[k], b[k], f"{path}.{k}")
+		return out
+	if isinstance(a, list):
+		if len(a) != len(b):
+			return [f"{path}: {len(a)} items != {len(b)} items: {json.dumps(a)} != {json.dumps(b)}"]
+		out = []
+		for i, (x, y) in enumerate(zip(a, b)):
+			out += differences(x, y, f"{path}[{i}]")
+		return out
+	return [] if a == b else [f"{path}: {json.dumps(a)} != {json.dumps(b)}"]
+
+
+def main():
+	p = argparse.ArgumentParser()
+	p.add_argument("--source", required=True)
+	p.add_argument("--stock-python", required=True)
+	p.add_argument("--rfrappe-python", required=True)
+	p.add_argument("--out", required=True)
+	p.add_argument("--work", default="/tmp/bot05-context")
+	a = p.parse_args()
+
+	sites, hooks, secrets = fixture(a.source, a.work)
+	env = {"FRAPPE_REDIS_QUEUE": "redis://qa-env-queue:6379", "FRAPPE_DB_PORT": " 3306 "}
+	trialapp = os.path.join(a.source, "apps", "trialapp")
+	# Start from stock's own cold cache: `bench clear-cache` for both sites, so the module map is
+	# computed from the files and not read from what earlier runs left in Redis.
+	clear = (
+		"import frappe\n"
+		"for site in ('one.localhost', 'two.localhost'):\n"
+		"\tfrappe.init(site, sites_path='.'); frappe.connect(); frappe.clear_cache(); frappe.destroy()\n"
+	)
+	subprocess.run([a.stock_python, "-c", clear], cwd=sites, check=True, capture_output=True)
+	stock = run(a.stock_python, sites, [hooks], env)
+	fixture(a.source, a.work)
+	rfrappe = run(a.rfrappe_python, sites, [hooks, trialapp], env)
+
+	for name, data in (("stock", stock), ("rfrappe", rfrappe)):
+		text = json.dumps(data)
+		if any(s in text for s in secrets + ["qa-wrong-password"]):
+			sys.exit(f"bot05-context: the {name} output holds a password; nothing written")
+
+	os.makedirs(a.out, exist_ok=True)
+	save(os.path.join(a.out, "stock.json"), stock)
+	save(os.path.join(a.out, "rfrappe.json"), rfrappe)
+
+	lines = [
+		"BOT-05 site context: stock Frappe 16.66.0 and RFrappe, the same steps in one process each",
+		f"fixture: {a.source}/sites copied, two sites with their own settings, env FRAPPE_REDIS_QUEUE and FRAPPE_DB_PORT=' 3306 '",
+		"",
+	]
+	same = 0
+	steps = list(zip(stock["steps"], rfrappe["steps"]))
+	if len(stock["steps"]) != len(rfrappe["steps"]):
+		lines.append(f"DIFFERENT number of steps: {len(stock['steps'])} != {len(rfrappe['steps'])}")
+	known = 0
+	known_ok = 0
+	# The one difference stated in advance (decision 0004), checked exactly: anything else in that
+	# step counts as a failure.
+	expected_known = {
+		".after.session.user: \"Administrator\" != \"Guest\"",
+		".after.session keys: ['user', 'data', 'sid'] != ['user', 'data']",
+		".after.request_cache keys: ['<function frappe.get_installed_apps>'] != []",
+	}
+	cache_tier = []
+	for i, (s, r) in enumerate(steps, 1):
+		diff = differences(s, r)
+		# frappe.local.cache holds what stock's Redis layer fetched during the step. RFrappe has no
+		# Redis layer yet (PY-03, JOB): listed apart, not counted as a site-context difference.
+		tier = [d for d in diff if d.startswith(".after.cache")]
+		diff = [d for d in diff if not d.startswith(".after.cache")]
+		cache_tier += [f"{i:2} {s['step']}: {d}" for d in tier]
+		if "(known difference)" in s["step"]:
+			# Stock binds db inside init on this path, so its key comes earlier: the same keys in
+			# another order is part of the stated difference, a different set is not.
+			# On a failed connect stock also keeps the db it bound; nothing else may differ.
+			extra = set(s["after"].get("keys", [])) - set(r["after"].get("keys", []))
+			if extra <= {"db"} and set(r["after"].get("keys", [])) <= set(s["after"].get("keys", [])):
+				diff = [d for d in diff if not (d.startswith(".after keys") or d.startswith(".after.keys"))]
+			known += 1
+			as_stated = set(diff) == expected_known
+			known_ok += as_stated
+			lines.append(f"{i:2} KNOWN     {s['step']}: {'differs as stated' if as_stated else 'DOES NOT differ as stated'}")
+			lines += [f"     stock != rfrappe {d}" for d in diff]
+		elif diff:
+			lines.append(f"{i:2} DIFFERENT {s['step']}")
+			lines += [f"     stock != rfrappe {d}" for d in diff]
+		else:
+			same += 1
+			lines.append(f"{i:2} same      {s['step']}")
+	if cache_tier:
+		lines += ["", "frappe.local.cache, filled by stock's Redis layer (PY-03, JOB), which RFrappe does not have yet:"]
+		lines += [f"   {line}" for line in cache_tier]
+	compared = len(steps) - known
+	lines += ["", f"{same} of {compared} compared steps the same; {known_ok} of {known} known differences exactly as stated"]
+	with open(os.path.join(a.out, "summary.txt"), "w") as f:
+		f.write("\n".join(lines) + "\n")
+	print("\n".join(lines))
+	shutil.rmtree(a.work, ignore_errors=True)
+	sys.exit(0 if same == compared and known_ok == known and len(stock["steps"]) == len(rfrappe["steps"]) else 1)
+
+
+if __name__ == "__main__":
+	main()

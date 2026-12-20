@@ -30,6 +30,7 @@ def site(request, tmp_path_factory):
 	db_name = "rbench_proto_" + uuid.uuid4().hex[:8]
 	sites_path = tmp_path_factory.mktemp("sites")
 	(sites_path / name).mkdir()
+	(sites_path / "apps.txt").write_text("frappe\n")
 	(sites_path / name / "site_config.json").write_text(
 		json.dumps(
 			{

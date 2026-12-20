@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""Run one verification case and write its QA-04 record (SRS QA-04). RFrappe's copy of rbench's
+tools/qa-run: the release it names is RFrappe's commit and, when given, the wheel and the rbench
+binary the case used.
+
+Usage (dev container):
+  tools/qa-run --req ID --case T-ID --pair D --fixture TEXT --reference TEXT --out DIR \
+      [--summary FILE] [--wheel WHEEL] [--rbench EXE] -- COMMAND [ARGS...]
+
+The record, DIR/manifest.json, has the requirement and case IDs, the pair, the fixture, the
+release identity (RFrappe's commit, the wheel, the rbench binary, the pinned upstream commits,
+the platform), the actor, the invocation, the exit status, every output file with its SHA-256,
+the diff or summary file, the status, the start and end times, the reviewer and the artifact
+links.
+
+It refuses to run when tracked files in the RFrappe checkout differ from the commit, because a
+record has to name the code that produced it. The status is "candidate" when the command exits 0
+and "fail" otherwise; only the reviewer's sign-off makes it "passed". The command's own output
+goes to DIR/run.txt as well as to the terminal. Nothing secret is recorded: the invocation is
+written as given, so pass secrets by file or environment, not on the command line.
+"""
+
+import argparse
+import datetime
+import hashlib
+import json
+import os
+import platform
+import re
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO_URL = "https://github.com/ahmad18189/rfrappe"
+
+
+def git(*args):
+	return subprocess.run(
+		["git", "-c", f"safe.directory={ROOT}", "-C", ROOT, *args], capture_output=True, text=True, check=True
+	).stdout.strip()
+
+
+def sha256(path):
+	h = hashlib.sha256()
+	with open(path, "rb") as f:
+		for block in iter(lambda: f.read(1 << 20), b""):
+			h.update(block)
+	return h.hexdigest()
+
+
+def now():
+	return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+
+
+SECRET_KEY = re.compile(r"password|secret|encryption_key|api_key|token", re.I)
+
+
+def secret_values(out):
+	"""JSON outputs with a non-empty value under a secret-sounding key (names only, never values)."""
+	found = []
+	for base, _, names in os.walk(out):
+		for n in names:
+			if not n.endswith(".json") or n == "manifest.json":
+				continue
+			path = os.path.join(base, n)
+			try:
+				data = json.load(open(path))
+			except (OSError, ValueError):
+				continue
+			stack = [("", data)]
+			while stack:
+				prefix, o = stack.pop()
+				if isinstance(o, dict):
+					for k, v in o.items():
+						if isinstance(k, str) and SECRET_KEY.search(k) and isinstance(v, str) and v and v != "<redacted>":
+							found.append(f"{os.path.relpath(path, out)}: {prefix}{k}")
+						stack.append((f"{prefix}{k}.", v))
+				elif isinstance(o, list):
+					stack.extend((prefix, x) for x in o)
+	return found
+
+
+def main():
+	p = argparse.ArgumentParser()
+	for name in ("req", "case", "pair", "fixture", "reference", "out"):
+		p.add_argument(f"--{name}", required=True)
+	p.add_argument("--summary", help="the diff or summary file, relative to --out")
+	p.add_argument("--rbench", default="/target/release/rbench")
+	p.add_argument("--wheel", help="the RFrappe wheel the case installed")
+	p.add_argument("command", nargs=argparse.REMAINDER)
+	a = p.parse_args()
+	command = a.command[1:] if a.command[:1] == ["--"] else a.command
+	if not command:
+		sys.exit("qa-run: no command given after --")
+
+	changed = git("status", "--porcelain", "--untracked-files=no")
+	if changed:
+		sys.exit(f"qa-run: tracked files differ from the commit; commit first:\n{changed}")
+	commit = git("rev-parse", "HEAD")
+
+	out = os.path.abspath(a.out)
+	os.makedirs(out, exist_ok=True)
+	release = {
+		"rfrappe_commit": commit,
+		"rfrappe_tree": f"{REPO_URL}/tree/{commit}",
+		"baseline": json.load(open(os.path.join(ROOT, "baseline.json"))),
+		"platform": {"machine": platform.machine(), "system": platform.system(), "release": platform.release()},
+	}
+	if os.path.exists(a.rbench):
+		release["rbench_binary"] = {
+			"path": a.rbench,
+			"sha256": sha256(a.rbench),
+			"version": subprocess.run([a.rbench, "--version"], capture_output=True, text=True).stdout.strip(),
+		}
+	if a.wheel:
+		release["rfrappe_wheel"] = {"file": os.path.basename(a.wheel), "sha256": sha256(a.wheel)}
+	try:
+		release["os"] = dict(
+			line.strip().split("=", 1) for line in open("/etc/os-release") if "=" in line
+		).get("PRETTY_NAME", "").strip('"')
+	except OSError:
+		pass
+
+	started = now()
+	with open(os.path.join(out, "run.txt"), "wb") as log:
+		proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+		for chunk in iter(lambda: proc.stdout.read1(65536), b""):
+			log.write(chunk)
+			sys.stdout.buffer.write(chunk)
+			sys.stdout.flush()
+		code = proc.wait()
+	ended = now()
+
+	leaks = secret_values(out)
+	if leaks:
+		sys.exit("qa-run: outputs hold secret values, so no record is written; blank them first:\n  " + "\n  ".join(leaks))
+
+	outputs = {}
+	for base, _, names in os.walk(out):
+		for n in sorted(names):
+			path = os.path.join(base, n)
+			rel = os.path.relpath(path, out)
+			if rel != "manifest.json":
+				outputs[rel] = sha256(path)
+	rel_out = os.path.relpath(out, ROOT)
+	manifest = {
+		"requirement": a.req,
+		"case": a.case,
+		"pair": a.pair,
+		"fixture": a.fixture,
+		"reference": a.reference,
+		"release": release,
+		"actor": "Claude (agent) in the dev container, for the owner",
+		"invocation": {"argv": command, "cwd": os.getcwd()},
+		"exit_status": code,
+		"outputs": outputs,
+		"diff": a.summary,
+		"status": "candidate" if code == 0 else "fail",
+		"started": started,
+		"ended": ended,
+		"reviewer": "the owner: not yet signed",
+		"artifacts": f"{REPO_URL}/tree/main/{rel_out}" if not rel_out.startswith("..") else out,
+	}
+	with open(os.path.join(out, "manifest.json"), "w") as f:
+		json.dump(manifest, f, indent=1, sort_keys=True)
+		f.write("\n")
+	print(f"qa-run: {a.req} {a.case} exit {code}, status {manifest['status']}; record {os.path.join(out, 'manifest.json')}")
+	sys.exit(code)
+
+
+if __name__ == "__main__":
+	main()
