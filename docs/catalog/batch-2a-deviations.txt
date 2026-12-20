@@ -1,0 +1,29 @@
+BOT-03 batch 2a: known differences from stock (pair C, tools/db-diff on m5a/m5b)
+
+1. frappe.db.sql(..., as_iterator=True) returns a Rust iterator (frappe._core.SqlIterator), not
+   a generator (frappe:frappe/database/database.py:347-368). The rows, their shapes and the
+   batches of 1000 fetched are stock's; `type()`, `inspect.isgenerator()`, `.send()`/`.throw()`
+   and `gi_*` attributes differ.
+
+2. The cold read of the Language document differs. With an empty cache, the user's time format
+   (frappe.utils.format_time and the qb value wrapper of a datetime.time) loads Language through
+   client_cache.get_doc and the document loader in stock, which sends
+   "SELECT `module`,`custom`,`is_tree` FROM `tabDocType` WHERE `name`='Language' ..." and
+   "SELECT * FROM `tabLanguage` WHERE `name` = 'en'"; RFrappe sends
+   "select * from `tabLanguage` where `name`='en'". The values are the same. tools/db-diff warms
+   this read before the cases (db_corpus.WARM). It closes with the query engine (batch 2b).
+
+3. commit() and begin() lack stock's read-only transaction branch: `if self.in_read_only_transaction:
+   return self.rollback(chain=chain)` (frappe:frappe/database/database.py:1227-1228) and
+   `read_only or ... or self.in_read_only_transaction` in begin (:1189). They come with
+   `Database.read_only()` (:1193-1217), which is not built.
+
+4. The cold read of System Settings differs: stock keeps the settings in the shared cache, so a
+   new process with a warm cache sends nothing; RFrappe sends
+   "select `field`, `value` from `tabSingles` where `doctype`='System Settings'" once per process
+   (seen through OPERATOR_MAP["timespan"]). tools/db-diff warms it with the Language read.
+
+5. In the cold-defaults case, tools/db-diff keeps the transaction's value_cache warm (SETUP, no
+   rollback) so only the defaults read is cold. With a cold value_cache the Currency lookups of
+   fmt_money/money_in_words go through frappe.db.get_value, whose text is RFrappe's prototype's
+   until the query engine (batch 2b).

@@ -1433,14 +1433,18 @@ fn make_new_doc<'py>(ctx: &Ctx<'py>, doctype: &str) -> PyResult<Bound<'py, PyAny
     {
         return Err(ctx.not_built("User Permissions in new-document defaults", doctype));
     }
-    let mut default_keys: Vec<String> = ctx
-        .sql(
-            "select `defkey` from `tabDefaultValue` where `parent` in (%s, %s)",
-            vec![ctx.s("__default"), ctx.s(&user)],
-        )?
-        .try_iter()?
-        .map(|r| r?.get_item(0)?.extract())
-        .collect::<PyResult<_>>()?;
+    // `frappe.defaults.get_defaults()` (frappe:frappe/defaults.py:109-122, as
+    // frappe:frappe/model/create_new.py:52 calls it): the global defaults and the user's, each
+    // through the shared defaults cache, plus `user` and `owner`.
+    let mut default_keys: Vec<String> = Vec::new();
+    for parent in ["__default", user.as_str()] {
+        for key in crate::utils::defaults_for(py, parent)?.try_iter()? {
+            let key: String = key?.extract()?;
+            if !default_keys.contains(&key) {
+                default_keys.push(key);
+            }
+        }
+    }
     default_keys.extend(["user".to_string(), "owner".to_string()]);
     let meta = ctx.meta(doctype)?;
     for df in &meta.meta.fields {

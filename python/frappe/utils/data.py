@@ -461,3 +461,7 @@ def bold(text):
 def as_unicode(text, encoding="utf-8"):
 	"""frappe:frappe/utils/data.py:2956-2965."""
 	return _u.as_unicode(text, encoding)
+
+
+# `recursive_defaultdict()` (frappe:frappe/utils/data.py:2986-2987).
+recursive_defaultdict = _core.recursive_defaultdict

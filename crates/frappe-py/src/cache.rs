@@ -72,6 +72,63 @@ pub(crate) fn get_value<'py>(py: Python<'py>, key: &str) -> PyResult<Option<Boun
     Ok(Some(value))
 }
 
+/// `get_value(key)` for a caller that may run without `redis_cache` (then a miss).
+pub(crate) fn get_value_opt<'py>(
+    py: Python<'py>,
+    key: &str,
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    if shared_client(py)?.is_none() {
+        return Ok(None);
+    }
+    get_value(py, key)
+}
+
+/// `set_value(key, val, expires_in_sec=...)` (redis_wrapper.py:72-90): `frappe.local.cache`,
+/// then Redis with the expiry, for a value of plain builtins (decision 0005).
+pub(crate) fn set_value_ex(
+    py: Python<'_>,
+    key: &str,
+    value: &Bound<'_, PyAny>,
+    expires_in_sec: u64,
+) -> PyResult<()> {
+    if !plain(py, value)? {
+        return Err(pyo3::exceptions::PyTypeError::new_err(format!(
+            "RFrappe writes only plain builtin values to the cache; {key} is a {}",
+            value.get_type().name()?
+        )));
+    }
+    let name = PyBytes::new(py, &make_key(py, key)?);
+    local_cache(py)?.set_item(&name, value)?;
+    let Some(client) = shared_client(py)? else {
+        return Ok(());
+    };
+    let data = py
+        .import("pickle")?
+        .call_method1("dumps", (value, PICKLE_PROTOCOL))?;
+    let kwargs = PyDict::new(py);
+    kwargs.set_item("name", &name)?;
+    kwargs.set_item("value", data)?;
+    kwargs.set_item("ex", expires_in_sec)?;
+    match client.call_method("set", (), Some(&kwargs)) {
+        Ok(_) => Ok(()),
+        Err(e) if connection_error(py, &e) => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
+/// `client_cache.delete_value(key)` (redis_wrapper.py:622-632) with no local tier.
+pub(crate) fn delete_shared(py: Python<'_>, key: &str) -> PyResult<()> {
+    let Some(client) = shared_client(py)? else {
+        return Ok(());
+    };
+    let name = PyBytes::new(py, &make_key(py, key)?);
+    match client.call_method1("unlink", (&name,)) {
+        Ok(_) => Ok(()),
+        Err(e) if connection_error(py, &e) => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
 /// `hget(name, key)` (redis_wrapper.py:242-266) without a generator: `frappe.local.cache`, then
 /// Redis. A connection error reads as a miss, as in stock.
 pub(crate) fn hget<'py>(
@@ -340,6 +397,13 @@ fn cache_set_shared(py: Python<'_>, key: &str, value: &Bound<'_, PyAny>) -> PyRe
     set_shared(py, key, value)
 }
 
+/// `_core.cache_delete_shared(key)`: drop a shared client-cache key (stock's
+/// `client_cache.delete_value`, frappe:frappe/utils/redis_wrapper.py).
+#[pyfunction]
+fn cache_delete_shared(py: Python<'_>, key: &str) -> PyResult<()> {
+    delete_shared(py, key)
+}
+
 /// `_core.clear_document_cache(doctype, name=None)`: the Redis half, now and after the
 /// transaction ends either way, as stock does.
 #[pyfunction]
@@ -411,6 +475,7 @@ pub(crate) fn clear_document_cache(
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(cache_get_shared, module)?)?;
     module.add_function(wrap_pyfunction!(cache_set_shared, module)?)?;
+    module.add_function(wrap_pyfunction!(cache_delete_shared, module)?)?;
     module.add_function(wrap_pyfunction!(clear_document_cache, module)?)?;
     module.add_function(wrap_pyfunction!(clear_site_cache, module)?)?;
     module.add_function(wrap_pyfunction!(clear_system_settings_cache, module)?)?;

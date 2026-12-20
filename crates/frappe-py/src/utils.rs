@@ -170,39 +170,10 @@ fn i64_of(o: &Bound<'_, PyAny>, what: &str) -> PyResult<i64> {
 
 // ---- site values -------------------------------------------------------------------------------
 
-/// `get_defaults_for(parent)` (frappe:frappe/defaults.py:241-273): stock's client-cache key
-/// `defaults::{parent}` (a `frappe._dict` of plain values, shared per decision 0005), else the
-/// rows of `tabDefaultValue` in creation order, written back under that key.
+/// `get_defaults_for(parent)` (frappe:frappe/defaults.py:241-273): one implementation, built
+/// with `frappe.qb` as stock builds it (`crate::db::defaults_for`).
 pub(crate) fn defaults_for<'py>(py: Python<'py>, parent: &str) -> R<'py> {
-    let key = format!("defaults::{parent}");
-    if let Some(v) = crate::cache::get_shared(py, &key)? {
-        return Ok(v);
-    }
-    let ctx = Ctx::new(py)?;
-    let rows = ctx.sql(
-        "select `defkey`, `defvalue` from `tabDefaultValue` where `parent`=%s order by `creation`",
-        vec![ctx.s(parent)],
-    )?;
-    let defaults = frappe(py)?.getattr("_dict")?.call0()?;
-    for row in rows.try_iter()? {
-        let row = row?;
-        let key = row.get_item(0)?;
-        let value = row.get_item(1)?;
-        if defaults.contains(&key)? {
-            let current = defaults.get_item(&key)?;
-            if !current.is_instance_of::<PyList>() && current.ne(&value)? {
-                defaults.set_item(&key, PyList::new(py, [current])?)?;
-            }
-            let current = defaults.get_item(&key)?;
-            if !current.contains(&value)? {
-                current.call_method1("append", (&value,))?;
-            }
-        } else if !value.is_none() {
-            defaults.set_item(&key, &value)?;
-        }
-    }
-    crate::cache::set_shared(py, &key, &defaults)?;
-    Ok(defaults)
+    crate::db::defaults_for(py, parent)
 }
 
 /// `frappe.db.get_default(key)` (frappe:frappe/database/database.py:1161-1186).

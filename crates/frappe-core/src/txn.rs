@@ -22,22 +22,37 @@ pub enum QueryKind {
     Other,
 }
 
-/// Classify by the leading run of ASCII letters, as `get_query_type` does
-/// (`frappe:frappe/database/utils.py:29,88-89`).
-pub fn classify(query: &str) -> QueryKind {
-    let word: String = query
-        .trim_start()
+/// Python's `str.isspace()`, which `re`'s `\s` follows for `str` patterns: Unicode White_Space
+/// plus the four separators U+001C..U+001F.
+pub fn python_isspace(c: char) -> bool {
+    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
+}
+
+/// `get_query_type(query)` (frappe:frappe/database/utils.py:29, 88-89): the leading run of ASCII
+/// letters after any whitespace, lowercased.
+pub fn query_type(query: &str) -> String {
+    query
+        .trim_start_matches(python_isspace)
         .chars()
         .take_while(char::is_ascii_alphabetic)
         .map(|c| c.to_ascii_lowercase())
-        .collect();
-    match word.as_str() {
+        .collect()
+}
+
+/// The class of a `get_query_type` result (database.py:72-75).
+pub fn kind_of_type(query_type: &str) -> QueryKind {
+    match query_type {
         "insert" | "update" | "delete" => QueryKind::Write,
         "commit" => QueryKind::Commit,
         "rollback" => QueryKind::Rollback,
         "start" | "alter" | "drop" | "create" | "begin" | "truncate" => QueryKind::ImplicitCommit,
         _ => QueryKind::Other,
     }
+}
+
+/// Classify by the leading run of ASCII letters, as `get_query_type` does.
+pub fn classify(query: &str) -> QueryKind {
+    kind_of_type(&query_type(query))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -137,6 +152,20 @@ impl TxnState {
         self.writes
     }
 
+    /// `transaction_writes = n`, as stock code may assign it.
+    pub fn set_writes(&mut self, writes: u64) {
+        self.writes = writes;
+    }
+
+    /// `MAX_WRITES_PER_TRANSACTION` (database.py:101, :498-499).
+    pub fn max_writes(&self) -> u64 {
+        self.max_writes
+    }
+
+    pub fn set_max_writes(&mut self, max_writes: u64) {
+        self.max_writes = max_writes;
+    }
+
     pub fn commits(&self) -> u64 {
         self.commits
     }
@@ -219,5 +248,30 @@ mod tests {
         );
         txn.close();
         assert_eq!(txn.before_query(QueryKind::Other), Err(TxnError::Closed));
+    }
+
+    #[test]
+    fn bot03_query_type_follows_python_whitespace_and_ascii_letters() {
+        assert_eq!(query_type("\u{1c}\u{a0} SELECT`x`"), "select");
+        assert_eq!(query_type("update`tabX` set a=1"), "update");
+        assert_eq!(query_type("(select 1)"), "");
+        assert_eq!(query_type("Ünsert"), "");
+        assert_eq!(kind_of_type("start"), QueryKind::ImplicitCommit);
+        assert_eq!(kind_of_type("savepoint"), QueryKind::Other);
+    }
+
+    #[test]
+    fn bot03_writes_and_max_writes_can_be_set_as_stock_assigns_them() {
+        let mut txn = TxnState::default();
+        assert_eq!(txn.max_writes(), MAX_WRITES_PER_TRANSACTION);
+        txn.set_max_writes(1);
+        txn.before_query(QueryKind::Write).unwrap();
+        assert_eq!(
+            txn.before_query(QueryKind::Write),
+            Err(TxnError::TooManyWrites)
+        );
+        txn.set_writes(0);
+        assert_eq!(txn.writes(), 0);
+        txn.before_query(QueryKind::Write).unwrap();
     }
 }

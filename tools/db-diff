@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""BOT-03 batch 2a: frappe.qb, frappe.query_builder, frappe.db and frappe.database, differential
+against stock Frappe.
+
+Usage (dev container):
+  tools/db-diff --bench /benches/m5/b --stock-python /benches/m5/b/env/bin/python \
+      --rfrappe-python /target/rfrappe/venv/bin/python --out DIR
+
+Runs tools/db_diff_worker.py (corpus tools/db_corpus.py) with stock Frappe on m5a.localhost and
+with RFrappe on m5b.localhost, one after the other, with MariaDB's general log on. Per case it
+compares, exactly:
+  1. the walk (text and params) and get_sql() of the query, for walk cases;
+  2. the value, as typed values recursively, or the exception's class and args, and the message
+     log;
+  3. the statements the worker's connection sent in the case, by full text, in order: every
+     statement, transaction control and savepoints included. Only these are normalised: the
+     site's database name (in values too) and the random names of `frappe.database.savepoint`
+     (ten lowercase letters). Literals, timestamps included, compare exactly; no case writes a
+     timestamp the server or the clock generates.
+
+Statement order: as in tools/m5-lifecycle, mysql.general_log must be a CSV table read in file
+order, with event_time never decreasing.
+
+Exit status 1 on any difference, or on any NotImplementedError RFrappe raised where stock did not.
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+WORKER = os.path.join(HERE, "db_diff_worker.py")
+SAVEPOINT = re.compile(r"\b(savepoint|release savepoint|rollback to savepoint) [a-z]{10}\b")
+MARK = re.compile(r"^select 'db-diff-case:([0-9]+)(:end)?'$")
+
+
+def root_connection():
+	import pymysql
+
+	return pymysql.connect(
+		host=os.environ.get("DB_HOST", "mariadb"), user="root", password=os.environ["DB_ROOT_PASSWORD"], autocommit=True
+	)
+
+
+def statements(root, thread_id):
+	cur = root.cursor()
+	cur.execute("select engine from information_schema.tables where table_schema='mysql' and table_name='general_log'")
+	if cur.fetchone()[0] != "CSV":
+		sys.exit("db-diff: mysql.general_log is not a CSV table; its read order is not the write order")
+	cur.execute(
+		"select event_time, argument from mysql.general_log where thread_id=%s and command_type='Query'", (thread_id,)
+	)
+	out, last = [], None
+	for when, arg in cur.fetchall():
+		if last is not None and when < last:
+			sys.exit("db-diff: general_log file order is not event_time order; statement order unreliable")
+		last = when
+		out.append(arg.decode("utf-8", "replace") if isinstance(arg, (bytes, bytearray)) else arg)
+	return out
+
+
+def by_case(sqls):
+	cases, current, active = {}, [], None
+	for sql in sqls:
+		m = MARK.match(sql)
+		if m:
+			if m.group(2):
+				cases[int(m.group(1))] = current
+				active, current = None, []
+			else:
+				active, current = int(m.group(1)), []
+			continue
+		if active is not None:
+			current.append(sql)
+	return cases
+
+
+def normal(sql, db_name):
+	sql = sql.replace(db_name, "<db>")
+	return SAVEPOINT.sub(lambda m: f"{m.group(1)} <sp>", sql)
+
+
+def run(root, python, site, bench, out_file, extra_env):
+	cur = root.cursor()
+	cur.execute("set global general_log = 0")
+	cur.execute("truncate table mysql.general_log")
+	cur.execute("set global log_output = 'TABLE'")
+	cur.execute("set global general_log = 1")
+	try:
+		# frozenset parameters are rendered in iteration order, which follows str hashing.
+		env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "VIRTUAL_ENV")} | extra_env
+		env["PYTHONHASHSEED"] = "0"
+		proc = subprocess.run(
+			[python, WORKER, site, out_file], cwd=os.path.join(bench, "sites"), env=env, capture_output=True, text=True,
+			timeout=900,
+		)
+	finally:
+		cur.execute("set global general_log = 0")
+	if proc.returncode:
+		sys.exit(f"db-diff: the worker failed on {site} with {python}:\n{proc.stderr[-4000:]}")
+	with open(out_file) as f:
+		data = json.load(f)
+	cut = by_case(statements(root, data["connection_id"]))
+	for i, rec in enumerate(data["records"]):
+		rec["statements"] = [normal(s, data["db_name"]) for s in cut.get(rec["n"], [])]
+		data["records"][i] = json.loads(json.dumps(rec).replace(data["db_name"], "<db>"))
+	with open(out_file, "w") as f:
+		json.dump(data, f, indent=1)
+	return data
+
+
+def main():
+	p = argparse.ArgumentParser()
+	p.add_argument("--bench", default="/benches/m5/b")
+	p.add_argument("--stock-python", required=True)
+	p.add_argument("--rfrappe-python", required=True)
+	p.add_argument("--out", required=True)
+	a = p.parse_args()
+	os.makedirs(a.out, exist_ok=True)
+	root = root_connection()
+	qa = os.path.join(a.bench, "apps", "qa_m5")
+	stock = run(root, a.stock_python, "m5a.localhost", a.bench, os.path.join(a.out, "stock.json"), {})
+	rf = run(root, a.rfrappe_python, "m5b.localhost", a.bench, os.path.join(a.out, "rfrappe.json"), {"PYTHONPATH": qa})
+	print(f"stock:   {stock['frappe']}")
+	print(f"rfrappe: {rf['frappe']}")
+	if len(stock["records"]) != len(rf["records"]):
+		sys.exit("db-diff: the two runs made different cases")
+
+	nie_class = "builtins.NotImplementedError"
+	totals = {"cases": 0, "same": 0, "differ": 0, "walk differ": 0, "value differ": 0, "statements differ": 0, "NIE": 0}
+	statements_total = [0, 0]
+	lines = []
+	for s, r in zip(stock["records"], rf["records"]):
+		assert s["label"] == r["label"]
+		totals["cases"] += 1
+		statements_total[0] += len(s["statements"])
+		statements_total[1] += len(r["statements"])
+		parts = []
+		if (s.get("walk"), s.get("get_sql")) != (r.get("walk"), r.get("get_sql")):
+			parts.append("walk")
+			totals["walk differ"] += 1
+		if (s.get("result"), s.get("error"), s["messages"]) != (r.get("result"), r.get("error"), r["messages"]):
+			parts.append("value")
+			totals["value differ"] += 1
+		if s["statements"] != r["statements"]:
+			parts.append("statements")
+			totals["statements differ"] += 1
+		nie = (r.get("error") or {}).get("class") == nie_class and (s.get("error") or {}).get("class") != nie_class
+		if nie:
+			totals["NIE"] += 1
+		if parts or nie:
+			totals["differ"] += 1
+			lines.append(f"- [{s['n']}] {s['label']}: {', '.join(parts) or 'NotImplementedError'}")
+			for key in ("walk", "get_sql", "result", "error", "messages"):
+				if s.get(key) != r.get(key):
+					lines.append(f"    {key} stock:   {json.dumps(s.get(key), ensure_ascii=False)[:1500]}")
+					lines.append(f"    {key} rfrappe: {json.dumps(r.get(key), ensure_ascii=False)[:1500]}")
+			if s["statements"] != r["statements"]:
+				lines.append(f"    statements stock:   {json.dumps(s['statements'], ensure_ascii=False)[:3000]}")
+				lines.append(f"    statements rfrappe: {json.dumps(r['statements'], ensure_ascii=False)[:3000]}")
+			if r.get("traceback"):
+				lines.append("    " + r["traceback"].strip().splitlines()[-1])
+		else:
+			totals["same"] += 1
+	if lines:
+		print("\ndifferences")
+		print("\n".join(lines))
+	print(
+		f"\ntotal: {totals['cases']} cases, {totals['same']} same, {totals['differ']} differ "
+		f"(walk {totals['walk differ']}, value {totals['value differ']}, statements {totals['statements differ']}), "
+		f"{totals['NIE']} NotImplementedError; statements compared: stock {statements_total[0]}, rfrappe {statements_total[1]}"
+	)
+	with open(os.path.join(a.out, "summary.json"), "w") as f:
+		json.dump({"totals": totals, "statements": statements_total}, f, indent=1)
+	sys.exit(1 if totals["differ"] else 0)
+
+
+main()

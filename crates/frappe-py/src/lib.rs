@@ -10,21 +10,23 @@
 //!   sections that end before any call into the driver or a controller.
 //! - The transitional Python driver does the wire I/O; Rust decides what may be sent.
 
-use frappe_core::txn::{classify, QueryKind, TxnError, TxnState};
+use frappe_core::txn::{QueryKind, TxnError, TxnState};
 use pyo3::create_exception;
 use pyo3::exceptions::{PyNotImplementedError, PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::{PyDict, PyList, PyTuple};
+use pyo3::types::{PyDict, PyList, PyTuple, PyType};
 use pyo3::IntoPyObjectExt;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 
 mod cache;
 mod context;
+mod db;
 mod delete;
 mod doc;
 mod jobs;
 mod pyval;
+mod qb;
 mod query;
 mod serve;
 mod site;
@@ -77,30 +79,43 @@ pub(crate) fn quote_identifier(name: &str) -> PyResult<String> {
     Ok(format!("`{name}`"))
 }
 
-fn check_savepoint(name: &str) -> PyResult<()> {
-    if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
-        Ok(())
-    } else {
-        Err(PyValueError::new_err(format!("invalid savepoint {name:?}")))
-    }
-}
-
 /// An open driver connection, the process that opened it and its server-side id.
-struct Link {
-    handle: Py<PyAny>,
+pub(crate) struct Link {
+    pub(crate) handle: Py<PyAny>,
     pid: u32,
     id: u64,
+}
+
+/// The arguments stock's `Database.__init__` keeps (frappe:frappe/database/database.py:105-122).
+struct Settings {
+    socket: Py<PyAny>,
+    host: Py<PyAny>,
+    user: Py<PyAny>,
+    password: Py<PyAny>,
+    port: Py<PyAny>,
+    cur_db_name: Py<PyAny>,
+}
+
+/// The `unbuffered_cursor()` block in force: the driver's `SSCursor` and the cursors opened in it.
+struct Unbuffered {
+    class: Py<PyAny>,
+    cursors: Vec<Py<PyAny>>,
 }
 
 /// One database connection and its transaction. `frappe.local.db` holds one of
 /// these per context; a context may create a second one and rebind it.
 ///
-/// Made from a connector, it opens no socket until the first query, as stock's `Database`
-/// connects on first use (frappe:frappe/database/database.py:106-154, :267).
-#[pyclass(frozen, module = "frappe._core")]
+/// Made from a connector, or from stock's connection arguments, it opens no socket until the
+/// first query, as stock's `Database` connects on first use
+/// (frappe:frappe/database/database.py:106-154, :267). The Python classes of
+/// `frappe.database.mariadb` subclass it (stock's class layout, decision 0006).
+#[pyclass(frozen, subclass, module = "frappe._core")]
 pub(crate) struct Database {
     link: Mutex<Option<Arc<Link>>>,
     connector: Option<Py<PyAny>>,
+    /// The Python class it was made as: its `_connect`, `_driver` and `CONVERSION_MAP`.
+    cls: Py<PyType>,
+    settings: Settings,
     state: Mutex<TxnState>,
     /// `_disable_transaction_control` (frappe:frappe/database/database.py:138): raised around
     /// doc_events handlers; while above 0, commit and rollback are refused with a warning.
@@ -109,20 +124,79 @@ pub(crate) struct Database {
     /// `before_commit`, `after_commit`, `before_rollback`, `after_rollback`
     /// (frappe:frappe/database/database.py:131-134): app callbacks, run by `commit`/`rollback`.
     callbacks: [Py<serve::CallbackManager>; 4],
-    /// `value_cache` (frappe:frappe/database/database.py:127): `get_value(..., cache=True)`
-    /// results of this transaction, keyed by (doctype, name, fieldname, as_dict); emptied by
-    /// commit and rollback (:1244, 1265, 1274, 1279).
+    /// `value_cache` (frappe:frappe/database/database.py:127), a `recursive_defaultdict`.
     value_cache: Py<PyDict>,
+    /// `auto_commit_on_many_writes` (database.py:124), as the caller set it.
+    auto_commit_on_many_writes: Mutex<Py<PyAny>>,
+    /// `last_query` (mysqlclient.py:234-238): the driver's text of the last statement.
+    last_query: Mutex<Option<String>>,
+    unbuffered: Mutex<Option<Unbuffered>>,
+    type_map: Py<PyDict>,
 }
 
-/// `select connection_id()` on a raw driver connection, outside the transaction rules.
-fn server_connection_id(py: Python<'_>, handle: &Bound<'_, PyAny>) -> PyResult<u64> {
-    let cursor = handle.call_method0("cursor")?;
-    let rows = fetch(py, &cursor, "select connection_id()", None, false);
-    let closed = cursor.call_method0("close");
-    let rows = rows?;
-    closed?;
-    rows.bind(py).get_item(0)?.get_item(0)?.extract()
+/// The driver's connection id, from its handshake (no statement is sent).
+fn handshake_thread_id(handle: &Bound<'_, PyAny>) -> PyResult<u64> {
+    handle.call_method0("thread_id")?.extract()
+}
+
+/// `setup_type_map` (mysqlclient.py:209-246; PyMySQL's database.py:182-219 has `"4"` as 4).
+fn type_map<'py>(py: Python<'py>, pymysql: bool) -> PyResult<Bound<'py, PyDict>> {
+    let d = PyDict::new(py);
+    let varchar = 140i64;
+    let pairs: [(&str, &str, Option<&str>, Option<i64>); 36] = [
+        ("Currency", "decimal", Some("21,9"), None),
+        ("Int", "int", Some("11"), None),
+        ("Long Int", "bigint", Some("20"), None),
+        ("Float", "decimal", Some("21,9"), None),
+        ("Percent", "decimal", Some("21,9"), None),
+        ("Check", "tinyint", Some("4"), None),
+        ("Small Text", "text", Some(""), None),
+        ("Long Text", "longtext", Some(""), None),
+        ("Code", "longtext", Some(""), None),
+        ("Text Editor", "longtext", Some(""), None),
+        ("Markdown Editor", "longtext", Some(""), None),
+        ("HTML Editor", "longtext", Some(""), None),
+        ("Date", "date", Some(""), None),
+        ("Datetime", "datetime", Some("6"), None),
+        ("Time", "time", Some("6"), None),
+        ("Text", "text", Some(""), None),
+        ("Data", "varchar", None, Some(varchar)),
+        ("Link", "varchar", None, Some(varchar)),
+        ("Dynamic Link", "varchar", None, Some(varchar)),
+        ("Password", "text", Some(""), None),
+        ("Select", "varchar", None, Some(varchar)),
+        ("Rating", "decimal", Some("3,2"), None),
+        ("Read Only", "varchar", None, Some(varchar)),
+        ("Attach", "text", Some(""), None),
+        ("Attach Image", "text", Some(""), None),
+        ("Signature", "longtext", Some(""), None),
+        ("Color", "varchar", None, Some(varchar)),
+        ("Barcode", "longtext", Some(""), None),
+        ("Geolocation", "longtext", Some(""), None),
+        ("Duration", "decimal", Some("21,9"), None),
+        ("Icon", "varchar", None, Some(varchar)),
+        ("Phone", "varchar", None, Some(varchar)),
+        ("Autocomplete", "varchar", None, Some(varchar)),
+        ("JSON", "json", Some(""), None),
+        ("", "", None, None),
+        ("", "", None, None),
+    ];
+    for (fieldtype, coltype, size, n) in pairs {
+        if fieldtype.is_empty() {
+            continue;
+        }
+        let size = match (size, n) {
+            (Some("4"), _) if pymysql && fieldtype == "Check" => 4i64.into_bound_py_any(py)?,
+            (Some(s), _) => s.into_bound_py_any(py)?,
+            (None, Some(n)) => n.into_bound_py_any(py)?,
+            (None, None) => py.None().into_bound(py),
+        };
+        d.set_item(
+            fieldtype,
+            PyTuple::new(py, [coltype.into_bound_py_any(py)?, size])?,
+        )?;
+    }
+    Ok(d)
 }
 
 impl Database {
@@ -141,37 +215,230 @@ impl Database {
             .clone()
     }
 
-    /// The open connection, opening it through the connector on first use. No lock is held
-    /// while the connector runs; if two threads race, the first link stored wins and the other
-    /// connection is closed.
-    fn link(&self, py: Python<'_>) -> PyResult<Arc<Link>> {
+    fn driver(&self, py: Python<'_>) -> PyResult<String> {
+        match self.cls.bind(py).getattr_opt("_driver")? {
+            Some(d) => d.extract(),
+            None => Ok("mysqlclient".into()),
+        }
+    }
+
+    pub(crate) fn is_pymysql(&self, py: Python<'_>) -> PyResult<bool> {
+        Ok(self.driver(py)? == "pymysql")
+    }
+
+    pub(crate) fn cur_db_name<'py>(&self, py: Python<'py>) -> Bound<'py, PyAny> {
+        self.settings.cur_db_name.bind(py).clone()
+    }
+
+    /// `get_connection_settings` (mysqlclient.py:126-165; PyMySQL's database.py:132-168).
+    fn connection_settings<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        let s = &self.settings;
+        let pymysql = self.is_pymysql(py)?;
+        let d = PyDict::new(py);
+        d.set_item("user", s.user.bind(py))?;
+        d.set_item("conv", self.cls.bind(py).getattr("CONVERSION_MAP")?)?;
+        d.set_item("charset", "utf8mb4")?;
+        if pymysql {
+            d.set_item("collation", "utf8mb4_unicode_ci")?;
+        }
+        d.set_item("use_unicode", true)?;
+        d.set_item("local_infile", false)?;
+        if !pymysql {
+            d.set_item("multi_statements", false)?;
+        }
+        if s.cur_db_name.bind(py).is_truthy()? {
+            d.set_item("database", s.cur_db_name.bind(py))?;
+        }
+        if s.socket.bind(py).is_truthy()? {
+            d.set_item("unix_socket", s.socket.bind(py))?;
+        } else {
+            d.set_item("host", s.host.bind(py))?;
+            if s.port.bind(py).is_truthy()? {
+                let int = py.import("builtins")?.getattr("int")?;
+                d.set_item("port", int.call1((s.port.bind(py),))?)?;
+            }
+        }
+        if s.password.bind(py).is_truthy()? {
+            d.set_item("password", s.password.bind(py))?;
+        }
+        let conf = py.import("frappe")?.getattr("conf")?;
+        let ca = conf.getattr("db_ssl_ca")?;
+        if ca.is_truthy()? {
+            let ssl = PyDict::new(py);
+            ssl.set_item("ca", ca)?;
+            ssl.set_item("check_hostname", conf.getattr("db_ssl_check_hostname")?)?;
+            let (cert, key) = (conf.getattr("db_ssl_cert")?, conf.getattr("db_ssl_key")?);
+            if cert.is_truthy()? && key.is_truthy()? {
+                ssl.set_item("cert", cert)?;
+                ssl.set_item("key", key)?;
+            }
+            d.set_item("ssl", ssl)?;
+        }
+        Ok(d)
+    }
+
+    /// The open connection, opening it on first use: through the connector, or as stock's
+    /// `connect` does (database.py:141-154): the driver's connection with `auto_reconnect` set,
+    /// then the statement timeout when the site enables it. No lock is held while Python runs;
+    /// if two threads race, the first link stored wins and the other connection is closed.
+    pub(crate) fn link(&self, py: Python<'_>) -> PyResult<Arc<Link>> {
         if let Some(link) = self.current_link() {
             return Ok(link);
         }
         if self.with_state(|state| state.is_closed()) {
             return Err(ClosedConnectionError::new_err(TxnError::Closed.to_string()));
         }
-        let connector = self.connector.as_ref().ok_or_else(|| {
-            PyRuntimeError::new_err("Database has neither a connection nor a connector")
-        })?;
-        let handle = connector.bind(py).call0()?;
-        let id = server_connection_id(py, &handle)?;
+        let handle = match &self.connector {
+            Some(connector) => connector.bind(py).call0()?,
+            None => {
+                let settings = self.connection_settings(py)?;
+                let handle = self.cls.bind(py).getattr("_connect")?.call1((settings,))?;
+                handle.setattr("auto_reconnect", true)?;
+                handle
+            }
+        };
+        let id = handshake_thread_id(&handle)?;
         let link = Arc::new(Link {
             handle: handle.unbind(),
             pid: std::process::id(),
             id,
         });
-        let mut slot = self
-            .link
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner());
-        if let Some(existing) = slot.clone() {
-            drop(slot);
-            link.handle.bind(py).call_method0("close")?;
-            return Ok(existing);
+        {
+            let mut slot = self
+                .link
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner());
+            if let Some(existing) = slot.clone() {
+                drop(slot);
+                link.handle.bind(py).call_method0("close")?;
+                return Ok(existing);
+            }
+            *slot = Some(link.clone());
         }
-        *slot = Some(link.clone());
+        self.set_execution_timeout_on_connect(py)?;
         Ok(link)
+    }
+
+    /// `get_query_execution_timeout` (database.py:1676-1698) and `set_execution_timeout`
+    /// (mysqlclient.py:120-121), as `connect` applies them; a failure is not raised, as in
+    /// stock (stock logs it on its `database` logger, which RFrappe has not built).
+    fn set_execution_timeout_on_connect(&self, py: Python<'_>) -> PyResult<()> {
+        let frappe = py.import("frappe")?;
+        let conf = frappe.getattr("conf")?;
+        if !conf
+            .call_method1("get", ("enable_db_statement_timeout",))?
+            .is_truthy()?
+        {
+            return Ok(());
+        }
+        let local = frappe.getattr("local")?;
+        let mut timeout = 0i64.into_bound_py_any(py)?;
+        if local
+            .getattr_opt("request")?
+            .is_some_and(|r| r.is_truthy().unwrap_or(false))
+        {
+            let t = conf.getattr("http_timeout")?;
+            timeout = if t.is_truthy()? {
+                t
+            } else {
+                300i64.into_bound_py_any(py)?
+            };
+        } else if let Ok(job) = py.import("rq")?.getattr("get_current_job")?.call0() {
+            if !job.is_none() {
+                timeout = job.getattr("timeout")?;
+            }
+        }
+        let cint = py.import("frappe.utils.data")?.getattr("cint")?;
+        let seconds = (cint.call1((timeout,))?.extract::<i64>()? as f64 * 1.5) as i64;
+        if seconds == 0 {
+            return Ok(());
+        }
+        let mut o = db::Opts::new();
+        o.values = Some(PyTuple::new(py, [(seconds as f64).into_bound_py_any(py)?])?.into_any());
+        let q = pyo3::types::PyString::new(py, "set session max_statement_time = %s").into_any();
+        let _ = db::sql(self, None, py, &q, o);
+        Ok(())
+    }
+
+    /// A cursor for one statement: the driver's default, or `SSCursor` inside
+    /// `unbuffered_cursor()`.
+    pub(crate) fn cursor<'py>(&self, py: Python<'py>, link: &Link) -> PyResult<Bound<'py, PyAny>> {
+        if std::process::id() != link.pid {
+            return Err(InheritedConnectionError::new_err(format!(
+                "connection {} belongs to process {}",
+                link.id, link.pid
+            )));
+        }
+        let class = self
+            .unbuffered
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .as_ref()
+            .map(|u| u.class.clone_ref(py));
+        match class {
+            Some(c) => link.handle.bind(py).call_method1("cursor", (c,)),
+            None => link.handle.bind(py).call_method0("cursor"),
+        }
+    }
+
+    /// Close a statement's cursor, unless an `unbuffered_cursor()` block or an iterator keeps it.
+    pub(crate) fn close_cursor(
+        &self,
+        _py: Python<'_>,
+        cursor: &Bound<'_, PyAny>,
+        _kept: bool,
+    ) -> PyResult<()> {
+        cursor.call_method0("close")?;
+        Ok(())
+    }
+
+    /// An iterator's cursor stays open; inside `unbuffered_cursor()` it is closed when the
+    /// block ends, as stock closes its `SSCursor` there.
+    pub(crate) fn keep_cursor(&self, py: Python<'_>, cursor: &Bound<'_, PyAny>) {
+        if let Some(u) = self
+            .unbuffered
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .as_mut()
+        {
+            u.cursors.push(cursor.clone().unbind());
+        }
+        let _ = py;
+    }
+
+    pub(crate) fn begin_unbuffered(&self, class: Py<PyAny>) {
+        *self.unbuffered.lock().unwrap_or_else(|p| p.into_inner()) = Some(Unbuffered {
+            class,
+            cursors: Vec::new(),
+        });
+    }
+
+    pub(crate) fn end_unbuffered(&self, py: Python<'_>) -> PyResult<()> {
+        let ended = self
+            .unbuffered
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .take();
+        if let Some(u) = ended {
+            for c in u.cursors {
+                c.bind(py).call_method0("close")?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn set_last_query(&self, q: String) {
+        *self.last_query.lock().unwrap_or_else(|p| p.into_inner()) = Some(q);
+    }
+
+    pub(crate) fn is_programming_error(&self, py: Python<'_>, err: &PyErr) -> bool {
+        let Some(link) = self.current_link() else {
+            return false;
+        };
+        link.handle
+            .bind(py)
+            .getattr("ProgrammingError")
+            .is_ok_and(|cls| err.is_instance(py, &cls))
     }
 
     /// Record one step of the ARC-01 trace (`trace`), when this thread is recording.
@@ -213,8 +480,82 @@ impl Database {
         )
     }
 
-    /// The only path to the wire. Checks process identity and transaction
-    /// state first; an error from either means nothing was sent.
+    /// `check_transaction_status` (database.py:481-510) for a statement of `query_type`:
+    /// refused when it would commit implicitly with writes pending; a write past
+    /// `MAX_WRITES_PER_TRANSACTION` commits when `auto_commit_on_many_writes` is set, else
+    /// raises `TooManyWritesError`.
+    pub(crate) fn check_transaction_status(
+        &self,
+        py: Python<'_>,
+        query_type: &str,
+        query: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        let kind = frappe_core::txn::kind_of_type(query_type);
+        if matches!(kind, QueryKind::Write) {
+            let conf = py.import("frappe")?.getattr("conf")?;
+            let max = conf.call_method1("get", ("max_writes_per_transaction",))?;
+            if max.is_truthy()? {
+                let cint = py.import("frappe.utils.data")?.getattr("cint")?;
+                let max: i64 = cint.call1((max,))?.extract()?;
+                self.with_state(|state| state.set_max_writes(max.max(0) as u64));
+            }
+        }
+        if !matches!(kind, QueryKind::Other) {
+            let pending = self.with_state(|state| state.writes());
+            self.note(|| {
+                let state = match kind {
+                    QueryKind::Write if pending == 0 => {
+                        "first write: the transaction now has pending writes".to_string()
+                    }
+                    QueryKind::Write => format!("write {} of the transaction", pending + 1),
+                    QueryKind::Commit => format!("ends the transaction, {pending} write(s) kept"),
+                    QueryKind::Rollback => {
+                        format!(
+                            "ends the transaction, {pending} write(s) discarded or partly undone"
+                        )
+                    }
+                    _ if query_type == "start" || query_type == "begin" => {
+                        "begins the next transaction".to_string()
+                    }
+                    _ => "implicit-commit statement".to_string(),
+                };
+                format!("[txn] rust:Database::execute {query_type}: {state}")
+            });
+        }
+        match self.with_state(|state| state.before_query(kind)) {
+            Ok(()) => Ok(()),
+            Err(TxnError::ImplicitCommit) => Err(frappe_exception(
+                py,
+                "ImplicitCommitError",
+                ("This statement can cause implicit commit", query),
+            )),
+            Err(TxnError::TooManyWrites) => {
+                let auto = self
+                    .auto_commit_on_many_writes
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .clone_ref(py);
+                if auto.bind(py).is_truthy()? {
+                    return self.commit(py, false);
+                }
+                let tr = |t: &str| -> PyResult<String> {
+                    py.import("frappe")?.getattr("_")?.call1((t,))?.extract()
+                };
+                let msg = format!(
+                    "<br><br>{}<br>{}<br>",
+                    tr("Too many changes to database in single action.")?,
+                    tr("The changes have been reverted.")?
+                );
+                Err(frappe_exception(py, "TooManyWritesError", (msg,)))
+            }
+            Err(TxnError::Closed) => {
+                Err(ClosedConnectionError::new_err(TxnError::Closed.to_string()))
+            }
+        }
+    }
+
+    /// The raw path for Rust's own statements (the lifecycle's): process identity and
+    /// transaction state are checked first; an error from either means nothing was sent.
     pub(crate) fn execute<'py>(
         &self,
         py: Python<'py>,
@@ -226,53 +567,13 @@ impl Database {
             return Err(ClosedConnectionError::new_err(TxnError::Closed.to_string()));
         }
         let link = self.link(py)?;
-        if std::process::id() != link.pid {
-            return Err(InheritedConnectionError::new_err(format!(
-                "connection {} belongs to process {}",
-                link.id, link.pid
-            )));
+        let cursor = self.cursor(py, &link)?;
+        let text = pyo3::types::PyString::new(py, query).into_any();
+        let check = self.check_transaction_status(py, &db::query_type(query), &text);
+        if let Err(e) = check {
+            cursor.call_method0("close")?;
+            return Err(e);
         }
-        let kind = classify(query);
-        if !matches!(kind, QueryKind::Other) {
-            let pending = self.with_state(|state| state.writes());
-            self.note(|| {
-                let head: String = query
-                    .split_whitespace()
-                    .take(4)
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                let state = match kind {
-                    QueryKind::Write if pending == 0 => {
-                        "first write: the transaction now has pending writes".to_string()
-                    }
-                    QueryKind::Write => format!("write {} of the transaction", pending + 1),
-                    QueryKind::Commit => format!("ends the transaction, {pending} write(s) kept"),
-                    QueryKind::Rollback if head.to_ascii_lowercase().starts_with("rollback to") => {
-                        "partial rollback to a savepoint".to_string()
-                    }
-                    QueryKind::Rollback => {
-                        format!("ends the transaction, {pending} write(s) discarded")
-                    }
-                    _ if head.to_ascii_lowercase().starts_with("start transaction") => {
-                        "begins the next transaction".to_string()
-                    }
-                    _ => "implicit-commit statement".to_string(),
-                };
-                format!("[txn] rust:Database::execute {head}: {state}")
-            });
-        }
-        self.with_state(|state| state.before_query(kind))
-            .map_err(|err| match err {
-                TxnError::ImplicitCommit => {
-                    frappe_exception(py, "ImplicitCommitError", (err.to_string(), query))
-                }
-                TxnError::TooManyWrites => {
-                    frappe_exception(py, "TooManyWritesError", (err.to_string(),))
-                }
-                TxnError::Closed => ClosedConnectionError::new_err(err.to_string()),
-            })?;
-
-        let cursor = link.handle.bind(py).call_method0("cursor")?;
         let result = fetch(py, &cursor, query, values, as_dict);
         let closed = cursor.call_method0("close");
         let rows = result?;
@@ -280,16 +581,23 @@ impl Database {
         Ok(rows)
     }
 
-    fn commit_now(&self, py: Python<'_>) -> PyResult<()> {
-        self.execute(py, "commit", None, false)?;
-        self.execute(py, "start transaction", None, false)?;
+    /// A statement through `sql` (database.py:202-371), from Rust.
+    pub(crate) fn sql_text(&self, py: Python<'_>, query: &str) -> PyResult<()> {
+        let q = pyo3::types::PyString::new(py, query).into_any();
+        db::sql(self, None, py, &q, db::Opts::new())?;
         Ok(())
     }
 
-    /// `commit and chain` (frappe:frappe/database/database.py:1238-1239).
-    fn commit_chained(&self, py: Python<'_>) -> PyResult<()> {
-        self.execute(py, "commit and chain", None, false)?;
-        Ok(())
+    /// `begin(read_only=False)` (database.py:1189-1192).
+    fn begin_txn(&self, py: Python<'_>, read_only: bool) -> PyResult<()> {
+        let read_only = read_only
+            || py
+                .import("frappe")?
+                .getattr("flags")?
+                .getattr("read_only")?
+                .is_truthy()?;
+        let mode = if read_only { "READ ONLY" } else { "" };
+        self.sql_text(py, &format!("START TRANSACTION {mode}"))
     }
 
     fn callback(&self, py: Python<'_>, which: usize) -> Py<serve::CallbackManager> {
@@ -315,6 +623,52 @@ impl Database {
                     .push(format!("{message}: {}", err.value(py).repr()?));
             }
         }
+        Ok(())
+    }
+
+    /// `get_table_columns(doctype)` (database.py:1417-1422).
+    fn table_columns<'py>(
+        &self,
+        slf: &Bound<'py, Self>,
+        doctype: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let py = slf.py();
+        let table = format!("tab{}", doctype.str()?.to_cow()?);
+        let columns = db::get_db_table_columns(py, self, &table)?;
+        if !columns.is_truthy()? {
+            let err = slf
+                .getattr("TableMissingError")?
+                .call1(("DocType", doctype))?;
+            return Err(PyErr::from_value(err));
+        }
+        Ok(columns)
+    }
+
+    /// `has_index` (mysqlclient.py:416-420): stock's literal text.
+    fn index_rows<'py>(
+        &self,
+        py: Python<'py>,
+        table_name: &str,
+        index_name: &str,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let q = format!("SHOW INDEX FROM `{table_name}`\n\t\t\tWHERE Key_name='{index_name}'");
+        db::sql(
+            self,
+            None,
+            py,
+            &pyo3::types::PyString::new(py, &q).into_any(),
+            db::Opts::new(),
+        )
+    }
+
+    /// `sql_ddl(query, debug)` (database.py:472-479).
+    fn ddl(&self, py: Python<'_>, query: &Bound<'_, PyAny>, debug: bool) -> PyResult<()> {
+        let saved = self.txn_control.swap(0, Ordering::SeqCst);
+        self.commit(py, false)?;
+        let mut o = db::Opts::new();
+        o.debug = debug;
+        db::sql(self, None, py, query, o)?;
+        self.txn_control.store(saved, Ordering::SeqCst);
         Ok(())
     }
 }
@@ -350,32 +704,70 @@ fn fetch<'py>(
     Ok(out.into_any().unbind())
 }
 
+/// `recursive_defaultdict()` (frappe:frappe/utils/__init__.py): a `defaultdict` of itself.
+#[pyfunction]
+fn recursive_defaultdict(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
+    let me = py
+        .import("frappe._core")?
+        .getattr("recursive_defaultdict")?;
+    py.import("collections")?
+        .getattr("defaultdict")?
+        .call1((me,))
+}
+
 #[pymethods]
 impl Database {
-    /// Take ownership of an open driver connection, or keep `connector`, a callable returning
-    /// one, to open on the first query.
+    /// stock's `Database(socket, host, user, password, port, cur_db_name)`
+    /// (database.py:105-122); RFrappe's own callers may give an open connection or a connector.
     #[new]
-    #[pyo3(signature = (conn=None, *, connector=None))]
+    #[classmethod]
+    #[pyo3(signature = (socket=None, host=None, user=None, password=None, port=None, cur_db_name=None, *, conn=None, connector=None))]
+    #[allow(clippy::too_many_arguments)]
     fn new(
-        py: Python<'_>,
+        cls: &Bound<'_, PyType>,
+        socket: Option<Py<PyAny>>,
+        host: Option<Py<PyAny>>,
+        user: Option<Py<PyAny>>,
+        password: Option<Py<PyAny>>,
+        port: Option<Py<PyAny>>,
+        cur_db_name: Option<Py<PyAny>>,
         conn: Option<Py<PyAny>>,
         connector: Option<Py<PyAny>>,
     ) -> PyResult<Self> {
+        let py = cls.py();
         let link = match conn {
             Some(handle) => {
-                let id = server_connection_id(py, handle.bind(py))?;
+                let id = handshake_thread_id(handle.bind(py))?;
                 Some(Arc::new(Link {
                     handle,
                     pid: std::process::id(),
                     id,
                 }))
             }
-            None if connector.is_some() => None,
-            None => return Err(PyValueError::new_err("give a connection or a connector")),
+            None => None,
         };
+        let none = || py.None();
+        let pymysql = cls
+            .getattr_opt("_driver")?
+            .map(|d| d.extract::<String>())
+            .transpose()?
+            .is_some_and(|d| d == "pymysql");
+        if link.is_none() && connector.is_none() && cls.getattr_opt("_connect")?.is_none() {
+            return Err(PyValueError::new_err("give a connection or a connector"));
+        }
+        let value_cache = recursive_defaultdict(py)?.cast_into::<PyDict>()?.unbind();
         Ok(Self {
             link: Mutex::new(link),
             connector,
+            cls: cls.clone().unbind(),
+            settings: Settings {
+                socket: socket.unwrap_or_else(none),
+                host: host.unwrap_or_else(none),
+                user: user.unwrap_or_else(none),
+                password: password.unwrap_or_else(none),
+                port: port.unwrap_or_else(none),
+                cur_db_name: cur_db_name.unwrap_or_else(none),
+            },
             state: Mutex::new(TxnState::default()),
             txn_control: AtomicI64::new(0),
             after_commit_errors: Mutex::new(Vec::new()),
@@ -385,7 +777,11 @@ impl Database {
                 Py::new(py, serve::CallbackManager::new())?,
                 Py::new(py, serve::CallbackManager::new())?,
             ],
-            value_cache: PyDict::new(py).unbind(),
+            value_cache,
+            auto_commit_on_many_writes: Mutex::new(0i64.into_bound_py_any(py)?.unbind()),
+            last_query: Mutex::new(None),
+            unbuffered: Mutex::new(None),
+            type_map: type_map(py, pymysql)?.unbind(),
         })
     }
 
@@ -395,25 +791,169 @@ impl Database {
         self.value_cache.clone_ref(py)
     }
 
+    /// `db_type` (mysqlclient.py:210).
+    #[getter]
+    fn db_type(&self) -> &'static str {
+        "mariadb"
+    }
+
+    #[getter]
+    fn type_map(&self, py: Python<'_>) -> Py<PyDict> {
+        self.type_map.clone_ref(py)
+    }
+
+    #[getter(cur_db_name)]
+    fn get_cur_db_name(&self, py: Python<'_>) -> Py<PyAny> {
+        self.settings.cur_db_name.clone_ref(py)
+    }
+
+    #[getter]
+    fn host(&self, py: Python<'_>) -> Py<PyAny> {
+        self.settings.host.clone_ref(py)
+    }
+
+    #[getter]
+    fn port(&self, py: Python<'_>) -> Py<PyAny> {
+        self.settings.port.clone_ref(py)
+    }
+
+    #[getter]
+    fn user(&self, py: Python<'_>) -> Py<PyAny> {
+        self.settings.user.clone_ref(py)
+    }
+
+    #[getter]
+    fn socket(&self, py: Python<'_>) -> Py<PyAny> {
+        self.settings.socket.clone_ref(py)
+    }
+
+    fn get_connection_settings<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        self.connection_settings(py)
+    }
+
     /// Whether a connection has been opened yet.
     #[getter]
     fn connected(&self) -> bool {
         self.current_link().is_some()
     }
 
-    #[pyo3(signature = (query, values=None, as_dict=false))]
-    fn sql<'py>(
-        &self,
-        py: Python<'py>,
-        query: &str,
-        values: Option<&Bound<'py, PyAny>>,
-        as_dict: bool,
-    ) -> PyResult<Py<PyAny>> {
-        self.execute(py, query, values, as_dict)
+    /// `last_query` (mysqlclient.py:234-238); None before the first statement, where stock has
+    /// no attribute yet.
+    #[getter]
+    fn last_query(&self) -> Option<String> {
+        self.last_query
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
     }
 
-    /// `COMMIT`, open the next transaction, then run the work queued for after the commit
-    /// (database.py:1225-1245, non-chained form). Refused with stock's warning while the
+    /// `sql(query, values=EmptyQueryValues, *, as_dict=0, as_list=0, debug=0, ignore_ddl=0,
+    /// auto_commit=0, update=None, explain=False, run=True, pluck=False, as_iterator=False)`.
+    #[pyo3(signature = (query, *args, **kwargs))]
+    fn sql<'py>(
+        slf: &Bound<'py, Self>,
+        query: Bound<'py, PyAny>,
+        args: &Bound<'py, PyTuple>,
+        kwargs: Option<&Bound<'py, PyDict>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let py = slf.py();
+        let o = db::Opts::parse(py, args, kwargs)?;
+        db::sql(slf.get(), Some(slf.as_any()), py, &query, o)
+    }
+
+    /// `sql_list(query, values=(), debug=False, **kwargs)` (database.py:463-470).
+    #[pyo3(signature = (query, values=None, debug=false, **kwargs))]
+    fn sql_list<'py>(
+        slf: &Bound<'py, Self>,
+        query: Bound<'py, PyAny>,
+        values: Option<Bound<'py, PyAny>>,
+        debug: bool,
+        kwargs: Option<&Bound<'py, PyDict>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let py = slf.py();
+        let values = values.unwrap_or_else(|| PyTuple::empty(py).into_any());
+        let kw = PyDict::new(py);
+        if let Some(k) = kwargs {
+            for key in ["debug", "pluck"] {
+                if k.contains(key)? {
+                    return Err(pyo3::exceptions::PyTypeError::new_err(format!(
+                        "Database.sql() got multiple values for keyword argument '{key}'"
+                    )));
+                }
+            }
+            kw.update(k.as_mapping())?;
+        }
+        kw.set_item("debug", debug)?;
+        kw.set_item("pluck", true)?;
+        let args = PyTuple::new(py, [values])?;
+        let o = db::Opts::parse(py, &args, Some(&kw))?;
+        db::sql(slf.get(), Some(slf.as_any()), py, &query, o)
+    }
+
+    /// `sql_ddl(query, debug=False)` (database.py:472-479).
+    #[pyo3(signature = (query, debug=false))]
+    fn sql_ddl(&self, py: Python<'_>, query: Bound<'_, PyAny>, debug: bool) -> PyResult<()> {
+        self.ddl(py, &query, debug)
+    }
+
+    /// `multisql(sql_dict, values=(), **kwargs)` (database.py:1456-1462).
+    #[pyo3(signature = (sql_dict, values=None, **kwargs))]
+    fn multisql<'py>(
+        slf: &Bound<'py, Self>,
+        sql_dict: Bound<'py, PyAny>,
+        values: Option<Bound<'py, PyAny>>,
+        kwargs: Option<&Bound<'py, PyDict>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let py = slf.py();
+        let mut query = sql_dict.call_method1("get", ("mariadb",))?;
+        if !query.is_truthy()? {
+            query = sql_dict.call_method1("get", ("*",))?;
+        }
+        let values = values.unwrap_or_else(|| PyTuple::empty(py).into_any());
+        let args = PyTuple::new(py, [values])?;
+        let o = db::Opts::parse(py, &args, kwargs)?;
+        db::sql(slf.get(), Some(slf.as_any()), py, &query, o)
+    }
+
+    /// `escape(s, percent=True)` (mysqlclient.py:241-255).
+    #[staticmethod]
+    #[pyo3(signature = (s, percent=true))]
+    fn escape(py: Python<'_>, s: Bound<'_, PyAny>, percent: bool) -> PyResult<String> {
+        db::escape_mysqlclient(py, &s, percent)
+    }
+
+    /// `format_date(date)` (database.py:1383-1385).
+    #[staticmethod]
+    fn format_date<'py>(py: Python<'py>, date: Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        py.import("frappe.utils")?
+            .getattr("getdate")?
+            .call1((date,))?
+            .call_method1("strftime", ("%Y-%m-%d",))
+    }
+
+    /// `format_datetime(datetime)` (database.py:1387-1392).
+    #[staticmethod]
+    fn format_datetime<'py>(
+        py: Python<'py>,
+        datetime: Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        if !datetime.is_truthy()? {
+            return Ok(pyo3::types::PyString::new(py, "0001-01-01 00:00:00.000000").into_any());
+        }
+        py.import("frappe.utils")?
+            .getattr("get_datetime")?
+            .call1((datetime,))?
+            .call_method1("strftime", ("%Y-%m-%d %H:%M:%S.%f",))
+    }
+
+    /// `begin(*, read_only=False)` (database.py:1189-1192).
+    #[pyo3(signature = (*, read_only=false))]
+    fn begin(&self, py: Python<'_>, read_only: bool) -> PyResult<()> {
+        self.begin_txn(py, read_only)
+    }
+
+    /// `commit(*, chain=False)` (database.py:1225-1245): `COMMIT`, the next transaction, then the
+    /// work queued for after the commit. Refused with stock's warning while the
     /// transaction-control depth is raised (:1229-1231).
     #[pyo3(signature = (*, chain=false))]
     pub(crate) fn commit(&self, py: Python<'_>, chain: bool) -> PyResult<()> {
@@ -427,9 +967,10 @@ impl Database {
         self.callbacks[3].get().reset();
         self.callback(py, 0).get().run(py)?;
         if chain {
-            self.commit_chained(py)?;
+            self.sql_text(py, "commit and chain")?;
         } else {
-            self.commit_now(py)?;
+            self.sql_text(py, "commit")?;
+            self.begin_txn(py, false)?;
         }
         self.value_cache.bind(py).clear();
         self.run_after_transaction_callbacks(py, 1)
@@ -455,10 +996,14 @@ impl Database {
         self.callback(py, 3)
     }
 
-    fn release_savepoint(&self, py: Python<'_>, save_point: &str) -> PyResult<()> {
-        check_savepoint(save_point)?;
-        self.execute(py, &format!("release savepoint {save_point}"), None, false)?;
-        Ok(())
+    /// `savepoint(save_point)` (database.py:1282-1290).
+    pub(crate) fn savepoint(&self, py: Python<'_>, save_point: &str) -> PyResult<()> {
+        self.sql_text(py, &format!("savepoint {save_point}"))
+    }
+
+    /// `release_savepoint(save_point)` (database.py:1292-1293).
+    pub(crate) fn release_savepoint(&self, py: Python<'_>, save_point: &str) -> PyResult<()> {
+        self.sql_text(py, &format!("release savepoint {save_point}"))
     }
 
     /// The after-commit callbacks that failed since this connection was made (see
@@ -471,8 +1016,7 @@ impl Database {
             .clone()
     }
 
-    /// `ROLLBACK` (database.py:1261-1280): to a savepoint, or the transaction, dropping the
-    /// commit callbacks and running the rollback ones.
+    /// `rollback(*, save_point=None, chain=False)` (database.py:1261-1280).
     #[pyo3(signature = (*, save_point=None, chain=false))]
     pub(crate) fn rollback(
         &self,
@@ -480,10 +1024,9 @@ impl Database {
         save_point: Option<&str>,
         chain: bool,
     ) -> PyResult<()> {
-        match save_point {
+        match save_point.filter(|s| !s.is_empty()) {
             Some(name) => {
-                check_savepoint(name)?;
-                self.execute(py, &format!("rollback to savepoint {name}"), None, false)?;
+                self.sql_text(py, &format!("rollback to savepoint {name}"))?;
                 self.value_cache.bind(py).clear();
             }
             None if self.txn_control_raised() => {
@@ -497,10 +1040,10 @@ impl Database {
                 self.callbacks[1].get().reset();
                 self.callback(py, 2).get().run(py)?;
                 if chain {
-                    self.execute(py, "rollback and chain", None, false)?;
+                    self.sql_text(py, "rollback and chain")?;
                 } else {
-                    self.execute(py, "rollback", None, false)?;
-                    self.execute(py, "start transaction", None, false)?;
+                    self.sql_text(py, "rollback")?;
+                    self.begin_txn(py, false)?;
                 }
                 self.value_cache.bind(py).clear();
                 self.run_after_transaction_callbacks(py, 3)?;
@@ -519,7 +1062,8 @@ impl Database {
         self.txn_control.store(value, Ordering::SeqCst);
     }
 
-    /// `frappe.db.exists(doctype, name_or_filters)` (database.py:1180-1210): the name, or None.
+    /// `frappe.db.exists(doctype, name_or_filters)` for plain tables: RFrappe's prototype
+    /// select, not stock's query-engine text (the engine is BOT-03 batch 2b).
     #[pyo3(signature = (doctype, dn=None, cache=false))]
     fn exists<'py>(
         &self,
@@ -550,7 +1094,8 @@ impl Database {
         )
     }
 
-    /// `frappe.db.get_value` for plain tables (database.py:465-560).
+    /// `frappe.db.get_value` for plain tables: RFrappe's prototype select, not stock's
+    /// query-engine text (the engine is BOT-03 batch 2b).
     #[pyo3(signature = (doctype, filters=None, fieldname=None, ignore=None, as_dict=false, debug=false,
         order_by=None, cache=false, for_update=false, *, run=true, pluck=false, distinct=false, skip_locked=false, wait=true))]
     #[allow(clippy::too_many_arguments)]
@@ -616,23 +1161,470 @@ impl Database {
         Ok(out)
     }
 
-    /// `frappe.db.table_exists(doctype)` (database.py:1270-1280).
-    #[pyo3(signature = (doctype, cached=true))]
-    fn table_exists(&self, py: Python<'_>, doctype: &str, cached: bool) -> PyResult<bool> {
-        let _ = cached;
-        let ctx = site::Ctx::new(py)?;
-        let table = if doctype.starts_with("__") {
-            doctype.to_string()
-        } else {
-            format!("tab{doctype}")
-        };
-        ctx.table_exists(&table)
+    /// `get_tables(cached=True)` (mysqlclient.py:497-515).
+    #[pyo3(signature = (cached=true))]
+    fn get_tables<'py>(&self, py: Python<'py>, cached: bool) -> PyResult<Bound<'py, PyAny>> {
+        db::get_tables(py, cached)
     }
 
-    fn savepoint(&self, py: Python<'_>, save_point: &str) -> PyResult<()> {
-        check_savepoint(save_point)?;
-        self.execute(py, &format!("savepoint {save_point}"), None, false)?;
-        Ok(())
+    /// `table_exists(doctype, cached=True)` (database.py:1300-1302).
+    #[pyo3(signature = (doctype, cached=true))]
+    fn table_exists(
+        &self,
+        py: Python<'_>,
+        doctype: Bound<'_, PyAny>,
+        cached: bool,
+    ) -> PyResult<bool> {
+        let name = format!("tab{}", doctype.str()?.to_cow()?);
+        db::get_tables(py, cached)?.contains(name)
+    }
+
+    /// `has_table(doctype)` (database.py:1304-1305).
+    fn has_table(&self, py: Python<'_>, doctype: Bound<'_, PyAny>) -> PyResult<bool> {
+        self.table_exists(py, doctype, true)
+    }
+
+    /// `get_db_table_columns(table)` (database.py:1395-1415).
+    fn get_db_table_columns<'py>(
+        &self,
+        py: Python<'py>,
+        table: &str,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        db::get_db_table_columns(py, self, table)
+    }
+
+    /// `get_table_columns(doctype)` (database.py:1417-1422).
+    fn get_table_columns<'py>(
+        slf: &Bound<'py, Self>,
+        doctype: Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        slf.get().table_columns(slf, &doctype)
+    }
+
+    /// `has_column(doctype, column)` (database.py:1424-1426).
+    fn has_column<'py>(
+        slf: &Bound<'py, Self>,
+        doctype: Bound<'py, PyAny>,
+        column: Bound<'py, PyAny>,
+    ) -> PyResult<bool> {
+        slf.get().table_columns(slf, &doctype)?.contains(column)
+    }
+
+    /// `get_column_type(doctype, column)` (mysqlclient.py:400-414).
+    fn get_column_type<'py>(
+        &self,
+        py: Python<'py>,
+        doctype: Bound<'py, PyAny>,
+        column: Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        db::get_column_type(py, self, &doctype, &column)
+    }
+
+    /// `has_index(table_name, index_name)` (mysqlclient.py:416-420).
+    fn has_index<'py>(
+        &self,
+        py: Python<'py>,
+        table_name: Bound<'py, PyAny>,
+        index_name: Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        self.index_rows(
+            py,
+            &table_name.str()?.to_cow()?,
+            &index_name.str()?.to_cow()?,
+        )
+    }
+
+    /// `get_column_index(table_name, fieldname, unique=False)` (mysqlclient.py:422-454).
+    #[pyo3(signature = (table_name, fieldname, unique=false))]
+    fn get_column_index<'py>(
+        &self,
+        py: Python<'py>,
+        table_name: Bound<'py, PyAny>,
+        fieldname: Bound<'py, PyAny>,
+        unique: bool,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let t = table_name.str()?.to_cow()?.into_owned();
+        let q = format!(
+            "SHOW INDEX FROM `{t}`\n\t\t\t\tWHERE Column_name = BINARY \"{}\"\n\t\t\t\t\tAND Seq_in_index = 1\n\t\t\t\t\tAND Non_unique={}\n\t\t\t\t\tAND Index_type != 'FULLTEXT'\n\t\t\t\t",
+            fieldname.str()?.to_cow()?,
+            i64::from(!unique)
+        );
+        let mut o = db::Opts::new();
+        o.as_dict = true;
+        let indexes = db::sql(
+            self,
+            None,
+            py,
+            &pyo3::types::PyString::new(py, &q).into_any(),
+            o,
+        )?;
+        for index in indexes.try_iter()? {
+            let index = index?;
+            let q = format!(
+                "SHOW INDEX FROM `{t}`\n\t\t\t\t\tWHERE Key_name = \"{}\"\n\t\t\t\t\t\tAND Seq_in_index = 2\n\t\t\t\t\t",
+                index.getattr("Key_name")?.str()?.to_cow()?
+            );
+            let mut o = db::Opts::new();
+            o.as_dict = true;
+            let clustered = db::sql(
+                self,
+                None,
+                py,
+                &pyo3::types::PyString::new(py, &q).into_any(),
+                o,
+            )?;
+            if !clustered.is_truthy()? {
+                return Ok(index);
+            }
+        }
+        Ok(py.None().into_bound(py))
+    }
+
+    /// `get_index_name(fields)` (database.py:1440-1444).
+    #[staticmethod]
+    fn get_index_name<'py>(
+        py: Python<'py>,
+        fields: Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        db::get_index_name(py, &fields)
+    }
+
+    /// `add_index(doctype, fields, index_name=None)` (mysqlclient.py:456-480). The Property
+    /// Setter stock makes for a one-field index outside install and migrate is not built: that
+    /// case fails before anything is sent.
+    #[pyo3(signature = (doctype, fields, index_name=None))]
+    fn add_index(
+        &self,
+        py: Python<'_>,
+        doctype: Bound<'_, PyAny>,
+        fields: Bound<'_, PyAny>,
+        index_name: Option<Bound<'_, PyAny>>,
+    ) -> PyResult<()> {
+        let index_name = match index_name.filter(|i| i.is_truthy().unwrap_or(false)) {
+            Some(i) => i,
+            None => db::get_index_name(py, &fields)?,
+        };
+        let table = py
+            .import("frappe.utils")?
+            .getattr("get_table_name")?
+            .call1((&doctype,))?;
+        let (t, i) = (
+            table.str()?.to_cow()?.into_owned(),
+            index_name.str()?.to_cow()?.into_owned(),
+        );
+        if self.index_rows(py, &t, &i)?.is_truthy()? {
+            return Ok(());
+        }
+        let flags = py.import("frappe")?.getattr("flags")?;
+        if fields.len()? == 1
+            && !(flags.getattr("in_install")?.is_truthy()?
+                || flags.getattr("in_migrate")?.is_truthy()?)
+        {
+            return Err(db::not_built(
+                "add_index on one field outside install and migrate (its Property Setter, mysqlclient.py:472-480)",
+            ));
+        }
+        self.commit(py, false)?;
+        let cols = db::index_columns(py, &fields, self.is_pymysql(py)?)?;
+        self.sql_text(
+            py,
+            &format!("ALTER TABLE `{t}`\n\t\t\t\tADD INDEX IF NOT EXISTS `{i}`({cols})"),
+        )
+    }
+
+    /// `add_unique(doctype, fields, constraint_name=None)` (mysqlclient.py:482-497).
+    #[pyo3(signature = (doctype, fields, constraint_name=None))]
+    fn add_unique(
+        &self,
+        py: Python<'_>,
+        doctype: Bound<'_, PyAny>,
+        fields: Bound<'_, PyAny>,
+        constraint_name: Option<Bound<'_, PyAny>>,
+    ) -> PyResult<()> {
+        let fields = if fields.is_instance_of::<pyo3::types::PyString>() {
+            PyList::new(py, [fields])?.into_any()
+        } else {
+            fields
+        };
+        let constraint = match constraint_name.filter(|c| c.is_truthy().unwrap_or(false)) {
+            Some(c) => c.str()?.to_cow()?.into_owned(),
+            None => format!(
+                "unique_{}",
+                pyo3::types::PyString::new(py, "_")
+                    .call_method1("join", (&fields,))?
+                    .str()?
+                    .to_cow()?
+            ),
+        };
+        let dt = doctype.str()?.to_cow()?.into_owned();
+        let mut o = db::Opts::new();
+        o.values = Some(PyTuple::new(py, [format!("tab{dt}"), constraint.clone()])?.into_any());
+        let q = pyo3::types::PyString::new(
+            py,
+            "select CONSTRAINT_NAME from information_schema.TABLE_CONSTRAINTS\n\t\t\twhere table_name=%s and constraint_type='UNIQUE' and CONSTRAINT_NAME=%s",
+        )
+        .into_any();
+        if db::sql(self, None, py, &q, o)?.is_truthy()? {
+            return Ok(());
+        }
+        self.commit(py, false)?;
+        let cols = db::index_columns(py, &fields, self.is_pymysql(py)?)?;
+        self.sql_text(
+            py,
+            &format!("alter table `tab{dt}`\n\t\t\t\t\tadd unique `{constraint}`({cols})"),
+        )
+    }
+
+    /// `change_column_type(doctype, column, type, nullable=False)` (mysqlclient.py:283-288).
+    #[pyo3(signature = (doctype, column, r#type, nullable=false))]
+    fn change_column_type(
+        &self,
+        py: Python<'_>,
+        doctype: Bound<'_, PyAny>,
+        column: Bound<'_, PyAny>,
+        r#type: Bound<'_, PyAny>,
+        nullable: bool,
+    ) -> PyResult<()> {
+        let table = py
+            .import("frappe.utils")?
+            .getattr("get_table_name")?
+            .call1((&doctype,))?;
+        let null = if nullable { "" } else { "NOT NULL" };
+        let q = format!(
+            "ALTER TABLE `{}` MODIFY `{}` {} {null}",
+            table.str()?.to_cow()?,
+            column.str()?.to_cow()?,
+            r#type.str()?.to_cow()?
+        );
+        self.ddl(py, &pyo3::types::PyString::new(py, &q).into_any(), false)
+    }
+
+    /// `truncate(doctype)` (database.py:1478-1484).
+    fn truncate(&self, py: Python<'_>, doctype: Bound<'_, PyAny>) -> PyResult<()> {
+        let table = py
+            .import("frappe.utils")?
+            .getattr("get_table_name")?
+            .call1((&doctype,))?;
+        let q = format!("truncate `{}`", table.str()?.to_cow()?);
+        self.ddl(py, &pyo3::types::PyString::new(py, &q).into_any(), false)
+    }
+
+    /// `bulk_insert(doctype, fields, values, ignore_duplicates=False, *, chunk_size=1000)`.
+    #[pyo3(signature = (doctype, fields, values, ignore_duplicates=false, *, chunk_size=1000))]
+    fn bulk_insert(
+        &self,
+        py: Python<'_>,
+        doctype: Bound<'_, PyAny>,
+        fields: Bound<'_, PyAny>,
+        values: Bound<'_, PyAny>,
+        ignore_duplicates: bool,
+        chunk_size: usize,
+    ) -> PyResult<()> {
+        db::bulk_insert(
+            py,
+            &doctype,
+            &fields,
+            &values,
+            ignore_duplicates,
+            chunk_size,
+        )
+    }
+
+    /// `bulk_update(doctype, doc_updates, *, chunk_size=100, modified=None, modified_by=None,
+    /// update_modified=True, debug=False)`.
+    #[pyo3(signature = (doctype, doc_updates, *, chunk_size=100, modified=None, modified_by=None, update_modified=true, debug=false))]
+    #[allow(clippy::too_many_arguments)]
+    fn bulk_update(
+        &self,
+        py: Python<'_>,
+        doctype: Bound<'_, PyAny>,
+        doc_updates: Bound<'_, PyAny>,
+        chunk_size: usize,
+        modified: Option<Bound<'_, PyAny>>,
+        modified_by: Option<Bound<'_, PyAny>>,
+        update_modified: bool,
+        debug: bool,
+    ) -> PyResult<()> {
+        db::bulk_update(
+            py,
+            &doctype,
+            &doc_updates,
+            chunk_size,
+            modified,
+            modified_by,
+            update_modified,
+            debug,
+        )
+    }
+
+    /// `estimate_count(doctype)` (database.py:1369-1381).
+    fn estimate_count<'py>(
+        &self,
+        py: Python<'py>,
+        doctype: Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        db::estimate_count(py, self, &doctype)
+    }
+
+    /// `unbuffered_cursor()` (mysqlclient.py:557-570).
+    fn unbuffered_cursor(slf: &Bound<'_, Self>) -> db::UnbufferedCursor {
+        db::unbuffered(slf.clone().into_any().unbind())
+    }
+
+    /// `get_default(key, parent="__default")` (database.py:1135-1138).
+    #[pyo3(signature = (key, parent="__default"))]
+    fn get_default<'py>(
+        &self,
+        py: Python<'py>,
+        key: Bound<'py, PyAny>,
+        parent: &str,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        db::get_default(py, &key, parent)
+    }
+
+    /// `get_global(key, user="__global")` (database.py:1157-1159).
+    #[pyo3(signature = (key, user="__global"))]
+    fn get_global<'py>(
+        &self,
+        py: Python<'py>,
+        key: Bound<'py, PyAny>,
+        user: &str,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        db::get_default(py, &key, user)
+    }
+
+    /// `get_defaults(key=None, parent="__default")` (database.py:1176-1186).
+    #[staticmethod]
+    #[pyo3(signature = (key=None, parent="__default"))]
+    fn get_defaults<'py>(
+        py: Python<'py>,
+        key: Option<Bound<'py, PyAny>>,
+        parent: &str,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        db::get_defaults(py, key.as_ref(), parent)
+    }
+
+    #[getter]
+    fn transaction_writes(&self) -> u64 {
+        self.with_state(|state| state.writes())
+    }
+
+    #[setter]
+    fn set_transaction_writes(&self, value: u64) {
+        self.with_state(|state| state.set_writes(value))
+    }
+
+    /// `MAX_WRITES_PER_TRANSACTION` (database.py:101, :498-499).
+    #[getter(MAX_WRITES_PER_TRANSACTION)]
+    fn get_max_writes(&self) -> u64 {
+        self.with_state(|state| state.max_writes())
+    }
+
+    #[setter(MAX_WRITES_PER_TRANSACTION)]
+    fn set_max_writes(&self, value: u64) {
+        self.with_state(|state| state.set_max_writes(value))
+    }
+
+    #[getter(auto_commit_on_many_writes)]
+    fn get_auto_commit(&self, py: Python<'_>) -> Py<PyAny> {
+        self.auto_commit_on_many_writes
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone_ref(py)
+    }
+
+    #[setter(auto_commit_on_many_writes)]
+    fn set_auto_commit(&self, value: Py<PyAny>) {
+        *self
+            .auto_commit_on_many_writes
+            .lock()
+            .unwrap_or_else(|p| p.into_inner()) = value;
+    }
+
+    // The error checks of `MariaDBExceptionUtil` (mysqlclient.py:16-109).
+
+    #[staticmethod]
+    fn is_deadlocked<'py>(e: Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        db::args_match(e.py(), &e, &[db::ER_LOCK_DEADLOCK, db::ER_CHECKREAD])
+    }
+
+    #[staticmethod]
+    fn is_timedout<'py>(e: Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        db::args_match(e.py(), &e, &[db::ER_LOCK_WAIT_TIMEOUT])
+    }
+
+    #[staticmethod]
+    fn is_read_only_mode_error<'py>(e: Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        db::args_match(e.py(), &e, &[db::ER_CANT_EXECUTE_IN_READ_ONLY_TRANSACTION])
+    }
+
+    #[staticmethod]
+    fn is_table_missing<'py>(e: Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        db::args_match(e.py(), &e, &[db::ER_NO_SUCH_TABLE])
+    }
+
+    #[staticmethod]
+    fn is_missing_table<'py>(e: Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        db::args_match(e.py(), &e, &[db::ER_NO_SUCH_TABLE])
+    }
+
+    #[staticmethod]
+    fn is_missing_column<'py>(e: Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        db::args_match(e.py(), &e, &[db::ER_BAD_FIELD_ERROR])
+    }
+
+    #[staticmethod]
+    fn is_duplicate_fieldname<'py>(e: Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        db::args_match(e.py(), &e, &[db::ER_DUP_FIELDNAME])
+    }
+
+    #[staticmethod]
+    fn is_duplicate_entry<'py>(e: Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        db::args_match(e.py(), &e, &[db::ER_DUP_ENTRY])
+    }
+
+    #[staticmethod]
+    fn is_access_denied<'py>(e: Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        db::args_match(e.py(), &e, &[db::ER_ACCESS_DENIED_ERROR])
+    }
+
+    #[staticmethod]
+    fn cant_drop_field_or_key<'py>(e: Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        db::args_match(e.py(), &e, &[db::ER_CANT_DROP_FIELD_OR_KEY])
+    }
+
+    #[staticmethod]
+    fn is_syntax_error<'py>(e: Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        db::args_match(e.py(), &e, &[db::ER_PARSE_ERROR])
+    }
+
+    #[staticmethod]
+    fn is_statement_timeout<'py>(e: Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        db::args_match(e.py(), &e, &[db::ER_STATEMENT_TIMEOUT])
+    }
+
+    #[staticmethod]
+    fn is_data_too_long<'py>(e: Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        db::args_match(e.py(), &e, &[db::ER_DATA_TOO_LONG])
+    }
+
+    #[staticmethod]
+    fn is_data_truncated<'py>(e: Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        db::args_match(e.py(), &e, &[db::ER_TRUNCATED_WRONG_VALUE])
+    }
+
+    #[staticmethod]
+    fn is_db_table_size_limit<'py>(e: Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        db::args_match(e.py(), &e, &[db::ER_TOO_BIG_ROWSIZE])
+    }
+
+    /// `is_missing_table_or_column(e)` (database.py:1452-1453).
+    fn is_missing_table_or_column<'py>(&self, e: Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        let column = db::args_match(e.py(), &e, &[db::ER_BAD_FIELD_ERROR])?;
+        if column.is_truthy()? {
+            return Ok(column);
+        }
+        db::args_match(e.py(), &e, &[db::ER_NO_SUCH_TABLE])
     }
 
     /// Close the driver connection. In a forked child the inherited socket is
@@ -668,11 +1660,6 @@ impl Database {
     #[getter]
     fn pid(&self, py: Python<'_>) -> PyResult<u32> {
         Ok(self.link(py)?.pid)
-    }
-
-    #[getter]
-    fn transaction_writes(&self) -> u64 {
-        self.with_state(|state| state.writes())
     }
 
     #[getter]
@@ -749,6 +1736,9 @@ pub(crate) fn is_db_error(
 fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     let py = module.py();
     module.add_class::<Database>()?;
+    module.add_function(wrap_pyfunction!(recursive_defaultdict, module)?)?;
+    db::register(module)?;
+    qb::register(module)?;
     module.add(
         "InheritedConnectionError",
         py.get_type::<InheritedConnectionError>(),

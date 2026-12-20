@@ -34,6 +34,7 @@ from frappe.exceptions import (  # noqa: E402
 	ValidationError,
 )
 from frappe.types import _dict  # noqa: E402
+from frappe.query_builder.utils import get_query, get_query_builder  # noqa: E402, F401
 from frappe.utils.caching import request_cache  # noqa: E402
 from frappe.utils.local import Local, LocalProxy, release_local  # noqa: E402
 
@@ -96,23 +97,6 @@ def build_info():
 	info = _core.build_info()
 	info["provider"] = os.path.dirname(os.path.abspath(__file__))
 	return info
-
-
-class _NotYet:
-	"""Stands where stock keeps an object RFrappe has not built yet; any use fails visibly."""
-
-	def __init__(self, what):
-		object.__setattr__(self, "_what", what)
-
-	def __getattr__(self, name):
-		raise NotImplementedError(f"{self._what} is not implemented in RFrappe yet (used: .{name})")
-
-	def __call__(self, *args, **kwargs):
-		raise NotImplementedError(f"{self._what} is not implemented in RFrappe yet")
-
-
-def get_query_builder(db_type):
-	return _NotYet(f"frappe.qb for {db_type}")
 
 
 def init(site, sites_path=".", new_site=False, force=False, *, is_request=False, is_job=False):
@@ -249,21 +233,10 @@ def connect(site=None, db_name=None, set_admin_as_user=True):
 
 
 def get_db(socket=None, host=None, user=None, password=None, port=None, cur_db_name=None):
-	"""A `Database` that connects on its first query. The driver is chosen as stock chooses it:
-	mysqlclient unless the site sets `use_mysqlclient: 0`, then PyMySQL
-	(frappe:frappe/database/__init__.py:61-95). Only MariaDB is here."""
-	if conf.db_type != "mariadb":
-		raise NotImplementedError(f"db_type {conf.db_type!r} is not implemented in RFrappe yet")
-	settings = {
-		"socket": socket,
-		"host": host,
-		"port": port,
-		"user": user,
-		"password": password,
-		"database": cur_db_name,
-	}
-	opener = _connect_mysqlclient if conf.get("use_mysqlclient", 1) else _connect_pymysql
-	return _core.Database(connector=lambda: opener(settings))
+	"""frappe:frappe/database/__init__.py:63-97, which stock's `connect` imports (:236)."""
+	from frappe.database import get_db
+
+	return get_db(socket, host, user, password, port, cur_db_name)
 
 
 def connect_replica():
@@ -297,61 +270,6 @@ def connect_replica():
 	return True
 
 
-def _connect_mysqlclient(settings):
-	"""The settings of frappe:frappe/database/mariadb/mysqlclient.py:129-165 and its conversions
-	(:198-206) that the probes reach: decimals as float, dicts refused as parameters."""
-	import MySQLdb
-	from MySQLdb.constants import FIELD_TYPE
-	from MySQLdb.converters import conversions
-
-	def refuse_dict(obj, mapping=None):
-		raise TypeError("dict can not be used as parameter")
-
-	kwargs = {
-		"user": settings["user"],
-		"conv": conversions | {FIELD_TYPE.NEWDECIMAL: float, dict: refuse_dict},
-		"charset": "utf8mb4",
-		"use_unicode": True,
-		"local_infile": False,
-		"multi_statements": False,
-		"database": settings["database"],
-	}
-	if settings["socket"]:
-		kwargs["unix_socket"] = settings["socket"]
-	else:
-		kwargs["host"] = settings["host"]
-		kwargs["port"] = int(settings["port"])
-	if settings["password"]:
-		kwargs["password"] = settings["password"]
-	return MySQLdb.connect(**kwargs)
-
-
-def _connect_pymysql(settings):
-	"""The deprecated path: the settings of frappe:frappe/database/mariadb/database.py:132-168 and
-	its conversion of decimals to float (:173-177)."""
-	import pymysql
-	from pymysql.constants import FIELD_TYPE
-	from pymysql.converters import conversions
-
-	kwargs = {
-		"user": settings["user"],
-		"conv": conversions | {FIELD_TYPE.NEWDECIMAL: float},
-		"charset": "utf8mb4",
-		"collation": "utf8mb4_unicode_ci",
-		"use_unicode": True,
-		"local_infile": False,
-		"database": settings["database"],
-	}
-	if settings["socket"]:
-		kwargs["unix_socket"] = settings["socket"]
-	else:
-		kwargs["host"] = settings["host"]
-		kwargs["port"] = int(settings["port"])
-	if settings["password"]:
-		kwargs["password"] = settings["password"]
-	return pymysql.connect(**kwargs)
-
-
 class init_site:
 	def __init__(self, site=None):
 		"""If site is None, initialize it for empty site ('') to load common_site_config.json"""
@@ -372,6 +290,11 @@ def destroy():
 			db.close()
 	finally:
 		release_local(local)
+
+
+def log(msg: str) -> None:
+	"""Add to `debug_log` (frappe:frappe/__init__.py:373-378)."""
+	return _core.frappe_log(msg)
 
 
 def set_user(username):
@@ -443,19 +366,15 @@ def get_all_apps(with_internal_apps=True, sites_path=None):
 
 @request_cache
 def get_installed_apps(*, _ensure_on_bench=False):
-	"""frappe:frappe/__init__.py:944-963. The value is read from `tabDefaultValue` directly;
-	stock reads it through its defaults cache, which RFrappe does not have yet."""
+	"""frappe:frappe/__init__.py:944-963: through `frappe.db.get_global`, the shared defaults
+	cache of `__global`."""
 	if getattr(flags, "in_install_db", True):
 		return []
 
 	if not db:
 		connect()
 
-	rows = db.sql(
-		"select defvalue from `tabDefaultValue` where parent=%s and defkey=%s order by creation",
-		("__global", "installed_apps"),
-	)
-	installed = json.loads((rows[0][0] if rows else None) or "[]")
+	installed = json.loads(db.get_global("installed_apps") or "[]")
 
 	if _ensure_on_bench:
 		all_apps = get_all_apps()

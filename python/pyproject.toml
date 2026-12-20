@@ -27,6 +27,11 @@ dependencies = [
 	# versions (frappe:pyproject.toml:44,80).
 	"rq==2.6.1",
 	"croniter==6.0.0",
+	# frappe:pyproject.toml:73: the Redis client stock uses for the cache and queues.
+	"redis==7.1.1",
+	# Frappe's PyPika fork at the reference's commit (frappe:pyproject.toml:28): the renderer of
+	# frappe.qb (decision 0006).
+	"PyPika @ git+https://github.com/frappe/pypika@7ef6e40215d46cd531e8c4e58650b84c11abbd04",
 ]
 
 [tool.maturin]
