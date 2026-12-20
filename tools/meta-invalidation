@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""tools/meta-invalidation: RFrappe drops its per-process metas when a stock worker invalidates
+them (QA deviation (a), batch 2b).
+
+Run with RFrappe's python, cwd the bench's sites folder:
+    meta-invalidation --stock-python P [--site m5b.localhost]
+
+One RFrappe process builds `frappe.qb.get_query("ToDo")` with the default order (the meta's
+sort_field and sort_order, frappe:frappe/database/utils.py:114-133). Between its requests a stock
+process on the same site changes ToDo's sort_field/sort_order and calls
+`frappe.clear_cache(doctype="ToDo")`, as a DocType save does (frappe:frappe/cache_manager.py:
+306-308: clear_doctype_cache, then reset_metadata_version), and later restores them the same way.
+RFrappe's next request must order by the new meta, and by the old one again after the restore;
+within one request the meta may stay (stock's own invalidation is asynchronous,
+frappe:frappe/utils/redis_wrapper.py:501-502). Nothing here writes doctype_meta::* (0005). Stock's clear_cache(doctype="ToDo") also drops the
+site's other ToDo keys (table_columns::tabToDo among them), which the next reader refills.
+"""
+
+import argparse
+import subprocess
+import sys
+
+import frappe
+
+STOCK = """
+import sys, frappe
+frappe.init(sys.argv[1]); frappe.connect()
+frappe.db.set_value("DocType", "ToDo", {"sort_field": sys.argv[2], "sort_order": sys.argv[3]}, update_modified=False)
+frappe.clear_cache(doctype="ToDo")
+frappe.db.commit()
+frappe.destroy()
+"""
+
+
+def request(site):
+	frappe.init(site)
+	frappe.connect()
+
+
+def query():
+	return frappe.qb.get_query("ToDo", order_by="KEEP_DEFAULT_ORDERING").get_sql()
+
+
+def stock(python, site, field, order):
+	subprocess.run([python, "-c", STOCK, site, field, order], check=True)
+
+
+def main():
+	p = argparse.ArgumentParser()
+	p.add_argument("--stock-python", required=True)
+	p.add_argument("--site", default="m5b.localhost")
+	a = p.parse_args()
+	request(a.site)
+	if not hasattr(frappe, "_core"):
+		sys.exit("meta-invalidation: run it with RFrappe's python")
+	original = frappe.db.get_value("DocType", "ToDo", ["sort_field", "sort_order"])
+	before = query()
+	checks = []
+	try:
+		stock(a.stock_python, a.site, "idx", "ASC")
+		same_request = query()
+		frappe.destroy()
+		request(a.site)
+		changed = query()
+		checks.append(("same request keeps its meta", same_request == before))
+		checks.append(("next request orders by the new meta", changed.endswith("ORDER BY `idx` ASC")))
+	finally:
+		stock(a.stock_python, a.site, original[0] or "", original[1] or "")
+	frappe.destroy()
+	request(a.site)
+	restored = query()
+	checks.append(("after the restore, the old meta again", restored == before))
+	frappe.destroy()
+	print(f"before:   {before}\nchanged:  {changed}\nrestored: {restored}")
+	for label, ok in checks:
+		print(f"{'ok  ' if ok else 'FAIL'} {label}")
+	failed = sum(not ok for _, ok in checks)
+	print(f"total: {len(checks)} checks, {len(checks) - failed} passed, {failed} failed")
+	sys.exit(1 if failed else 0)
+
+
+main()

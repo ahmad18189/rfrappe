@@ -23,7 +23,6 @@ BOT-03 batch 2a: known differences from stock (pair C, tools/db-diff on m5a/m5b)
    "select `field`, `value` from `tabSingles` where `doctype`='System Settings'" once per process
    (seen through OPERATOR_MAP["timespan"]). tools/db-diff warms it with the Language read.
 
-5. In the cold-defaults case, tools/db-diff keeps the transaction's value_cache warm (SETUP, no
-   rollback) so only the defaults read is cold. With a cold value_cache the Currency lookups of
-   fmt_money/money_in_words go through frappe.db.get_value, whose text is RFrappe's prototype's
-   until the query engine (batch 2b).
+5. Closed in batch 2b: frappe.db.get_value goes through the query engine, so the cold-defaults
+   case runs with a cold value_cache (no SETUP) and the Currency lookups of fmt_money and
+   money_in_words are compared by full statement text.

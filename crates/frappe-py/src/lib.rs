@@ -12,7 +12,7 @@
 
 use frappe_core::txn::{QueryKind, TxnError, TxnState};
 use pyo3::create_exception;
-use pyo3::exceptions::{PyNotImplementedError, PyRuntimeError, PyValueError};
+use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PyTuple, PyType};
 use pyo3::IntoPyObjectExt;
@@ -24,10 +24,10 @@ mod context;
 mod db;
 mod delete;
 mod doc;
+mod engine;
 mod jobs;
 mod pyval;
 mod qb;
-mod query;
 mod serve;
 mod site;
 mod trace;
@@ -1062,103 +1062,283 @@ impl Database {
         self.txn_control.store(value, Ordering::SeqCst);
     }
 
-    /// `frappe.db.exists(doctype, name_or_filters)` for plain tables: RFrappe's prototype
-    /// select, not stock's query-engine text (the engine is BOT-03 batch 2b).
-    #[pyo3(signature = (doctype, dn=None, cache=false))]
+    /// `exists(dt, dn=None, cache=False, *, debug=False)` (database.py:1315-1348).
+    #[pyo3(signature = (dt, dn=None, cache=false, *, debug=false))]
     fn exists<'py>(
         &self,
         py: Python<'py>,
-        doctype: &str,
+        dt: Bound<'py, PyAny>,
         dn: Option<Bound<'py, PyAny>>,
         cache: bool,
+        debug: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let _ = cache;
-        let ctx = site::Ctx::new(py)?;
-        let filters = match dn {
-            Some(f) => f,
-            None => {
-                return Err(PyNotImplementedError::new_err(
-                    "frappe.db.exists for a Single DocType",
-                ))
-            }
-        };
-        let name = pyo3::types::PyString::new(py, "name").into_any();
-        query::get_value(
-            &ctx,
-            doctype,
-            Some(&filters),
-            Some(&name),
-            false,
-            false,
-            None,
-        )
+        engine::exists(py, &dt, dn, cache, debug)
     }
 
-    /// `frappe.db.get_value` for plain tables: RFrappe's prototype select, not stock's
-    /// query-engine text (the engine is BOT-03 batch 2b).
-    #[pyo3(signature = (doctype, filters=None, fieldname=None, ignore=None, as_dict=false, debug=false,
-        order_by=None, cache=false, for_update=false, *, run=true, pluck=false, distinct=false, skip_locked=false, wait=true))]
+    /// `get_value` (database.py:538-614), through the query engine.
+    #[pyo3(signature = (doctype, filters=None, fieldname=None, ignore=engine::Truth(false), as_dict=engine::Truth(false), debug=engine::Truth(false),
+        order_by=engine::OrderArg::Default, cache=engine::Truth(false), for_update=engine::Truth(false), *, run=engine::Truth(true), pluck=engine::Truth(false), distinct=engine::Truth(false),
+        skip_locked=engine::Truth(false), wait=engine::Truth(true)))]
     #[allow(clippy::too_many_arguments)]
     fn get_value<'py>(
         &self,
         py: Python<'py>,
-        doctype: &str,
+        doctype: String,
         filters: Option<Bound<'py, PyAny>>,
         fieldname: Option<Bound<'py, PyAny>>,
-        ignore: Option<Bound<'py, PyAny>>,
-        as_dict: bool,
+        ignore: engine::Truth,
+        as_dict: engine::Truth,
+        debug: engine::Truth,
+        order_by: engine::OrderArg,
+        cache: engine::Truth,
+        for_update: engine::Truth,
+        run: engine::Truth,
+        pluck: engine::Truth,
+        distinct: engine::Truth,
+        skip_locked: engine::Truth,
+        wait: engine::Truth,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let v = values_args(
+            py,
+            doctype,
+            filters,
+            fieldname,
+            ignore,
+            as_dict,
+            debug,
+            order_by,
+            None,
+            cache,
+            for_update,
+            run,
+            pluck,
+            distinct,
+            None,
+            skip_locked,
+            wait,
+        )?;
+        engine::get_value(py, v)
+    }
+
+    /// `get_values` (database.py:616-729), through the query engine.
+    #[pyo3(signature = (doctype, filters=None, fieldname=None, ignore=engine::Truth(false), as_dict=engine::Truth(false), debug=engine::Truth(false),
+        order_by=engine::OrderArg::Default, update=None, cache=engine::Truth(false), for_update=engine::Truth(false), *, run=engine::Truth(true), pluck=engine::Truth(false),
+        distinct=engine::Truth(false), limit=None, skip_locked=engine::Truth(false), wait=engine::Truth(true)))]
+    #[allow(clippy::too_many_arguments)]
+    fn get_values<'py>(
+        &self,
+        py: Python<'py>,
+        doctype: String,
+        filters: Option<Bound<'py, PyAny>>,
+        fieldname: Option<Bound<'py, PyAny>>,
+        ignore: engine::Truth,
+        as_dict: engine::Truth,
+        debug: engine::Truth,
+        order_by: engine::OrderArg,
+        update: Option<Bound<'py, PyAny>>,
+        cache: engine::Truth,
+        for_update: engine::Truth,
+        run: engine::Truth,
+        pluck: engine::Truth,
+        distinct: engine::Truth,
+        limit: Option<Bound<'py, PyAny>>,
+        skip_locked: engine::Truth,
+        wait: engine::Truth,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let v = values_args(
+            py,
+            doctype,
+            filters,
+            fieldname,
+            ignore,
+            as_dict,
+            debug,
+            order_by,
+            update,
+            cache,
+            for_update,
+            run,
+            pluck,
+            distinct,
+            limit,
+            skip_locked,
+            wait,
+        )?;
+        engine::get_values(py, v)
+    }
+
+    /// `get_singles_dict` (database.py:801-839).
+    #[pyo3(signature = (doctype, debug=false, *, for_update=false, cast=false))]
+    fn get_singles_dict<'py>(
+        &self,
+        py: Python<'py>,
+        doctype: &str,
         debug: bool,
-        order_by: Option<String>,
+        for_update: bool,
+        cast: bool,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        engine::get_singles_dict(py, doctype, debug, for_update, cast)
+    }
+
+    /// `get_single_value` (database.py:897-947).
+    #[pyo3(signature = (doctype, fieldname, cache=true, *, debug=false, for_update=false, run=true))]
+    #[allow(clippy::too_many_arguments)]
+    fn get_single_value<'py>(
+        &self,
+        py: Python<'py>,
+        doctype: &str,
+        fieldname: &str,
         cache: bool,
+        debug: bool,
         for_update: bool,
         run: bool,
-        pluck: bool,
-        distinct: bool,
-        skip_locked: bool,
-        wait: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let _ = (ignore, debug);
-        if !run || pluck || distinct || skip_locked || !wait {
-            return Err(PyNotImplementedError::new_err(
-                "frappe.db.get_value with run, pluck, distinct, skip_locked or wait is not built in RFrappe yet",
-            ));
-        }
-        // The value cache (database.py:660-661, 726-727): a name given as a string only.
-        let key = match &filters {
-            Some(f) if cache && f.is_instance_of::<pyo3::types::PyString>() => {
-                let field = fieldname
-                    .clone()
-                    .unwrap_or_else(|| "name".into_bound_py_any(py).expect("str"));
-                let key = PyTuple::new(
-                    py,
-                    [
-                        doctype.into_bound_py_any(py)?,
-                        f.clone(),
-                        field,
-                        as_dict.into_bound_py_any(py)?,
-                    ],
-                )?;
-                if let Some(hit) = self.value_cache.bind(py).get_item(&key)? {
-                    return Ok(hit);
-                }
-                Some(key)
-            }
-            _ => None,
-        };
-        let ctx = site::Ctx::new(py)?;
-        let out = query::get_value(
-            &ctx,
+        engine::get_single_value(py, doctype, fieldname, cache, debug, for_update, run)
+    }
+
+    /// `get_singles_value` (database.py:949-951): `get_single_value`.
+    #[pyo3(signature = (*args, **kwargs))]
+    fn get_singles_value<'py>(
+        slf: &Bound<'py, Self>,
+        args: Bound<'py, PyTuple>,
+        kwargs: Option<Bound<'py, PyDict>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        slf.getattr("get_single_value")?.call(args, kwargs.as_ref())
+    }
+
+    /// `set_single_value` (database.py:862-895).
+    #[pyo3(signature = (doctype, fieldname, value=None, *, modified=None, modified_by=None,
+        update_modified=true, debug=false))]
+    #[allow(clippy::too_many_arguments)]
+    fn set_single_value<'py>(
+        &self,
+        py: Python<'py>,
+        doctype: &str,
+        fieldname: Bound<'py, PyAny>,
+        value: Option<Bound<'py, PyAny>>,
+        modified: Option<Bound<'py, PyAny>>,
+        modified_by: Option<Bound<'py, PyAny>>,
+        update_modified: bool,
+        debug: bool,
+    ) -> PyResult<()> {
+        let value = value.unwrap_or_else(|| py.None().into_bound(py));
+        engine::set_single_value(
+            py,
             doctype,
-            filters.as_ref(),
-            fieldname.as_ref(),
-            as_dict,
-            for_update,
-            order_by.as_deref(),
-        )?;
-        if let Some(key) = key {
-            self.value_cache.bind(py).set_item(key, &out)?;
-        }
-        Ok(out)
+            &fieldname,
+            &value,
+            modified.as_ref(),
+            modified_by.as_ref(),
+            update_modified,
+            debug,
+        )
+    }
+
+    /// `set_value` (database.py:953-1011).
+    #[pyo3(signature = (dt, dn, field, val=None, modified=None, modified_by=None,
+        update_modified=true, debug=false))]
+    #[allow(clippy::too_many_arguments)]
+    fn set_value<'py>(
+        &self,
+        py: Python<'py>,
+        dt: &str,
+        dn: Option<Bound<'py, PyAny>>,
+        field: Bound<'py, PyAny>,
+        val: Option<Bound<'py, PyAny>>,
+        modified: Option<Bound<'py, PyAny>>,
+        modified_by: Option<Bound<'py, PyAny>>,
+        update_modified: bool,
+        debug: bool,
+    ) -> PyResult<()> {
+        let val = val.unwrap_or_else(|| py.None().into_bound(py));
+        engine::set_value(
+            py,
+            dt,
+            dn.as_ref(),
+            &field,
+            &val,
+            modified.as_ref(),
+            modified_by.as_ref(),
+            update_modified,
+            debug,
+        )
+    }
+
+    /// `count` (database.py:1350-1365).
+    #[pyo3(signature = (dt, filters=None, debug=false, cache=false, distinct=true))]
+    fn count<'py>(
+        &self,
+        py: Python<'py>,
+        dt: &str,
+        filters: Option<Bound<'py, PyAny>>,
+        debug: bool,
+        cache: bool,
+        distinct: bool,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        engine::count(py, dt, filters, debug, cache, distinct)
+    }
+
+    /// `delete` (database.py:1500-1515).
+    #[pyo3(signature = (doctype, filters=None, debug=false, **kwargs))]
+    fn delete<'py>(
+        &self,
+        py: Python<'py>,
+        doctype: &str,
+        filters: Option<Bound<'py, PyAny>>,
+        debug: bool,
+        kwargs: Option<Bound<'py, PyDict>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        engine::delete(py, doctype, filters, debug, kwargs.as_ref())
+    }
+
+    /// `get_all` (database.py:840-842): `frappe.get_all`.
+    #[staticmethod]
+    #[pyo3(signature = (*args, **kwargs))]
+    fn get_all<'py>(
+        py: Python<'py>,
+        args: Bound<'py, PyTuple>,
+        kwargs: Option<Bound<'py, PyDict>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        py.import("frappe")?
+            .getattr("get_all")?
+            .call(args, kwargs.as_ref())
+    }
+
+    /// `get_list` (database.py:844-846): `frappe.get_list`.
+    #[staticmethod]
+    #[pyo3(signature = (*args, **kwargs))]
+    fn get_list<'py>(
+        py: Python<'py>,
+        args: Bound<'py, PyTuple>,
+        kwargs: Option<Bound<'py, PyDict>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        py.import("frappe")?
+            .getattr("get_list")?
+            .call(args, kwargs.as_ref())
+    }
+
+    /// `field_exists` (database.py:1297-1299).
+    fn field_exists<'py>(
+        slf: &Bound<'py, Self>,
+        py: Python<'py>,
+        dt: Bound<'py, PyAny>,
+        fn_: Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let filters = PyDict::new(py);
+        filters.set_item("fieldname", fn_)?;
+        filters.set_item("parent", dt)?;
+        slf.call_method1("exists", ("DocField", filters))
+    }
+
+    /// `a_row_exists` (database.py:1311-1313).
+    fn a_row_exists<'py>(&self, py: Python<'py>, doctype: &str) -> PyResult<Bound<'py, PyAny>> {
+        let kwargs = PyDict::new(py);
+        kwargs.set_item("limit", 1)?;
+        kwargs.set_item("order_by", py.None())?;
+        kwargs.set_item("as_list", true)?;
+        py.import("frappe")?
+            .getattr("get_all")?
+            .call((doctype,), Some(&kwargs))
     }
 
     /// `get_tables(cached=True)` (mysqlclient.py:497-515).
@@ -1689,6 +1869,49 @@ impl Database {
 
 /// The `Database` bound to the current Python context (`frappe.local.db`).
 /// `frappe.local.db` when it is a Database, else None.
+/// `get_values`' arguments from a Python call (database.py:538-640).
+#[allow(clippy::too_many_arguments)]
+fn values_args<'py>(
+    py: Python<'py>,
+    doctype: String,
+    filters: Option<Bound<'py, PyAny>>,
+    fieldname: Option<Bound<'py, PyAny>>,
+    ignore: engine::Truth,
+    as_dict: engine::Truth,
+    debug: engine::Truth,
+    order_by: engine::OrderArg,
+    update: Option<Bound<'py, PyAny>>,
+    cache: engine::Truth,
+    for_update: engine::Truth,
+    run: engine::Truth,
+    pluck: engine::Truth,
+    distinct: engine::Truth,
+    limit: Option<Bound<'py, PyAny>>,
+    skip_locked: engine::Truth,
+    wait: engine::Truth,
+) -> PyResult<engine::Values<'py>> {
+    let mut v = engine::Values::default_for(py);
+    v.doctype = doctype;
+    v.filters = filters;
+    if let Some(f) = fieldname {
+        v.fieldname = f;
+    }
+    v.ignore = ignore.0;
+    v.as_dict = as_dict.0;
+    v.debug = debug.0;
+    v.order_by = order_by.resolve(py);
+    v.update = update;
+    v.cache = cache.0;
+    v.for_update = for_update.0;
+    v.run = run.0;
+    v.pluck = pluck.0;
+    v.distinct = distinct.0;
+    v.limit = limit;
+    v.skip_locked = skip_locked.0;
+    v.wait = wait.0;
+    Ok(v)
+}
+
 pub(crate) fn current_db_opt<'py>(py: Python<'py>) -> PyResult<Option<Bound<'py, Database>>> {
     let db = py.import("frappe")?.getattr("local")?.getattr_opt("db")?;
     Ok(db.and_then(|d| d.cast_into::<Database>().ok()))
@@ -1755,7 +1978,7 @@ fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     doc::register(module)?;
     site::register(module)?;
     delete::register(module)?;
-    query::register(module)?;
+    engine::register(module)?;
     serve::register(module)?;
     jobs::register(module)?;
     trace::register(module)?;

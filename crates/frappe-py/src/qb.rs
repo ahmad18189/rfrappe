@@ -575,9 +575,12 @@ fn qb_execute_query<'py>(
         && child_queries.is_instance_of::<PyList>()
         && result.is_truthy()?
     {
-        return Err(not_built(
-            "child queries of the query engine (utils.py:157-160, batch 2b)",
-        ));
+        crate::engine::execute_child_queries(py, &child_queries, &result)?;
+        if dt.as_ref().is_some_and(|d| d.is_truthy().unwrap_or(false)) {
+            return Err(not_built(
+                "masking child query fields (utils.py:180-197, permission slice)",
+            ));
+        }
     }
     let has_fields = match &fields {
         Some(f) => f.is_truthy()?,
@@ -588,7 +591,7 @@ fn qb_execute_query<'py>(
         && has_fields
     {
         return Err(not_built(
-            "masking the query engine's fields (utils.py:162-166, batch 2b)",
+            "masking the query engine's fields (utils.py:162-166, permission slice)",
         ));
     }
     let pluck = match kwargs.get_item("pluck")? {
@@ -615,6 +618,20 @@ fn qb_execute_query<'py>(
         }
     }
     Ok(result)
+}
+
+/// `EscapedLikeCriterion.get_sql` (query.py:70-71).
+#[pyfunction]
+fn qb_escaped_like_sql<'py>(
+    py: Python<'py>,
+    criterion: Bound<'py, PyAny>,
+    kwargs: Bound<'py, PyDict>,
+) -> PyResult<String> {
+    let _ = py;
+    let sql: String = criterion
+        .call_method("get_sql", (), Some(&kwargs))?
+        .extract()?;
+    Ok(format!("{sql} ESCAPE '!'"))
 }
 
 /// `_aggregate` (functions.py:389-395): through the query engine (batch 2b).
@@ -1092,6 +1109,7 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(qb_cast_init, module)?)?;
     module.add_function(wrap_pyfunction!(qb_cast_special_params_sql, module)?)?;
     module.add_function(wrap_pyfunction!(qb_not_for_mariadb, module)?)?;
+    module.add_function(wrap_pyfunction!(qb_escaped_like_sql, module)?)?;
 
     let ops = PyModule::new(py, "operator_map")?;
     ops.add_function(wrap_pyfunction!(like, &ops)?)?;

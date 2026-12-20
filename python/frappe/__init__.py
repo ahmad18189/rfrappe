@@ -539,27 +539,24 @@ def get_meta(doctype, cached=True):
 	return Meta(doctype)
 
 
-def get_all(doctype, *args, **kwargs):
-	"""frappe:frappe/__init__.py:1405-1427 over the arguments of `DatabaseQuery.execute`
-	(frappe:frappe/model/qb_query.py:113-146) that RFrappe builds; any other fails visibly."""
-	names = ("fields", "filters")
-	for key, value in zip(names, args, strict=False):
-		kwargs[key] = value
-	if len(args) > len(names):
-		raise NotImplementedError("frappe.get_all with more than two positional arguments is not built in RFrappe yet")
-	known = {"fields", "filters", "pluck", "order_by", "limit", "limit_page_length", "ignore_permissions"}
-	if unknown := set(kwargs) - known:
-		raise NotImplementedError(f"frappe.get_all arguments {sorted(unknown)} are not built in RFrappe yet")
-	kwargs.pop("ignore_permissions", None)
-	if isinstance(kwargs.get("fields"), dict | str) and isinstance(kwargs.get("filters"), list | tuple):
-		kwargs["fields"], kwargs["filters"] = kwargs["filters"], kwargs["fields"]
-	if not kwargs.get("limit_page_length"):
-		kwargs.pop("limit_page_length", None)
-	return _core.get_all(doctype, **kwargs)
-
-
 def get_list(doctype, *args, **kwargs):
-	raise NotImplementedError("frappe.get_list (permission-filtered queries) is not built in RFrappe yet")
+	"""frappe:frappe/__init__.py:1382-1402: `DatabaseQuery`, which is Rust's (decision 0006)."""
+	import frappe.model.qb_query
+
+	return frappe.model.qb_query.DatabaseQuery(doctype).execute(*args, **kwargs)
+
+
+def get_all(doctype, *args, **kwargs):
+	"""frappe:frappe/__init__.py:1405-1427."""
+	kwargs["ignore_permissions"] = True
+	if "limit_page_length" not in kwargs:
+		kwargs["limit_page_length"] = 0
+	return get_list(doctype, *args, **kwargs)
+
+
+def is_table(doctype: str) -> bool:
+	"""frappe:frappe/__init__.py:709-716."""
+	return _core.is_table(doctype)
 
 
 def get_value(*args, **kwargs):

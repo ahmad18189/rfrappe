@@ -1,0 +1,11 @@
+#!/usr/bin/env python3
+"""tools/query-diff: tools/db-diff over tools/query_corpus.py (BOT-03 batch 2b, decision 0006).
+
+Usage: query-diff --stock-python P --rfrappe-python R --out DIR [--bench B]
+"""
+
+import os
+import sys
+
+here = os.path.dirname(os.path.abspath(__file__))
+os.execv(sys.executable, [sys.executable, os.path.join(here, "db-diff"), "--corpus", "query_corpus", *sys.argv[1:]])

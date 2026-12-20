@@ -16,6 +16,7 @@ pub mod naming;
 pub mod password;
 pub mod perm;
 pub mod predicates;
+pub mod query;
 pub mod records;
 pub mod schema;
 pub mod serve;

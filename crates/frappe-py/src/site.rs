@@ -30,6 +30,9 @@ type Hooks = Arc<Vec<(HookValue, HookValue)>>;
 type MetaCache = HashMap<(String, String), Arc<Loaded>>;
 
 static META: LazyLock<Mutex<MetaCache>> = LazyLock::new(Default::default);
+/// The `metadata_version` each site's `META` entries were loaded under.
+static META_VERSION: LazyLock<Mutex<HashMap<String, Option<String>>>> =
+    LazyLock::new(Default::default);
 static HOOKS: LazyLock<Mutex<HashMap<String, (Hooks, Hooks)>>> = LazyLock::new(Default::default);
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -211,19 +214,25 @@ impl<'py> Ctx<'py> {
     /// Metadata lookup (ARC-01): `frappe.get_meta`, built from the stored rows and cached per
     /// site (frappe:frappe/model/meta.py:68-89).
     pub fn loaded(&self, doctype: &str) -> PyResult<Arc<Loaded>> {
+        self.check_metadata_version()?;
         let key = (self.site.clone(), doctype.to_string());
         if let Some(hit) = lock(&META).get(&key).cloned() {
             return Ok(hit);
         }
         self.note(|| format!("[meta] rust:site::Ctx::loaded {doctype} from tabDocType, tabDocField and tabDocPerm; no Python callback"));
-        let rows = self.sql_dicts(
-            "select * from `tabDocType` where `name`=%s",
-            vec![self.s(doctype)],
-        )?;
-        let Some(row) = rows.first() else {
+        // The DocType row as stock's document loader reads it: `frappe.db.get_value("DocType",
+        // name, "*", as_dict=1)` through the query engine (frappe:frappe/model/document.py:
+        // load_from_db, frappe:frappe/database/database.py:538).
+        let mut v = crate::engine::Values::default_for(self.py);
+        v.doctype = "DocType".into();
+        v.filters = Some(self.s(doctype));
+        v.fieldname = self.s("*");
+        v.as_dict = true;
+        let row = crate::engine::get_value(self.py, v)?;
+        if row.is_none() {
             return Err(self.throw(&format!("DocType {doctype} not found"), "DoesNotExistError"));
-        };
-        let row = dict_to_json(row);
+        }
+        let row = dict_to_json(row.cast::<PyDict>()?);
         let fields: Vec<_> = self
             .sql_dicts(
                 "select * from `tabDocField` where `parent`=%s and `parenttype`='DocType' and `parentfield`='fields' order by `idx`",
@@ -280,6 +289,54 @@ impl<'py> Ctx<'py> {
         });
         lock(&META).insert(key, loaded.clone());
         Ok(loaded)
+    }
+
+    /// Meta invalidation, once per request (`frappe.local`). Stock's per-process copy of
+    /// `doctype_meta::{doctype}` is dropped by Redis client tracking when another process deletes
+    /// the key (frappe:frappe/utils/redis_wrapper.py:483-502, 662-698); every path that does so,
+    /// `clear_cache(doctype=...)` (Custom Field, Property Setter, DocType saves, migrate) and the
+    /// site-wide `clear_cache()`, also sets a new `metadata_version`
+    /// (frappe:frappe/cache_manager.py:297-319, 342-345). RFrappe never writes `doctype_meta::*`
+    /// (decision 0005), so it reads `metadata_version` at a request's first meta lookup and drops
+    /// the site's `META` entries when it changed. Coarser than stock (all doctypes of the site,
+    /// not one), never staler than one request.
+    fn check_metadata_version(&self) -> PyResult<()> {
+        let local = self.frappe.getattr("local")?;
+        if local
+            .getattr_opt("rfrappe_metadata_version_checked")?
+            .is_some_and(|v| v.is_truthy().unwrap_or(false))
+        {
+            return Ok(());
+        }
+        let current: Option<String> = match crate::cache::get_shared(self.py, "metadata_version")? {
+            Some(v) if !v.is_none() => Some(v.str()?.to_string()),
+            _ => None,
+        };
+        let stale = {
+            let mut versions = lock(&META_VERSION);
+            let seen = versions.insert(self.site.clone(), current.clone());
+            matches!(seen, Some(old) if old != current)
+        };
+        if stale {
+            self.note(|| "[meta] metadata_version changed: dropping this site's metas".to_string());
+            let dropped: Vec<_> = {
+                let mut meta = lock(&META);
+                let keys: Vec<_> = meta.keys().filter(|k| k.0 == self.site).cloned().collect();
+                keys.into_iter().filter_map(|k| meta.remove(&k)).collect()
+            };
+            drop(dropped);
+        }
+        local.setattr("rfrappe_metadata_version_checked", true)?;
+        Ok(())
+    }
+
+    /// The meta if this process has already loaded it: the Rust side of stock's
+    /// `client_cache.get_value(f"doctype_meta::{doctype}")` hit test (query.py:1979).
+    pub fn meta_if_loaded(&self, doctype: &str) -> PyResult<Option<Arc<Loaded>>> {
+        self.check_metadata_version()?;
+        Ok(lock(&META)
+            .get(&(self.site.clone(), doctype.to_string()))
+            .cloned())
     }
 
     pub fn meta(&self, doctype: &str) -> PyResult<Arc<Loaded>> {

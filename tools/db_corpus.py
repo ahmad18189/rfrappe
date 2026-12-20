@@ -56,10 +56,12 @@ class TimestampDiff(Function):
 # Warmed before the cases, outside the compared windows (recorded in
 # docs/catalog/batch-2a-deviations.txt): the user's time format, which reads the Language
 # document (stock: client_cache.get_doc and the document loader), and System Settings, which stock
-# keeps in the shared cache and RFrappe reads once per process.
+# keeps in the shared cache and RFrappe reads once per process; and the Currency meta, which
+# stock keeps in the shared cache and RFrappe per process (batch-2b-deviations.txt, 6).
 WARM = '''
 frappe.qb.from_(ToDo).select(ToDo.name).where(ToDo.role == datetime.time(9, 30)).walk()
 OPERATOR_MAP["timespan"](ToDo.date, "last week")
+frappe.get_meta("Currency")
 '''
 
 # Run before a case, outside its window, before FORGET: the case's own call, so that only the
@@ -67,7 +69,6 @@ OPERATOR_MAP["timespan"](ToDo.date, "last week")
 SETUP = {
 	# the warm path, explicitly: both parents read once, so both are in the shared cache
 	"get_default parent": "(frappe.db.get_default('desktop:home_page', 'Administrator'), frappe.db.get_default('x', 'No Such Parent'))",
-	"cold defaults: fmt_money money_in_words": "(frappe.utils.fmt_money(1234.5), frappe.utils.money_in_words(1234.5), frappe.utils.fmt_money(10, currency='INR'))",
 }
 
 # Shared client-cache keys a case drops before it runs (outside the window), on both sides.

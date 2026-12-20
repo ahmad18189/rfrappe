@@ -1,0 +1,39 @@
+Batch 2b (query engine, decision 0006): what is not built, and what tools/query-diff warms.
+
+Not built; each fails visibly with NotImplementedError naming the stock lines:
+1. Permissions in the engine: ignore_permissions=False (check_select_permission, field
+   permissions, user permissions, permission_query_conditions and match conditions, shares;
+   frappe:frappe/database/query.py:1059-1185, 1499-1914), so frappe.get_list with its default
+   ignore_permissions=False, Engine.get_user_permission_conditions, Engine.build_match_conditions,
+   Engine.build_filter_conditions(ignore_permissions=False), and masking in execute_query
+   (frappe:frappe/query_builder/utils.py:162-197). The decision 0006 probes "get_list with a
+   child-table filter and a child field" and "get_user_permission_conditions combined with &"
+   are in tools/query_corpus.py and report NotImplementedError until this is built. The
+   restricted-user (m5-clerk) runs with permissions applied are not in the corpus yet: they come
+   with the permission slice. The corpus's one m5-clerk case runs get_all and db.get_value, which
+   pass ignore_permissions=True and never reach permission code.
+2. A `between` filter given as a string (get_between_date_filter, query.py:709-716); the
+   filters_config hook's get_additional_filter_field (query.py:636-643) when a hook defines one.
+3. DatabaseQuery on a virtual DocType (qb_query.py:124-152, 308-374) and save_user_settings
+   (qb_query.py:239-306).
+4. frappe.db.get_descendants (needs frappe.utils.nestedset), frappe.db.set_default (needs
+   frappe.defaults.set_default) and frappe.db.updatedb (schema sync): not built in this batch.
+5. Postgres and SQLite branches of the engine (no pair uses them).
+
+Comparison notes:
+6. A fresh RFrappe process sends its own meta-loader SELECTs for a DocType's children, Custom
+   DocPerm, Custom Field and Property Setter where a warm stock worker sends none (stock keeps the
+   meta in the shared cache across processes, RFrappe per process); the loader's text after the
+   DocType row is also still RFrappe's. tools/db-diff and tools/query-diff warm the metas their
+   cases read, outside the windows, for that reason.
+   Meta invalidation: RFrappe reads `metadata_version` at a request's first meta lookup and drops
+   the site's metas when it changed (every stock path that deletes doctype_meta::X also resets it,
+   frappe:frappe/cache_manager.py:297-319, 342-345); tools/meta-invalidation checks it against a
+   stock worker. Stock drops one doctype's entry, RFrappe the whole site's.
+7. tools/query-diff loads the metas its cases read in WARM, outside the windows: stock keeps a
+   DocType's meta in the shared cache across processes, RFrappe per process, and the meta loader's
+   statements after the DocType row (children, Custom DocPerm, Custom Field, Property Setter) are
+   still RFrappe's text. The DocType row itself is now read through the engine, as stock's
+   document loader reads it, so a missing DocType gives stock's statement exactly.
+8. `_is_field_nullable` (query.py:1972-1995) reads the meta only when stock's client cache has
+   `doctype_meta::{doctype}`; RFrappe's equivalent test is "this process has loaded the meta".

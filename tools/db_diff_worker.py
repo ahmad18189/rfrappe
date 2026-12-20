@@ -22,7 +22,9 @@ import traceback
 import frappe
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import db_corpus as C  # noqa: E402
+import importlib  # noqa: E402
+
+C = importlib.import_module(os.environ.get("DB_DIFF_CORPUS", "db_corpus"))
 
 SITE, OUT = sys.argv[1], sys.argv[2]
 ADDRESS = re.compile(r" at 0x[0-9a-f]+")

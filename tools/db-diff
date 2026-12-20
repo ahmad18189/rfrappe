@@ -118,12 +118,14 @@ def main():
 	p.add_argument("--stock-python", required=True)
 	p.add_argument("--rfrappe-python", required=True)
 	p.add_argument("--out", required=True)
+	p.add_argument("--corpus", default="db_corpus", help="corpus module in tools/ (query-diff: query_corpus)")
 	a = p.parse_args()
 	os.makedirs(a.out, exist_ok=True)
 	root = root_connection()
 	qa = os.path.join(a.bench, "apps", "qa_m5")
-	stock = run(root, a.stock_python, "m5a.localhost", a.bench, os.path.join(a.out, "stock.json"), {})
-	rf = run(root, a.rfrappe_python, "m5b.localhost", a.bench, os.path.join(a.out, "rfrappe.json"), {"PYTHONPATH": qa})
+	corpus = {"DB_DIFF_CORPUS": a.corpus}
+	stock = run(root, a.stock_python, "m5a.localhost", a.bench, os.path.join(a.out, "stock.json"), corpus)
+	rf = run(root, a.rfrappe_python, "m5b.localhost", a.bench, os.path.join(a.out, "rfrappe.json"), {"PYTHONPATH": qa} | corpus)
 	print(f"stock:   {stock['frappe']}")
 	print(f"rfrappe: {rf['frappe']}")
 	if len(stock["records"]) != len(rf["records"]):

@@ -24,6 +24,9 @@ type R<'py> = PyResult<Bound<'py, PyAny>>;
 /// `SQL_ITERATOR_BATCH_SIZE` (database.py:78).
 const SQL_ITERATOR_BATCH_SIZE: usize = 1000;
 
+/// `DefaultOrderBy` (frappe:frappe/database/utils.py:20).
+pub(crate) const DEFAULT_ORDER_BY: &str = "KEEP_DEFAULT_ORDERING";
+
 pub(crate) fn not_built(what: &str) -> PyErr {
     PyNotImplementedError::new_err(format!("{what} is not implemented in RFrappe yet"))
 }
