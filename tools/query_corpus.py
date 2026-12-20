@@ -8,12 +8,50 @@ Run as Administrator. The metas the cases read are loaded in WARM, outside the w
 them in the shared cache across processes, RFrappe per process, and the meta loader's own
 statements are not this corpus's subject (docs/catalog/batch-2b-deviations.txt). Cases with permissions applied are marked `perm`; they are expected to fail
 visibly until the permission slice is built.
+
+Batch 3 (permissions): the `perm ` cases below run on qa_m5's permission fixture
+(tools/perm_fixture.py) as Administrator, as m5-clerk@example.com (role M5 Clerk) and as Guest.
+WARM runs each permission path once per user, so the shared caches (roles, user_permissions,
+server_script_map) and the per-process ones (the Permission Type map, the metas) are warm on
+both sides before the windows. Documents for the doc-level checks are loaded in SETUP: stock's
+get_lazy_doc and RFrappe's eager get_doc read child rows differently (batch-3-deviations.txt).
+Strict user permissions are switched on and off through frappe.local.system_settings, the object
+both sides read the setting from, so nothing is written; the last strict case restores it.
 """
 
 from db_corpus import DUPLICATE, LOCK_WAIT, PRELUDE, SCRATCH  # noqa: F401
 
 PRELUDE = PRELUDE + '''
 from frappe.database.query import Engine
+import frappe.permissions
+import frappe.share
+import frappe.desk.reportview
+import frappe.model.utils.mask
+from frappe.model import get_permitted_fields
+from frappe.core.doctype.user_permission.user_permission import get_user_permissions, get_permitted_documents
+
+CLERK = "m5-clerk@example.com"
+RIGHTS = ("select", "read", "write", "create", "delete", "submit", "cancel", "amend", "print", "email", "report", "import", "export", "share")
+
+
+def as_user(user, fn):
+	frappe.set_user(user)
+	try:
+		return fn()
+	finally:
+		frappe.set_user("Administrator")
+
+
+def clerk(fn):
+	return as_user(CLERK, fn)
+
+
+def guest(fn):
+	return as_user("Guest", fn)
+
+
+def perms_of(rows):
+	return sorted((p.parent, p.role, p.permlevel, p.read, p.write, p.select, p.if_owner) for p in rows)
 '''
 
 WARM = '''
@@ -24,9 +62,47 @@ for _dt in ("ToDo", "User", "User Role Profile", "Has Role", "Role", "System Set
 # table_columns::tabToDo is per site; a stock clear_cache(doctype="ToDo") on one site only (as
 # tools/meta-invalidation does on m5b) must not make case "get_all comment count" differ.
 frappe.db.get_table_columns("ToDo")
+# Batch 3: every permission path once per user (see the module docstring).
+for _dt in ("M5 Perm Doc", "M5 Perm Item", "M5 Perm Ref", "M5 Owner Doc", "M5 Select Doc", "M5 Note", "DocShare", "User Permission", "Custom DocPerm", "DocPerm",
+		"Permission Type", "Server Script"):
+	frappe.get_meta(_dt)
+frappe.get_meta("Print Settings")
+frappe.get_meta("Translation")
+frappe.is_table("M5 Perm Item")
+import frappe.core.doctype.permission_type.permission_type
+frappe.core.doctype.permission_type.permission_type.get_doctype_ptype_map()
+for _u in ("Administrator", CLERK, "Guest"):
+	frappe.get_roles(_u)
+	get_user_permissions(_u)
+	for _dt in ("M5 Perm Doc", "M5 Owner Doc", "M5 Select Doc", "M5 Perm Ref", "ToDo", "User"):
+		try:
+			as_user(_u, lambda: frappe.get_list(_dt, limit=1))
+		except Exception:
+			frappe.db.rollback()
 '''
 
-SETUP = {}
+_LOAD_DOCS = '''
+D = {n: frappe.get_doc("M5 Perm Doc", n) for n in ("d-a", "d-b", "d-c", "d-empty", "pq-hidden", "hp-denied")}
+O = {n: frappe.get_doc("M5 Owner Doc", n) for n in ("own-clerk", "own-admin", "own-other", "own-hidden")}
+'''
+_STRICT_ON = '''
+frappe.get_system_settings("apply_strict_user_permissions")
+_strict_before = frappe.local.system_settings.get("apply_strict_user_permissions")
+frappe.local.system_settings.apply_strict_user_permissions = 1
+'''
+SETUP = {
+	# An earlier case drops frappe.local.system_settings; its reload is not this corpus's subject.
+	"perm clerk get_list default": 'frappe.get_system_settings("apply_strict_user_permissions")',
+	"perm doc-level has_permission clerk": _LOAD_DOCS,
+	"perm strict on get_list clerk": _STRICT_ON,
+	# is_system_user reads get_cached_value("User", ...): warm it outside the window.
+	"perm get_roles": "frappe.permissions.is_system_user(CLERK)",
+	"perm strict restore": "frappe.local.system_settings.apply_strict_user_permissions = _strict_before",
+	# Stock's get_controller reads the DocType row once per process (not this case's subject).
+	"new_doc empty defaults": 'frappe.new_doc("M5 Select Doc")',
+	# The loader runs again (outside the window), so the types are its output.
+	"settings get_system_settings types": 'frappe.local.system_settings = None; frappe.get_system_settings("language")',
+}
 FORGET = {"is_table cold": ["is_table"]}
 
 Q = "frappe.qb.get_query"
@@ -210,4 +286,94 @@ CASES = [
 	# decision 0006 probe: Engine().get_user_permission_conditions(...) combined with &
 	("perm user permission conditions &", 'e = Engine(); e.get_query("ToDo"); cs = e.get_user_permission_conditions("ToDo", e.table); frappe.qb.from_(ToDo).select(ToDo.name).where(Criterion.all(cs) & (ToDo.status == "Open"))', "walk"),
 	("perm build_match_conditions", 'e = Engine(); e.get_query("ToDo", db_query_compat=True); e.build_match_conditions()', "run"),
+	# ---- batch 3: the permission fixture (tools/perm_fixture.py) ---------------------------------
+	("perm clerk get_list default", 'clerk(lambda: frappe.get_list("M5 Perm Doc"))', "run"),
+	("perm clerk get_list fields permlevel and masked", 'clerk(lambda: frappe.get_list("M5 Perm Doc", fields=["name", "title", "secret", "phone", "email_addr", "due", "amount"], order_by="name"))', "run"),
+	("perm clerk get_list star", 'clerk(lambda: frappe.get_list("M5 Perm Doc", fields=["*"], order_by="name"))', "run"),
+	("perm clerk get_list filters or_filters order limit", 'clerk(lambda: frappe.get_list("M5 Perm Doc", fields=["name", "amount"], filters={"amount": [">", 5]}, or_filters=[["title", "like", "d-%"], ["ref", "=", "ref-a"]], order_by="amount desc", limit=3))', "run"),
+	("perm clerk get_list filter on permlevel 1", 'clerk(lambda: frappe.get_list("M5 Perm Doc", filters={"secret": "s-a"}))', "run"),
+	("perm clerk get_list order by permlevel 1", 'clerk(lambda: frappe.get_list("M5 Perm Doc", order_by="secret"))', "run"),
+	("perm clerk get_list child fields", 'clerk(lambda: frappe.get_list("M5 Perm Doc", fields=["name", "lines.item", "lines.code"], order_by="name"))', "run"),
+	("perm clerk get_list child doctype filter", 'clerk(lambda: frappe.get_list("M5 Perm Doc", filters=[["M5 Perm Item", "item", "=", "i1"]], fields=["name"]))', "run"),
+	("perm clerk get_list child query masked", 'clerk(lambda: frappe.get_list("M5 Perm Doc", fields=["name", {"lines": ["item", "code", "ref"]}], order_by="name"))', "run"),
+	("perm clerk get_list as_list masked", 'clerk(lambda: frappe.get_list("M5 Perm Doc", fields=["name", "phone", "email_addr"], order_by="name", as_list=True))', "run"),
+	("perm clerk get_list pluck masked", 'clerk(lambda: frappe.get_list("M5 Perm Doc", pluck="phone", order_by="name"))', "run"),
+	("perm clerk get_list link field", 'clerk(lambda: frappe.get_list("M5 Perm Doc", fields=["name", "ref.title", "other_ref.title as o"], order_by="name"))', "run"),
+	("perm clerk get_list custom docperm", 'clerk(lambda: frappe.get_list("M5 Perm Ref", fields=["name", "title"], order_by="name"))', "run"),
+	("perm clerk get_list if_owner shared pq term", 'clerk(lambda: frappe.get_list("M5 Owner Doc", fields=["name", "title", "owner"], order_by="name"))', "run"),
+	("perm clerk get_list select only", 'clerk(lambda: frappe.get_list("M5 Select Doc", fields=["name", "code", "hidden"], order_by="name"))', "run"),
+	("perm clerk get_list select only filter", 'clerk(lambda: frappe.get_list("M5 Select Doc", fields=["name"], filters={"hidden": "H30"}))', "run"),
+	("perm clerk get_list select only star", 'clerk(lambda: frappe.get_list("M5 Select Doc", fields=["*"], order_by="name"))', "run"),
+	("perm clerk get_list no permission", 'clerk(lambda: frappe.get_list("Server Script"))', "run"),
+	("perm clerk get_list User", 'clerk(lambda: frappe.get_list("User", fields=["name"], order_by="name"))', "run"),
+	("perm clerk get_list ToDo", 'clerk(lambda: frappe.get_list("ToDo", fields=["name"]))', "run"),
+	("perm guest get_list", 'guest(lambda: frappe.get_list("M5 Perm Doc"))', "run"),
+	("perm guest get_list Role", 'guest(lambda: frappe.get_list("Role", fields=["name"], limit=2))', "run"),
+	("perm admin get_list unmasked", 'frappe.get_list("M5 Perm Doc", fields=["name", "phone", "email_addr", "due", "secret", {"lines": ["code"]}], order_by="name")', "run"),
+	("perm clerk db.get_list", 'clerk(lambda: frappe.db.get_list("M5 Perm Doc", fields=["name", "amount"], order_by="name"))', "run"),
+	("perm clerk qb get_query masked", 'clerk(lambda: frappe.qb.get_query("M5 Perm Doc", fields=["name", "phone"], order_by="name", ignore_permissions=False))', "both"),
+	("perm clerk qb get_query child with parent", 'clerk(lambda: frappe.qb.get_query("M5 Perm Item", fields=["item", "code"], parent_doctype="M5 Perm Doc", order_by="item", ignore_permissions=False))', "both"),
+	("perm clerk qb get_query child without parent", 'clerk(lambda: frappe.qb.get_query("M5 Perm Item", ignore_permissions=False))', "walk"),
+	("perm clerk qb get_query link join", 'clerk(lambda: frappe.qb.get_query("M5 Perm Doc", fields=["name", "ref.title"], filters={"ref.title": ["like", "%"]}, ignore_permissions=False))', "both"),
+	("perm clerk qb ToDo", 'clerk(lambda: frappe.qb.get_query("ToDo", ignore_permissions=False))', "walk"),
+	("perm clerk user permission conditions &", 'e = Engine(); e.get_query("M5 Perm Doc", user=CLERK); cs = e.get_user_permission_conditions("M5 Perm Doc", e.table); frappe.qb.from_(e.table).select(e.table.name).where(Criterion.all(cs) & (e.table.amount > 5))', "both"),
+	("perm clerk user permission conditions reference", 'e = Engine(); e.get_query("M5 Perm Ref", user=CLERK, reference_doctype="M5 Perm Doc"); cs = e.get_user_permission_conditions("M5 Perm Ref", e.table); frappe.qb.from_(e.table).select(e.table.name).where(Criterion.all(cs))', "walk"),
+	("perm clerk user permission conditions default", 'e = Engine(); clerk(lambda: e.get_query("M5 Perm Doc", ignore_permissions=False)); frappe.qb.from_(e.table).select(e.table.name).where(Criterion.all(e.get_user_permission_conditions()))', "walk"),
+	("perm user permission conditions no permission_doctype", 'e = Engine(); e.get_query("M5 Perm Doc", user=CLERK); e.get_user_permission_conditions()', "run"),
+	("perm clerk build_match_conditions", 'frappe.desk.reportview.build_match_conditions("M5 Perm Doc", user=CLERK)', "run"),
+	("perm clerk build_match_conditions list", 'frappe.desk.reportview.build_match_conditions("M5 Perm Doc", user=CLERK, as_condition=False)', "run"),
+	("perm clerk build_match_conditions owner", 'clerk(lambda: frappe.build_match_conditions("M5 Owner Doc"))', "run"),
+	("perm clerk get_match_cond", 'clerk(lambda: frappe.desk.reportview.get_match_cond("M5 Perm Doc"))', "run"),
+	("perm clerk build_filter_conditions", 'cs = []; e = Engine(); clerk(lambda: e.get_query("M5 Perm Doc", ignore_permissions=False, db_query_compat=True)); clerk(lambda: e.build_filter_conditions([["M5 Perm Doc", "secret", "=", "x"]], cs)); cs', "run"),
+	("perm clerk build_filter_conditions ignore", 'cs = []; e = Engine(); clerk(lambda: e.get_query("M5 Perm Doc", ignore_permissions=False, db_query_compat=True)); e.build_filter_conditions([["M5 Perm Doc", "secret", "=", "x"]], cs, ignore_permissions=True); cs', "run"),
+	("perm clerk doctype-level has_permission", '{dt: [frappe.has_permission(dt, p, user=CLERK) for p in RIGHTS] for dt in ("M5 Perm Doc", "M5 Owner Doc", "M5 Select Doc", "M5 Perm Ref", "Role", "ToDo", "User")}', "run"),
+	("perm guest doctype-level has_permission", '{dt: [frappe.has_permission(dt, p, user="Guest") for p in RIGHTS] for dt in ("M5 Perm Doc", "M5 Owner Doc", "Role")}', "run"),
+	("perm admin doctype-level has_permission", '[frappe.has_permission("M5 Perm Doc", p) for p in RIGHTS]', "run"),
+	("perm doc-level has_permission clerk", '{n: [frappe.has_permission("M5 Perm Doc", p, doc=d, user=CLERK) for p in ("read", "write", "select", "delete", "share", "print")] for n, d in D.items()}', "run"),
+	("perm doc-level has_permission owner", '{n: [frappe.has_permission("M5 Owner Doc", p, doc=d, user=CLERK) for p in ("read", "write", "create", "delete", "share")] for n, d in O.items()}', "run"),
+	("perm doc-level has_permission string doc", '[frappe.has_permission("M5 Owner Doc", "read", n, user=CLERK) for n in ("own-clerk", "own-admin", "own-other")]', "run"),
+	("perm doc-level has_permission doc first", '[frappe.permissions.has_permission(D["d-a"], user=CLERK), frappe.has_permission(doc=O["own-clerk"], user=CLERK)]', "run"),
+	("perm has_permission throw doc", 'clerk(lambda: frappe.has_permission("M5 Perm Doc", "read", doc=D["hp-denied"], throw=True))', "run"),
+	("perm has_permission throw user permission", 'clerk(lambda: frappe.has_permission("M5 Perm Doc", "read", doc=D["d-c"], throw=True))', "run"),
+	("perm has_permission throw doctype", 'clerk(lambda: frappe.has_permission("Role", "read", throw=True))', "run"),
+	("perm has_permission print_logs messages", 'clerk(lambda: [frappe.permissions.has_permission("M5 Perm Doc", "write", doc=D["d-b"]), frappe.permissions.has_permission("M5 Perm Doc", "submit")])', "run"),
+	("perm has_child_permission", '[frappe.has_permission("M5 Perm Item", "read", user=CLERK, parent_doctype="M5 Perm Doc"), frappe.has_permission("M5 Perm Item", "read", user=CLERK), frappe.has_permission("M5 Perm Item", "read", doc=D["d-a"].lines[0], user=CLERK), frappe.permissions.has_child_permission("M5 Perm Item", "read", user=CLERK, parent_doctype="M5 Owner Doc")]', "run"),
+	("perm get_role_permissions", '[frappe.permissions.get_role_permissions(dt, user=CLERK) for dt in ("M5 Perm Doc", "M5 Owner Doc", "M5 Select Doc", "M5 Perm Ref")] + [frappe.permissions.get_role_permissions(frappe.get_meta("M5 Owner Doc"), user=CLERK, is_owner=True), frappe.permissions.get_role_permissions("Role", user="Guest")]', "run"),
+	("perm get_doc_permissions", '[frappe.permissions.get_doc_permissions(d, user=CLERK) for d in (D["d-a"], D["d-c"], D["hp-denied"], O["own-clerk"], O["own-admin"])]', "run"),
+	("perm get_user_permissions", '[get_user_permissions(CLERK), get_user_permissions("Guest"), get_user_permissions("Administrator"), frappe.permissions.get_user_permissions(CLERK), clerk(lambda: get_permitted_documents("M5 Perm Ref"))]', "run"),
+	("perm get_roles", '[frappe.get_roles(CLERK), frappe.permissions.get_roles(CLERK, with_standard=False), frappe.get_roles("Guest"), frappe.permissions.get_doctype_roles("M5 Perm Doc"), frappe.permissions.is_system_user(CLERK)]', "run"),
+	("perm get_valid_perms", '[perms_of(frappe.permissions.get_valid_perms("M5 Perm Ref", user=CLERK)), perms_of(frappe.permissions.get_valid_perms("M5 Perm Doc", user=CLERK)), perms_of(frappe.permissions.get_valid_perms(user=CLERK))]', "run"),
+	("perm get_rights", '[frappe.permissions.get_rights("M5 Perm Doc"), frappe.permissions.allow_everything("M5 Perm Doc"), frappe.permissions.get_doctypes_with_custom_docperms()]', "run"),
+	("perm get_shared", '[frappe.share.get_shared("M5 Owner Doc", CLERK), frappe.share.get_shared("M5 Perm Doc", CLERK, rights=["write"]), frappe.share.get_shared("M5 Perm Doc", "Guest"), clerk(lambda: frappe.share.get_shared("M5 Perm Doc", filters=[["share_name", "=", "d-c"]], limit=1))]', "run"),
+	("perm get_permitted_fields", '[get_permitted_fields("M5 Perm Doc", user=CLERK), get_permitted_fields("M5 Perm Item", parenttype="M5 Perm Doc", user=CLERK), get_permitted_fields("M5 Perm Item", user=CLERK), get_permitted_fields("M5 Select Doc", user=CLERK), get_permitted_fields("M5 Perm Doc"), get_permitted_fields("User", user=CLERK)]', "run"),
+	("perm masked fields", 'clerk(lambda: [[(f.fieldname, f.mask_readonly) for f in frappe.get_meta(dt).get_masked_fields(**kw)] for dt, kw in (("M5 Perm Doc", {}), ("M5 Perm Item", {"parenttype": "M5 Perm Doc"}))]) + [frappe.get_meta("M5 Perm Doc").get_masked_fields(), clerk(lambda: frappe.get_meta("M5 Perm Doc").get_permlevel_access("mask"))]', "run"),
+	("perm mask_field_value", '[frappe.model.utils.mask.mask_field_value(frappe._dict(fieldtype=t, options=o), v) for t, o, v in (("Data", "Phone", "5551234567"), ("Data", "Phone", "12"), ("Data", "Email", "a@example.com"), ("Data", "Email", "nobody"), ("Date", None, "2026-01-02"), ("Time", None, "10:00"), ("Datetime", None, "x"), ("Int", None, 5), ("Data", None, ""), ("Data", None, None))]', "run"),
+	("perm mask results", 'm = [frappe._dict(fieldname="p", fieldtype="Data", options="Phone")]; [frappe.model.utils.mask.mask_dict_results([{"p": "5551234567", "q": 1}], m), frappe.model.utils.mask.mask_list_results([("x", "5551234567")], m, {"n": 0, "p": 1}), frappe.model.utils.mask.mask_pluck_results(["5551234567"], m, [frappe.qb.DocType("M5 Perm Doc").p])]', "run"),
+	("perm only_has_select_perm", '[frappe.only_has_select_perm(dt, user=CLERK) for dt in ("M5 Select Doc", "M5 Perm Doc", "Role")] + [frappe.only_has_select_perm("M5 Select Doc", ignore_permissions=True)]', "run"),
+	("perm permitted fieldnames and permlevel access", 'm = frappe.get_meta("M5 Perm Doc"); [m.get_permitted_fieldnames(user=CLERK), m.get_permitted_fieldnames(user=CLERK, permission_type="select"), m.get_permlevel_access("read", user=CLERK), m.get_permlevel_access("write"), frappe.get_meta("M5 Perm Item").get_permitted_fieldnames(parenttype="M5 Perm Doc", user=CLERK)]', "run"),
+	("perm strict on get_list clerk", 'clerk(lambda: frappe.get_list("M5 Perm Doc", fields=["name", "ref"], order_by="name"))', "run"),
+	("perm strict on has_permission", '[frappe.has_permission("M5 Perm Doc", "read", doc=D[n], user=CLERK) for n in ("d-a", "d-empty", "d-b")]', "run"),
+	("perm strict on qb", 'clerk(lambda: frappe.qb.get_query("M5 Perm Doc", ignore_permissions=False))', "walk"),
+	("perm strict restore", 'clerk(lambda: frappe.get_list("M5 Perm Doc", pluck="name", order_by="name"))', "run"),
+	# ---- batch 3, QA round 2 ---------------------------------------------------------------------
+	("perm has_permission throw write denial", 'clerk(lambda: frappe.has_permission("M5 Perm Doc", "write", D["d-a"], throw=True))', "run"),
+	("perm clerk get_list link target user permissions", 'clerk(lambda: frappe.get_list("M5 Perm Doc", fields=["name", "ref.title"], filters={"ref.title": ["is", "set"]}, order_by="name"))', "run"),
+	("perm clerk get_list ignore_user_permissions field", 'clerk(lambda: frappe.get_list("M5 Perm Doc", fields=["name", "other_ref"], filters={"other_ref": "ref-c"}, order_by="name"))', "run"),
+	# By name on a DocType with a table field: the clerk has User Permissions, so stock's
+	# has_user_permission reads the child rows too (get_all_children) and the statements match;
+	# for a user without any, get_lazy_doc would not (batch-3-deviations.txt, difference 1).
+	("perm has_permission by name with table field", '[frappe.has_permission("M5 Perm Doc", "read", n, user=CLERK) for n in ("d-b", "d-a")]', "run"),
+	("perm get_permitted_documents no user permissions", 'clerk(lambda: [get_permitted_documents("M5 Owner Doc"), get_permitted_documents("M5 Perm Ref")])', "run"),
+	("perm guest throw submit", 'guest(lambda: frappe.has_permission("M5 Perm Doc", "submit", throw=True))', "run"),
+	("perm guest throw cancel", 'guest(lambda: frappe.has_permission("M5 Perm Doc", "cancel", throw=True))', "run"),
+	("perm guest throw amend", 'guest(lambda: frappe.has_permission("M5 Perm Doc", "amend", throw=True))', "run"),
+	("perm share everyone", '[frappe.share.get_shared("M5 Owner Doc", "Guest"), frappe.share.get_shared("M5 Owner Doc", "Administrator"), frappe.has_permission("M5 Owner Doc", "read", O["own-other"], user=CLERK)]', "run"),
+	# ---- System Settings and Singles types (Document._fix_numeric_types, get_single_value) -------
+	("settings get_system_settings types", '{f.fieldname: type(frappe.get_system_settings(f.fieldname)).__name__ for f in frappe.get_meta("System Settings").fields if f.fieldtype in ("Check", "Int", "Data", "Select")}', "run"),
+	("settings get_system_settings values", '[frappe.get_system_settings(k) for k in ("apply_strict_user_permissions", "disable_document_sharing", "enable_scheduler", "allow_login_using_mobile_number", "password_reset_limit", "allow_consecutive_login_attempts", "session_expiry", "float_precision", "number_format")]', "run"),
+	("settings get_single_value types", '[frappe.db.get_single_value("System Settings", k, cache=False) for k in ("apply_strict_user_permissions", "password_reset_limit", "session_expiry", "float_precision")] + [frappe.db.get_single_value("Print Settings", "pdf_page_height", cache=False)]', "run"),
+	("settings get_singles_dict cast", '[{k: v for k, v in frappe.db.get_singles_dict("Print Settings", cast=c).items() if k in ("pdf_page_height", "font_size", "with_letterhead")} for c in (False, True)]', "run"),
+	# ---- meta: Custom Fields and sort_fields (frappe:frappe/model/meta.py:408-424, 547-626) --------
+	("meta custom fields sorted", '[(f.fieldname, f.idx, f.fieldtype, bool(f.get("is_custom_field"))) for f in frappe.get_meta("M5 Select Doc").fields]', "run"),
+	("new_doc empty defaults", 'd = frappe.new_doc("M5 Select Doc"); [d.get("cf_sel"), d.get("cf_mid"), d.get("cf_last"), d.get("title")]', "run"),
 ]

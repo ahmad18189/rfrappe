@@ -200,7 +200,7 @@ fn first_if_list<'py>(d: &Bound<'py, PyAny>) -> R<'py> {
     Ok(d.clone())
 }
 
-fn session_user(py: Python<'_>) -> PyResult<Option<String>> {
+pub(crate) fn session_user(py: Python<'_>) -> PyResult<Option<String>> {
     let session = local_opt(py, "session")?;
     match session {
         Some(sess) if sess.is_truthy()? => Ok(sess.getattr("user")?.extract().ok()),
@@ -229,39 +229,9 @@ pub(crate) fn get_defaults<'py>(py: Python<'py>, user: Option<String>) -> R<'py>
 }
 
 /// `get_user_permissions(user)` (frappe:frappe/core/doctype/user_permission/user_permission.py:
-/// 95-106): none for Administrator and Guest; else stock's `user_permissions` hash in Redis. On a
-/// miss, a user without User Permission rows has `{}`, stored as stock stores it; building the
-/// map of a user with rows is not built yet and fails visibly.
+/// 95-152), built in `permissions`.
 fn user_permissions<'py>(py: Python<'py>, user: &str) -> R<'py> {
-    if user.is_empty() || user == "Administrator" || user == "Guest" {
-        return Ok(PyDict::new(py).into_any());
-    }
-    if let Some(v) = crate::cache::hget(py, "user_permissions", user)? {
-        return Ok(v);
-    }
-    let ctx = Ctx::new(py)?;
-    let n: i64 = ctx
-        .sql(
-            "select count(*) from `tabUser Permission` where `user`=%s",
-            vec![ctx.s(user)],
-        )?
-        .get_item(0)?
-        .get_item(0)?
-        .extract()?;
-    if n > 0 {
-        return Err(not_built(
-            "the user permissions of a user with User Permission rows",
-            "frappe:frappe/core/doctype/user_permission/user_permission.py:108-160",
-        ));
-    }
-    // Stock stores `frappe._dict(out)` (frappe:frappe/core/doctype/user_permission/
-    // user_permission.py:145-146), so a stock worker loads the same type.
-    let out = py
-        .import("frappe.types.frappedict")?
-        .getattr("_dict")?
-        .call0()?;
-    crate::cache::hset(py, "user_permissions", user, &out)?;
-    Ok(out)
+    crate::permissions::get_user_permissions(py, Some(user))
 }
 
 /// `not_in_user_permission(key, value)` (frappe:frappe/defaults.py:86-97) for the session user.
@@ -315,9 +285,12 @@ pub(crate) fn cached_row<'py>(
         return Ok(Some(row));
     }
     let ctx = Ctx::new(py)?;
+    // Stock's text on a miss: Document.load_from_db's fast path
+    // (frappe:frappe/model/document.py:514-517). Stock then loads the child tables; RFrappe keeps
+    // only the parent row (batch-3-deviations.txt).
     let table = format!("tab{doctype}").replace('`', "``");
     let rows = ctx.sql_dicts(
-        &format!("select * from `{table}` where `name`=%s"),
+        &format!("SELECT * FROM `{table}` WHERE `name` = %s "),
         vec![name.clone()],
     )?;
     let Some(row) = rows.into_iter().next() else {

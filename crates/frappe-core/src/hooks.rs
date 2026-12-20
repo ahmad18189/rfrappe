@@ -236,7 +236,6 @@ pub const NOT_BUILT: &[&str] = &[
     "pdf_footer_html",
     "pdf_generator",
     "pdf_header_html",
-    "permission_query_conditions",
     "require_type_annotated_api_methods",
     "scheduler_events",
     "setup_wizard_exception",
@@ -334,6 +333,51 @@ const FRAPPE_DOCTYPE_EVENTS: &[(&str, &[(&str, &str)])] = &[
     ("DocType", &[("on_update", "frappe.cache_manager.build_domain_restricted_doctype_cache")]),
     ("Page", &[("on_update", "frappe.cache_manager.build_domain_restricted_page_cache")]),
     ("DocShare", &[("on_trash", "frappe.flow.doctype.flow_session.flow_session.on_share_removed")]),
+];
+
+/// `permission_query_conditions` of `frappe:frappe/hooks.py:140-172`. Only the handlers in
+/// `BUILT_PERMISSION_QUERY_CONDITIONS` are rebuilt (in `frappe-py`); the others fail visibly.
+const FRAPPE_PERMISSION_QUERY_CONDITIONS: &[(&str, &str)] = &[
+    ("Event", "frappe.desk.doctype.event.event.get_permission_query_conditions"),
+    ("ToDo", "frappe.desk.doctype.todo.todo.get_permission_query_conditions"),
+    ("User", "frappe.core.doctype.user.user.get_permission_query_conditions"),
+    ("Dashboard Settings", "frappe.desk.doctype.dashboard_settings.dashboard_settings.get_permission_query_conditions"),
+    ("Notification Log", "frappe.desk.doctype.notification_log.notification_log.get_permission_query_conditions"),
+    ("Dashboard", "frappe.desk.doctype.dashboard.dashboard.get_permission_query_conditions"),
+    ("Dashboard Chart", "frappe.desk.doctype.dashboard_chart.dashboard_chart.get_permission_query_conditions"),
+    ("Number Card", "frappe.desk.doctype.number_card.number_card.get_permission_query_conditions"),
+    ("Notification Settings", "frappe.desk.doctype.notification_settings.notification_settings.get_permission_query_conditions"),
+    ("Note", "frappe.desk.doctype.note.note.get_permission_query_conditions"),
+    ("Kanban Board", "frappe.desk.doctype.kanban_board.kanban_board.get_permission_query_conditions"),
+    ("Contact", "frappe.contacts.address_and_contact.get_permission_query_conditions_for_contact"),
+    ("Address", "frappe.contacts.address_and_contact.get_permission_query_conditions_for_address"),
+    ("Comment", "frappe.core.doctype.comment.comment.get_permission_query_conditions"),
+    ("Communication", "frappe.core.doctype.communication.communication.get_permission_query_conditions_for_communication"),
+    ("Workflow Action", "frappe.workflow.doctype.workflow_action.workflow_action.get_permission_query_conditions"),
+    ("Prepared Report", "frappe.core.doctype.prepared_report.prepared_report.get_permission_query_condition"),
+    ("File", "frappe.core.doctype.file.file.get_permission_query_conditions"),
+    ("User Invitation", "frappe.core.doctype.user_invitation.user_invitation.get_permission_query_conditions"),
+    ("Tag Link", "frappe.desk.doctype.tag_link.tag_link.get_permission_query_conditions"),
+    ("Attachment Queue", "frappe.core.doctype.attachment_queue.attachment_queue.get_permission_query_conditions"),
+    ("Document Follow", "frappe.email.doctype.document_follow.document_follow.get_permission_query_conditions"),
+    ("Custom Sidebar", "frappe.desk.doctype.custom_sidebar.custom_sidebar.get_permission_query_conditions"),
+    ("Dock", "frappe.desk.doctype.dock.dock.get_permission_query_conditions"),
+    ("Workspace", "frappe.desk.doctype.workspace.workspace.get_permission_query_conditions"),
+    ("Flow Session", "frappe.flow.permissions.session_query_conditions"),
+    ("Flow Run", "frappe.flow.permissions.session_query_conditions"),
+    ("Flow Agent Memory", "frappe.flow.permissions.memory_query_conditions"),
+    ("Flow Agent", "frappe.flow.permissions.role_query_conditions"),
+    ("Flow Model", "frappe.flow.permissions.role_query_conditions"),
+    ("Flow Skill", "frappe.flow.permissions.skill_query_conditions"),
+];
+
+/// Frappe's own `permission_query_conditions` and `has_permission` handlers RFrappe runs as Rust
+/// (frappe:frappe/core/doctype/user/user.py:1546-1559, frappe:frappe/desk/doctype/todo/todo.py:149-172).
+pub const BUILT_PERMISSION_HANDLERS: &[&str] = &[
+    "frappe.core.doctype.user.user.get_permission_query_conditions",
+    "frappe.core.doctype.user.user.has_permission",
+    "frappe.desk.doctype.todo.todo.get_permission_query_conditions",
+    "frappe.desk.doctype.todo.todo.has_permission",
 ];
 
 /// `has_permission` doctypes of `frappe:frappe/hooks.py:174-204`.
@@ -507,6 +551,15 @@ pub fn frappe_hooks(version: &str) -> Vec<(String, HookValue)> {
             "has_permission".into(),
             dict(
                 FRAPPE_HAS_PERMISSION
+                    .iter()
+                    .map(|(d, h)| (*d, H::str(h)))
+                    .collect(),
+            ),
+        ),
+        (
+            "permission_query_conditions".into(),
+            dict(
+                FRAPPE_PERMISSION_QUERY_CONDITIONS
                     .iter()
                     .map(|(d, h)| (*d, H::str(h)))
                     .collect(),

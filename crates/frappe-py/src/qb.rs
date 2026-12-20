@@ -438,6 +438,10 @@ fn qb_pseudo_column_sql<'py>(py: Python<'py>, slf: Bound<'py, PyAny>) -> R<'py> 
 /// `render_criterion` (utils.py:217-226).
 #[pyfunction]
 fn qb_render_criterion<'py>(py: Python<'py>, criterion: Bound<'py, PyAny>) -> R<'py> {
+    render_criterion(py, &criterion)
+}
+
+pub(crate) fn render_criterion<'py>(py: Python<'py>, criterion: &Bound<'py, PyAny>) -> R<'py> {
     let quote = if db_type(py)?.as_deref() == Some("mariadb") {
         "`"
     } else {
@@ -543,6 +547,92 @@ fn dict_get<'py>(d: &Bound<'py, PyAny>, key: &str) -> PyResult<Option<Bound<'py,
     Ok((!v.is_none()).then_some(v))
 }
 
+/// `CORE_DOCTYPES` of frappe:frappe/database/query.py:37-48, which the masking skips.
+fn query_core_doctype(py: Python<'_>, doctype: &str) -> PyResult<bool> {
+    py.import("frappe.database.query")?
+        .getattr("CORE_DOCTYPES")?
+        .contains(doctype)
+}
+
+/// `mask_fields` (frappe:frappe/query_builder/utils.py:94-141).
+fn mask_fields<'py>(
+    py: Python<'py>,
+    doctype: &str,
+    fields: &Bound<'py, PyAny>,
+    result: &Bound<'py, PyAny>,
+    as_dict: bool,
+    pluck: bool,
+    parent_doctype: Option<&str>,
+) -> R<'py> {
+    if query_core_doctype(py, doctype)? {
+        return Ok(result.clone());
+    }
+    let ctx = crate::site::Ctx::new(py)?;
+    let loaded = ctx.meta(doctype)?;
+    let masked = crate::permissions::masked_fields(&ctx, &loaded, parent_doctype)?;
+    if masked.is_empty() {
+        return Ok(result.clone());
+    }
+    if pluck {
+        return crate::permissions::mask_pluck_results(py, result, &masked, fields);
+    }
+    if !as_dict {
+        let mut index: Vec<(String, usize)> = Vec::new();
+        for (idx, field) in fields.try_iter()?.enumerate() {
+            let field = field?;
+            let name_of = |attr: &str| -> PyResult<Option<String>> {
+                match field.getattr_opt(attr)? {
+                    Some(v) if v.is_truthy()? => Ok(Some(v.str()?.to_string())),
+                    _ => Ok(None),
+                }
+            };
+            if let Some(alias) = name_of("alias")? {
+                index.push((alias, idx));
+            } else if let Some(name) = name_of("name")? {
+                index.push((name, idx));
+            }
+        }
+        return crate::permissions::mask_list_results(py, result, &masked, &index);
+    }
+    crate::permissions::mask_dict_results(py, result, &masked)
+}
+
+/// `mask_child_query_fields` (frappe:frappe/query_builder/utils.py:180-197).
+fn mask_child_query_fields<'py>(
+    py: Python<'py>,
+    child_queries: &Bound<'py, PyAny>,
+    result: &Bound<'py, PyAny>,
+) -> PyResult<()> {
+    if !result.get_item(0)?.is_instance_of::<PyDict>() {
+        return Ok(());
+    }
+    let ctx = crate::site::Ctx::new(py)?;
+    for cq in child_queries.try_iter()? {
+        let cq = cq?;
+        let doctype: String = cq.getattr("doctype")?.extract()?;
+        if query_core_doctype(py, &doctype)? {
+            continue;
+        }
+        let parent: String = cq.getattr("parent_doctype")?.extract()?;
+        let loaded = ctx.meta(&doctype)?;
+        let masked = crate::permissions::masked_fields(&ctx, &loaded, Some(&parent))?;
+        if masked.is_empty() {
+            continue;
+        }
+        let fieldname: String = cq.getattr("fieldname")?.extract()?;
+        for row in result.try_iter()? {
+            let rows = row?.call_method1("get", (&fieldname,))?;
+            let rows = if rows.is_truthy()? {
+                rows
+            } else {
+                PyList::empty(py).into_any()
+            };
+            crate::permissions::mask_dict_results(py, &rows, &masked)?;
+        }
+    }
+    Ok(())
+}
+
 /// `QueryBuilder.run` (utils.py:145-178).
 #[pyfunction]
 fn qb_execute_query<'py>(
@@ -577,27 +667,49 @@ fn qb_execute_query<'py>(
     {
         crate::engine::execute_child_queries(py, &child_queries, &result)?;
         if dt.as_ref().is_some_and(|d| d.is_truthy().unwrap_or(false)) {
-            return Err(not_built(
-                "masking child query fields (utils.py:180-197, permission slice)",
-            ));
+            mask_child_query_fields(py, &child_queries, &result)?;
         }
     }
     let has_fields = match &fields {
         Some(f) => f.is_truthy()?,
         None => false,
     };
-    if result.is_truthy()?
-        && dt.as_ref().is_some_and(|d| d.is_truthy().unwrap_or(false))
-        && has_fields
-    {
-        return Err(not_built(
-            "masking the query engine's fields (utils.py:162-166, permission slice)",
-        ));
-    }
     let pluck = match kwargs.get_item("pluck")? {
         Some(p) => p.is_truthy()?,
         None => false,
     };
+    let mut result = result;
+    if result.is_truthy()?
+        && dt.as_ref().is_some_and(|d| d.is_truthy().unwrap_or(false))
+        && has_fields
+    {
+        // utils.py:162-166.
+        let as_list = match kwargs.get_item("as_list")? {
+            Some(v) => v.is_truthy()?,
+            None => false,
+        };
+        let as_dict = match kwargs.get_item("as_dict")? {
+            Some(v) => v.is_truthy()?,
+            None => !as_list,
+        };
+        let pluck_value = match kwargs.get_item("pluck")? {
+            Some(p) => p,
+            None => false.into_pyobject(py)?.to_owned().into_any(),
+        };
+        let parent = dict_get(&attrs, "_parent_doctype")?;
+        result = mask_fields(
+            py,
+            &dt.expect("checked").extract::<String>()?,
+            &fields.expect("checked"),
+            &result,
+            as_dict,
+            pluck_value.is_truthy()?,
+            parent
+                .map(|p| p.extract::<String>())
+                .transpose()?
+                .as_deref(),
+        )?;
+    }
     if name_field_injected && result.is_truthy()? && !pluck {
         let first = result.get_item(0)?;
         if first.is_instance_of::<PyDict>() {

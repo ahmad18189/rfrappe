@@ -113,7 +113,8 @@ fn dict_new<'py>(py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
 /// (frappe:frappe/core/doctype/system_settings/system_settings.py:280-290). Stock keeps the
 /// System Settings Document from its document cache; RFrappe never reads `document_cache::*`
 /// (decision 0005) and loads the `tabSingles` rows on this request's own connection into a
-/// `frappe._dict`, which answers `.get(key)` and attribute access. The type differs (recorded).
+/// `frappe._dict`, which answers `.get(key)` and attribute access, with the values cast as the
+/// Document's are (`fix_numeric_types`). The type differs (recorded).
 pub(crate) fn system_settings<'py>(py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
     let local = local(py)?;
     if let Some(s) = local.getattr_opt("system_settings")? {
@@ -127,13 +128,58 @@ pub(crate) fn system_settings<'py>(py: Python<'py>) -> PyResult<Bound<'py, PyAny
         vec![ctx.s("System Settings")],
     )?;
     let settings = frappe(py)?.getattr("_dict")?.call1((rows,))?;
+    if !fix_numeric_types(py, &ctx, "System Settings", &settings)? {
+        // Stock's get_doc raises DoesNotExistError without the DocType ("possible during new
+        // install"); get_system_settings clears the message and returns None, caching nothing
+        // (system_settings.py:284-286).
+        return frappe(py)?.getattr("_dict")?.call0();
+    }
     local.setattr("system_settings", &settings)?;
     Ok(settings)
 }
 
-/// `frappe.get_system_settings(key)`: the stored value, None when unset.
+/// `Document._fix_numeric_types` (frappe:frappe/model/document.py:3048-3061), which a Single's
+/// `load_from_db` applies to the raw `tabSingles` strings (document.py:498-507): a Check becomes
+/// `cint(value)`, 0 when unset; an Int `cint` and a Float, Currency or Percent `flt`, when set.
+/// Long Int is in `numeric_fieldtypes` (frappe:frappe/model/__init__.py:82) but neither branch,
+/// so it stays as stored. False, with the message cleared, when the DocType does not exist.
+pub(crate) fn fix_numeric_types<'py>(
+    py: Python<'py>,
+    ctx: &Ctx<'py>,
+    doctype: &str,
+    values: &Bound<'py, PyAny>,
+) -> PyResult<bool> {
+    let meta = match ctx.meta(doctype) {
+        Ok(m) => m,
+        Err(e) if e.is_instance(py, &frappe(py)?.getattr("DoesNotExistError")?) => {
+            frappe(py)?.call_method0("clear_last_message")?;
+            return Ok(false);
+        }
+        Err(e) => return Err(e),
+    };
+    let utils = py.import("frappe.utils")?;
+    let (cint, flt) = (utils.getattr("cint")?, utils.getattr("flt")?);
+    for df in &meta.meta.fields {
+        let v = values.call_method1("get", (df.fieldname.as_str(),))?;
+        let fixed = match df.fieldtype.as_str() {
+            "Check" => cint.call1((v,))?,
+            "Int" if !v.is_none() => cint.call1((v,))?,
+            "Float" | "Currency" | "Percent" if !v.is_none() => flt.call1((v,))?,
+            _ => continue,
+        };
+        values.set_item(df.fieldname.as_str(), fixed)?;
+    }
+    Ok(true)
+}
+
+/// `frappe.get_system_settings(key)` as text for RFrappe's own checks: `str(value)`, None when
+/// unset.
 pub(crate) fn system_setting(py: Python<'_>, key: &str) -> PyResult<Option<String>> {
-    system_settings(py)?.call_method1("get", (key,))?.extract()
+    let v = system_settings(py)?.call_method1("get", (key,))?;
+    if v.is_none() {
+        return Ok(None);
+    }
+    Ok(Some(v.str()?.to_string()))
 }
 
 #[pyfunction]

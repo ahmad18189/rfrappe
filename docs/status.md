@@ -40,7 +40,7 @@ Rust Bench CLI, on 2026-12-19, with its history.
 - Installing ERPNext, CRM and HRMS on a Rust-built site.
 - For G1:
   - **BOT-03 fails.** Every DocType the apps link to is there. Of the 805 framework names
-    ERPNext, CRM and HRMS import, 417 are still missing (784 at M4), and so are all 65 routes
+    ERPNext, CRM and HRMS import, 396 are still missing (784 at M4), and so are all 65 routes
     they call (`tools/bot03-walk`; first run in [evidence/m4](../evidence/m4/README.md), step 21).
     It is being built area by area, each batch compared call by call with stock (SQL text and
     parameters, typed results, full database log):
@@ -50,9 +50,14 @@ Rust Bench CLI, on 2026-12-19, with its history.
       ([decision 0006](decisions/0006-query-builder.md)): `tools/db-diff`, 182 of 182 the same
       ([batch-2a.txt](catalog/batch-2a.txt), [deviations](catalog/batch-2a-deviations.txt)).
     - Batch 2b, the query engine behind `get_all`, `get_list` and `get_value`: `tools/query-diff`,
-      161 of 166 the same; the other 5 are permission cases, which raise NotImplementedError
-      until batch 3 ([batch-2b.txt](catalog/batch-2b.txt), [deviations](catalog/batch-2b-deviations.txt)).
-    - Next: permissions (batch 3), then DuckDB, documents and desk.
+      161 of 166 the same at the time ([batch-2b.txt](catalog/batch-2b.txt),
+      [deviations](catalog/batch-2b-deviations.txt)).
+    - Batch 3, permissions (roles, Custom DocPerm, owner rules, user permissions with strict
+      mode, sharing, permission levels, masking, the permission hooks) in the engine and
+      `frappe.get_list`: `tools/query-diff`, 249 of 249 the same as Administrator, a restricted
+      user and Guest, on a cold and a warm cache ([batch-3.txt](catalog/batch-3.txt),
+      [deviations](catalog/batch-3-deviations.txt)).
+    - Next: DuckDB, documents and desk.
   - Site context (BOT-05) and package identity (ARC-02) are recorded (2026-12-20,
     [decision 0004](decisions/0004-site-context-and-package-identity.md),
     [evidence/bot-05](../evidence/bot-05/summary.txt), [evidence/arc-02](../evidence/arc-02/summary.txt)),

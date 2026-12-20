@@ -79,7 +79,31 @@ class Meta:
 		return self.__dict__.get("title_field") or "name"
 
 	def get_link_fields(self):
-		return [f for f in self.fields if f.fieldtype == "Link"]
+		"""frappe:frappe/model/meta.py:183-184."""
+		return [f for f in self.fields if f.fieldtype == "Link" and f.options != "[Select]"]
+
+	def get_permissions(self, parenttype=None):
+		"""frappe:frappe/model/meta.py:755-762."""
+		if self.__dict__.get("istable") and parenttype:
+			return frappe.get_meta(parenttype).permissions
+		return self.permissions
+
+	def get_permlevel_access(self, permission_type="read", parenttype=None, *, user=None):
+		"""frappe:frappe/model/meta.py:746-753."""
+		return _core.meta_get_permlevel_access(self.name, permission_type, parenttype, user)
+
+	def get_permitted_fieldnames(
+		self, parenttype=None, *, user=None, permission_type="read", with_virtual_fields=True
+	):
+		"""frappe:frappe/model/meta.py:688-730."""
+		return _core.meta_get_permitted_fieldnames(
+			self.name, parenttype, user, permission_type, with_virtual_fields
+		)
+
+	def get_masked_fields(self, parenttype=None):
+		"""frappe:frappe/model/meta.py:195-214, computed per call (decision 0005: stock caches
+		DocField Documents, which are never shared)."""
+		return _core.meta_get_masked_fields(self.name, parenttype)
 
 	def is_submittable_doctype(self):
 		return bool(self.__dict__.get("is_submittable"))

@@ -628,12 +628,28 @@ def has_permission(
 	debug=False,
 	ignore_share_permissions=False,
 ):
-	"""frappe:frappe/__init__.py:621-664; the decision is Rust's (frappe:frappe/permissions.py)."""
-	if parent_doctype:
-		raise NotImplementedError("has_permission with parent_doctype is not built in RFrappe yet")
-	if not doctype and doc:
-		doctype = doc.doctype
-	return _core.has_permission(doctype, ptype, doc, user, throw, debug, ignore_share_permissions)
+	"""frappe:frappe/__init__.py:620-668; the decision is Rust's (frappe:frappe/permissions.py)."""
+	return _core.perm_has_permission(
+		doctype,
+		ptype,
+		doc,
+		user,
+		parent_doctype=parent_doctype,
+		print_logs=throw,
+		debug=debug,
+		ignore_share_permissions=ignore_share_permissions,
+		throw=throw,
+	)
+
+
+def only_has_select_perm(doctype, user=None, ignore_permissions=False):
+	"""frappe:frappe/__init__.py:609-618."""
+	return _core.only_has_select_perm_py(doctype, user, ignore_permissions)
+
+
+def build_match_conditions(doctype, as_condition=True):
+	"""frappe:frappe/__init__.py:1375-1379."""
+	return _core.reportview_build_match_conditions(doctype, None, as_condition)
 
 
 def get_attr(method_string):

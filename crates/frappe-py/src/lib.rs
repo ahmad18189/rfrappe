@@ -25,7 +25,9 @@ mod db;
 mod delete;
 mod doc;
 mod engine;
+mod engine_perm;
 mod jobs;
+mod permissions;
 mod pyval;
 mod qb;
 mod serve;
@@ -1983,6 +1985,7 @@ fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     jobs::register(module)?;
     trace::register(module)?;
     cache::register(module)?;
+    permissions::register(module)?;
     let utils = PyModule::new(py, "utils")?;
     utils::register_utils(&utils)?;
     utils_date::register_dates(&utils)?;

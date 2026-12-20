@@ -94,3 +94,25 @@ On that basis RFrappe shares three more of stock's plain-data entries: `defaults
 format, and RFrappe deletes them wherever stock does. Documents stay unshared: the Language and
 User records are cached per request on `frappe.local`, which costs one select each per request
 (recorded differences).
+
+## Amendment, 2026-12-20 (BOT-03 batch 3)
+
+RFrappe also shares stock's `roles` hash: `frappe.cache.hget("roles", user, generator)`, a plain
+`list[str]` per user (frappe:frappe/permissions.py:548-582). Stock deletes it through
+`user_cache_keys` (frappe:frappe/cache_manager.py:62) in `clear_user_cache`, reached from
+`frappe.clear_cache(user=...)`, a User save and the whole-site clear. RFrappe's whole-site clear
+deletes it too; `clear_cache(user=...)` raises NotImplementedError and RFrappe cannot yet save
+User, Has Role or Role records, so no stock delete is missed. When those are built they must
+delete the key wherever stock does. Checked by QA against the pinned source on 2026-12-20.
+
+## Amendment, 2026-12-20 (BOT-03 batch 3, table caches)
+
+RFrappe also reads and writes stock's `db_tables` (`list[str]`,
+frappe:frappe/database/mariadb/database.py:498-510), `table_columns::{table}` (`list[str]`,
+frappe:frappe/database/database.py:1411-1431) and `estimate_count::{table}` (`int`, TTL 3600 s,
+frappe:frappe/database/database.py:1371-1383), with stock's key names, pickle protocol 5 and TTL.
+It deletes `db_tables` before every `create`/`drop` statement, as stock does
+(frappe:frappe/database/database.py:520-523), and deletes all three in the whole-site
+clear_cache. The other stock deletes of `table_columns::*` (schema alter, `trim_table`,
+`clear_cache(doctype=)`) are in paths RFrappe does not build yet; each must delete the key when
+it is built. Checked by QA against the pinned source on 2026-12-20.

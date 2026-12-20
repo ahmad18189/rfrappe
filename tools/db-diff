@@ -4,7 +4,16 @@ against stock Frappe.
 
 Usage (dev container):
   tools/db-diff --bench /benches/m5/b --stock-python /benches/m5/b/env/bin/python \
-      --rfrappe-python /target/rfrappe/venv/bin/python --out DIR
+      --rfrappe-python /target/rfrappe/venv/bin/python --out DIR [--only TEXT ...]
+
+--only TEXT (repeatable) runs only the cases whose label contains TEXT, keeping their numbers;
+it is for iterating on a change. A sign-off run uses the whole corpus.
+
+--passes cold,warm (the default) runs the corpus twice. The cold pass comes first: before each
+side's run, stock Frappe's own `frappe.clear_cache()` runs on that side's site (the same call
+tools/perm_fixture.py makes), so every shared cache the cases read starts empty on both sides.
+The warm pass follows, on the caches the cold pass left. Each pass is compared and reported on
+its own (DIR/cold, DIR/warm); the last line totals both.
 
 Runs tools/db_diff_worker.py (corpus tools/db_corpus.py) with stock Frappe on m5a.localhost and
 with RFrappe on m5b.localhost, one after the other, with MariaDB's general log on. Per case it
@@ -112,6 +121,20 @@ def run(root, python, site, bench, out_file, extra_env):
 	return data
 
 
+CLEAR_CACHE = "import sys, frappe; frappe.init(sys.argv[1]); frappe.connect(); frappe.clear_cache(); frappe.destroy()"
+
+
+def clear_cache(stock_python, site, bench):
+	"""Stock's frappe.clear_cache() on SITE, with stock Frappe, whichever framework the site runs."""
+	env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "VIRTUAL_ENV")}
+	proc = subprocess.run(
+		[stock_python, "-c", CLEAR_CACHE, site], cwd=os.path.join(bench, "sites"), env=env, capture_output=True,
+		text=True, timeout=300,
+	)
+	if proc.returncode:
+		sys.exit(f"db-diff: clear_cache failed on {site}:\n{proc.stderr[-4000:]}")
+
+
 def main():
 	p = argparse.ArgumentParser()
 	p.add_argument("--bench", default="/benches/m5/b")
@@ -119,13 +142,40 @@ def main():
 	p.add_argument("--rfrappe-python", required=True)
 	p.add_argument("--out", required=True)
 	p.add_argument("--corpus", default="db_corpus", help="corpus module in tools/ (query-diff: query_corpus)")
+	p.add_argument(
+		"--only", action="append", default=[],
+		help="run only the cases whose label contains this text (repeatable; for iterating, not for sign-off)",
+	)
+	p.add_argument("--passes", default="cold,warm", help="comma-separated: cold, warm (default both, cold first)")
 	a = p.parse_args()
-	os.makedirs(a.out, exist_ok=True)
+	passes = [x for x in a.passes.split(",") if x]
+	if not passes or set(passes) - {"cold", "warm"}:
+		sys.exit("db-diff: --passes takes cold and/or warm")
 	root = root_connection()
+	grand = {"cases": 0, "same": 0, "differ": 0, "NIE": 0}
+	for name in passes:
+		out = os.path.join(a.out, name)
+		os.makedirs(out, exist_ok=True)
+		print(f"== {name} pass")
+		totals = run_pass(root, a, out, cold=name == "cold")
+		for k in grand:
+			grand[k] += totals[k]
+	print(
+		f"\ntotal over {'+'.join(passes)}: {grand['cases']} cases, {grand['same']} same, {grand['differ']} differ, "
+		f"{grand['NIE']} NotImplementedError"
+	)
+	sys.exit(1 if grand["differ"] else 0)
+
+
+def run_pass(root, a, out, cold):
 	qa = os.path.join(a.bench, "apps", "qa_m5")
-	corpus = {"DB_DIFF_CORPUS": a.corpus}
-	stock = run(root, a.stock_python, "m5a.localhost", a.bench, os.path.join(a.out, "stock.json"), corpus)
-	rf = run(root, a.rfrappe_python, "m5b.localhost", a.bench, os.path.join(a.out, "rfrappe.json"), {"PYTHONPATH": qa} | corpus)
+	corpus = {"DB_DIFF_CORPUS": a.corpus, "DB_DIFF_ONLY": "\x1f".join(a.only)}
+	if cold:
+		clear_cache(a.stock_python, "m5a.localhost", a.bench)
+	stock = run(root, a.stock_python, "m5a.localhost", a.bench, os.path.join(out, "stock.json"), corpus)
+	if cold:
+		clear_cache(a.stock_python, "m5b.localhost", a.bench)
+	rf = run(root, a.rfrappe_python, "m5b.localhost", a.bench, os.path.join(out, "rfrappe.json"), {"PYTHONPATH": qa} | corpus)
 	print(f"stock:   {stock['frappe']}")
 	print(f"rfrappe: {rf['frappe']}")
 	if len(stock["records"]) != len(rf["records"]):
@@ -175,9 +225,11 @@ def main():
 		f"(walk {totals['walk differ']}, value {totals['value differ']}, statements {totals['statements differ']}), "
 		f"{totals['NIE']} NotImplementedError; statements compared: stock {statements_total[0]}, rfrappe {statements_total[1]}"
 	)
-	with open(os.path.join(a.out, "summary.json"), "w") as f:
+	with open(os.path.join(out, "summary.json"), "w") as f:
 		json.dump({"totals": totals, "statements": statements_total}, f, indent=1)
-	sys.exit(1 if totals["differ"] else 0)
+	return totals
+
+
 
 
 main()

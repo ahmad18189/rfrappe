@@ -8,9 +8,7 @@ use crate::pyval::{dict_to_json, hook_to_py, json_to_py, to_hook};
 use crate::{current_db, frappe_exception, Database};
 use frappe_core::hooks::{self, HookValue};
 use frappe_core::meta::DocMeta;
-use frappe_core::perm;
 use frappe_core::predicates::{Param, Query};
-use frappe_core::value::bold;
 use pyo3::exceptions::{PyNotImplementedError, PyTypeError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PyTuple};
@@ -28,6 +26,17 @@ pub(crate) struct Loaded {
 type Hooks = Arc<Vec<(HookValue, HookValue)>>;
 
 type MetaCache = HashMap<(String, String), Arc<Loaded>>;
+
+/// A 0/1 column of a stored row, as an int or its text.
+fn json_flag(row: &serde_json::Map<String, serde_json::Value>, key: &str) -> bool {
+    row.get(key)
+        .and_then(|v| {
+            v.as_i64()
+                .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+        })
+        .unwrap_or(0)
+        != 0
+}
 
 static META: LazyLock<Mutex<MetaCache>> = LazyLock::new(Default::default);
 /// The `metadata_version` each site's `META` entries were loaded under.
@@ -241,35 +250,71 @@ impl<'py> Ctx<'py> {
             .iter()
             .map(dict_to_json)
             .collect();
-        // Custom DocPerm replaces DocPerm when there is any (frappe:frappe/model/meta.py:638-650).
         let mut perms: Vec<_> = self
             .sql_dicts(
-                "select * from `tabCustom DocPerm` where `parent`=%s order by `idx`",
+                "select * from `tabDocPerm` where `parent`=%s and `parenttype`='DocType' and `parentfield`='permissions' order by `idx`",
                 vec![self.s(doctype)],
             )?
             .iter()
             .map(dict_to_json)
             .collect();
-        if perms.is_empty() {
-            perms = self
+        // The DocType's own child tables, read as load_children_from_db reads them
+        // (frappe:frappe/model/document.py:577-624). Each row becomes a child Document whose
+        // init_valid_columns reads `get_table_columns` for a DocType-of-DocType child
+        // (document.py:2726-2733), which fills `table_columns::tab{child}` in the shared cache.
+        // RFrappe's meta keeps only fields and permissions; actions, links and states are read
+        // for that effect only.
+        let db = self.frappe.getattr("db")?;
+        if !fields.is_empty() {
+            db.call_method1("get_table_columns", ("DocField",))?;
+        }
+        if !perms.is_empty() {
+            db.call_method1("get_table_columns", ("DocPerm",))?;
+        }
+        for (child, parentfield) in [
+            ("DocType Action", "actions"),
+            ("DocType Link", "links"),
+            ("DocType State", "states"),
+        ] {
+            // A bare database (tools/proto-test) may lack these tables; a site always has them.
+            if !db.call_method1("table_exists", (child,))?.is_truthy()? {
+                continue;
+            }
+            let rows = self.sql(
+                &format!(
+                    "SELECT * FROM `tab{child}`\n\t\t\tWHERE `parent`= %s\n\t\t\t\tAND `parenttype`= %s\n\t\t\t\tAND `parentfield`= %s\n\t\t\tORDER BY `idx` ASC "
+                ),
+                vec![self.s(doctype), self.s("DocType"), self.s(parentfield)],
+            )?;
+            if rows.len()? > 0 {
+                db.call_method1("get_table_columns", (child,))?;
+            }
+        }
+        // Meta.process (frappe:frappe/model/meta.py:162-178): add_custom_fields (408-424), and for
+        // the DocTypes that are not special, sort_fields (547-626). Property Setters are not built.
+        let special = frappe_core::meta::SPECIAL_DOCTYPES.contains(&doctype);
+        let mut fields = fields;
+        if !special || doctype == "DocPerm" {
+            let custom: Vec<_> = self
                 .sql_dicts(
-                    "select * from `tabDocPerm` where `parent`=%s and `parenttype`='DocType' and `parentfield`='permissions' order by `idx`",
+                    "select * from `tabCustom Field` where `dt`=%s order by `idx`",
                     vec![self.s(doctype)],
                 )?
                 .iter()
-                .map(dict_to_json)
+                .map(|d| {
+                    let mut row = dict_to_json(d);
+                    row.insert("is_custom_field".into(), serde_json::Value::from(1));
+                    row
+                })
                 .collect();
+            fields.extend(custom);
         }
-        // Custom Fields and Property Setters change the meta (meta.py:408-430): not built.
-        if self
-            .sql(
-                "select `name` from `tabCustom Field` where `dt`=%s limit 1",
-                vec![self.s(doctype)],
-            )?
-            .len()?
-            > 0
-        {
-            return Err(self.not_built("Custom Field on a DocType's meta", doctype));
+        if !special {
+            let order = row
+                .get("field_order")
+                .and_then(|v| v.as_str())
+                .map(String::from);
+            fields = frappe_core::meta::sort_fields(fields, order.as_deref());
         }
         if self
             .sql(
@@ -281,6 +326,13 @@ impl<'py> Ctx<'py> {
         {
             return Err(self.not_built("Property Setter on a DocType's meta", doctype));
         }
+        if !special {
+            if let Some(custom) = self.custom_permissions(doctype, &row)? {
+                perms = custom;
+            }
+            self.custom_links_and_actions(doctype)?;
+        }
+        self.meta_cache_effects(doctype, special, &row)?;
         let meta = DocMeta::from_rows(&row, &fields, &perms);
         let loaded = Arc::new(Loaded {
             meta,
@@ -289,6 +341,112 @@ impl<'py> Ctx<'py> {
         });
         lock(&META).insert(key, loaded.clone());
         Ok(loaded)
+    }
+
+    /// `set_custom_permissions` (frappe:frappe/model/meta.py:638-651): Custom DocPerm replaces
+    /// DocPerm when there is any, read with `frappe.get_all` (the engine), except in a patch or an
+    /// install, for a child table, and for DocType, DocField, DocPerm and Custom DocPerm.
+    fn custom_permissions(
+        &self,
+        doctype: &str,
+        row: &serde_json::Map<String, serde_json::Value>,
+    ) -> PyResult<Option<Vec<serde_json::Map<String, serde_json::Value>>>> {
+        if self.flag_on("in_patch")? || self.flag_on("in_install")? {
+            return Ok(None);
+        }
+        if json_flag(row, "istable")
+            || ["DocType", "DocField", "DocPerm", "Custom DocPerm"].contains(&doctype)
+        {
+            return Ok(None);
+        }
+        // A bare database (tools/proto-test) has no Custom DocPerm; a site always has it.
+        let db = self.frappe.getattr("db")?;
+        if !db
+            .call_method1("table_exists", ("Custom DocPerm",))?
+            .is_truthy()?
+        {
+            return Ok(None);
+        }
+        let filters = PyDict::new(self.py);
+        filters.set_item("parent", doctype)?;
+        let update = PyDict::new(self.py);
+        update.set_item("doctype", "Custom DocPerm")?;
+        let kwargs = PyDict::new(self.py);
+        kwargs.set_item("fields", "*")?;
+        kwargs.set_item("filters", filters)?;
+        kwargs.set_item("update", update)?;
+        let rows = self
+            .frappe
+            .getattr("get_all")?
+            .call(("Custom DocPerm",), Some(&kwargs))?;
+        let mut out = Vec::new();
+        for r in rows.try_iter()? {
+            out.push(dict_to_json(r?.cast::<PyDict>()?));
+        }
+        Ok((!out.is_empty()).then_some(out))
+    }
+
+    /// `add_custom_links_and_actions` (frappe:frappe/model/meta.py:468-493): the custom rows of
+    /// DocType Link, Action and State, read with `frappe.get_all(..., ignore_ddl=True)`. RFrappe's
+    /// meta does not carry them: when there is any, the load raises NotImplementedError.
+    fn custom_links_and_actions(&self, doctype: &str) -> PyResult<()> {
+        let db = self.frappe.getattr("db")?;
+        for child in ["DocType Link", "DocType Action", "DocType State"] {
+            // As above: only a bare database lacks these tables.
+            if !db.call_method1("table_exists", (child,))?.is_truthy()? {
+                continue;
+            }
+            let filters = PyDict::new(self.py);
+            filters.set_item("parent", doctype)?;
+            filters.set_item("custom", 1)?;
+            let kwargs = PyDict::new(self.py);
+            kwargs.set_item("fields", "*")?;
+            kwargs.set_item("filters", filters)?;
+            kwargs.set_item("ignore_ddl", true)?;
+            let rows = self
+                .frappe
+                .getattr("get_all")?
+                .call((child,), Some(&kwargs))?;
+            if rows.is_truthy()? {
+                return Err(self.not_built(
+                    &format!("custom {child} rows on a DocType's meta (meta.py:468-493)"),
+                    doctype,
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// What stock's `Meta.process` leaves in the shared caches, so the next reader on either side
+    /// finds the same entries: `frappe.db.table_exists` fills `db_tables` (add_custom_fields,
+    /// apply_property_setters, _valid_columns: frappe:frappe/model/meta.py:409, 427, 260) and
+    /// `check_if_large_table` fills `estimate_count::tab{doctype}` for a DocType that is not a
+    /// child table and has a table (meta.py:495-504). A special DocType reads only Custom Field's
+    /// table, and only for DocPerm (meta.py:163-168). Stock's further `is_large_table` test (a
+    /// recent `creation` on more than LARGE_TABLE_SIZE_THRESHOLD estimated rows, meta.py:504-512)
+    /// is not built: past the threshold the load raises NotImplementedError.
+    fn meta_cache_effects(
+        &self,
+        doctype: &str,
+        special: bool,
+        row: &serde_json::Map<String, serde_json::Value>,
+    ) -> PyResult<()> {
+        let db = self.frappe.getattr("db")?;
+        if special {
+            if doctype == "DocPerm" {
+                db.call_method1("table_exists", ("Custom Field",))?;
+            }
+            return Ok(());
+        }
+        db.call_method1("table_exists", ("Custom Field",))?;
+        if !json_flag(row, "istable") && db.call_method1("table_exists", (doctype,))?.is_truthy()? {
+            // LARGE_TABLE_SIZE_THRESHOLD (meta.py:64).
+            let count: i64 = db.call_method1("estimate_count", (doctype,))?.extract()?;
+            if count > 100_000 {
+                return Err(self.not_built("Meta.is_large_table (meta.py:504-512)", doctype));
+            }
+        }
+        Ok(())
     }
 
     /// Meta invalidation, once per request (`frappe.local`). Stock's per-process copy of
@@ -300,13 +458,17 @@ impl<'py> Ctx<'py> {
     /// (decision 0005), so it reads `metadata_version` at a request's first meta lookup and drops
     /// the site's `META` entries when it changed. Coarser than stock (all doctypes of the site,
     /// not one), never staler than one request.
+    ///
+    /// The marker is a key of `frappe.local.request_cache` (a fresh `defaultdict(dict)` per
+    /// `frappe.init`, frappe:frappe/__init__.py:211), so no attribute is added to `frappe.local`;
+    /// `frappe.clear_cache` empties it, which only repeats the check.
     fn check_metadata_version(&self) -> PyResult<()> {
-        let local = self.frappe.getattr("local")?;
-        if local
-            .getattr_opt("rfrappe_metadata_version_checked")?
-            .is_some_and(|v| v.is_truthy().unwrap_or(false))
-        {
-            return Ok(());
+        const MARKER: &str = "rfrappe_metadata_version_checked";
+        let request_cache = self.frappe.getattr("local")?.getattr_opt("request_cache")?;
+        if let Some(rc) = &request_cache {
+            if rc.cast::<PyDict>()?.contains(MARKER)? {
+                return Ok(());
+            }
         }
         let current: Option<String> = match crate::cache::get_shared(self.py, "metadata_version")? {
             Some(v) if !v.is_none() => Some(v.str()?.to_string()),
@@ -326,7 +488,9 @@ impl<'py> Ctx<'py> {
             };
             drop(dropped);
         }
-        local.setattr("rfrappe_metadata_version_checked", true)?;
+        if let Some(rc) = request_cache {
+            rc.set_item(MARKER, true)?;
+        }
         Ok(())
     }
 
@@ -463,39 +627,10 @@ impl<'py> Ctx<'py> {
         Ok(hooks::doc_event_handlers(&docs, doctype, method))
     }
 
-    /// `frappe.get_roles(user)` (frappe:frappe/permissions.py:548-575), read from the database
-    /// each time: stock caches it in Redis, which RFrappe does not have.
+    /// `frappe.get_roles(user)` (frappe:frappe/permissions.py:548-582), built in
+    /// `crate::permissions` over stock's `roles` hash.
     pub fn roles(&self, user: &str) -> PyResult<Vec<String>> {
-        if user.is_empty() || user == perm::GUEST_ROLE {
-            return Ok(vec![perm::GUEST_ROLE.into()]);
-        }
-        if user == "Administrator" {
-            return self
-                .sql("select `name` from `tabRole`", vec![])?
-                .try_iter()?
-                .map(|r| r?.get_item(0)?.extract())
-                .collect();
-        }
-        let stored: Vec<String> = self
-            .sql(
-                "select `role` from `tabHas Role` where `parenttype`='User' and `parent`=%s",
-                vec![self.s(user)],
-            )?
-            .try_iter()?
-            .map(|r| r?.get_item(0)?.extract())
-            .collect::<PyResult<_>>()?;
-        let user_type = self.sql(
-            "select `user_type` from `tabUser` where `name`=%s",
-            vec![self.s(user)],
-        )?;
-        let system = user_type
-            .try_iter()?
-            .next()
-            .transpose()?
-            .and_then(|r| r.get_item(0).ok())
-            .and_then(|v| v.extract::<String>().ok())
-            .is_some_and(|t| t == "System User");
-        Ok(perm::user_roles(&stored, system))
+        crate::permissions::get_roles(self, user)
     }
 }
 
@@ -522,15 +657,10 @@ pub(crate) fn clear_caches() {
     drop(dropped);
 }
 
-/// `has_permission` (frappe:frappe/permissions.py:80-221). Rust decides; the controller hooks are
-/// called in Python. User Permissions and shares fail visibly where they would decide.
-#[allow(clippy::too_many_arguments)]
-const CHECK_LOGS: &str = "has_permission_check_logs";
+pub(crate) use crate::permissions::check_doctype_permission;
 
-/// `frappe.permissions.has_permission` with its `print_has_permission_check_logs` wrapper
-/// (frappe:frappe/permissions.py:43-65): with `print_logs`, the reasons for a refusal are
-/// collected in `frappe.flags.has_permission_check_logs` and shown with `msgprint` when the user
-/// checks their own permission. Like stock, an exception leaves the flag in place.
+/// `frappe.permissions.has_permission` (frappe:frappe/permissions.py:80-226), built in
+/// `crate::permissions`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn has_permission<'py>(
     ctx: &Ctx<'py>,
@@ -542,276 +672,19 @@ pub(crate) fn has_permission<'py>(
     ignore_share_permissions: bool,
     print_logs: bool,
 ) -> PyResult<bool> {
-    let flags = ctx.frappe.getattr("local")?.getattr("flags")?;
-    let self_perm_check = match user {
-        Some(u) if !u.is_empty() => u == ctx.user()?,
-        _ => true,
-    };
-    if print_logs {
-        flags.set_item(CHECK_LOGS, PyList::empty(ctx.py))?;
-    }
-    let result = permission_decision(
+    crate::permissions::has_permission(
         ctx,
-        doctype,
-        ptype,
-        doc,
-        user,
-        debug,
-        ignore_share_permissions,
-        print_logs,
-    )?;
-    if !result && self_perm_check && print_logs {
-        let logs = flags.call_method1("get", (CHECK_LOGS,))?;
-        if logs.is_truthy()? {
-            let parts: Vec<String> = logs
-                .try_iter()?
-                .map(|l| l?.str().map(|s| s.to_string()))
-                .collect::<PyResult<_>>()?;
-            ctx.msgprint(&parts.join("<br>"))?;
-        }
-    }
-    if print_logs {
-        flags.call_method1("pop", (CHECK_LOGS, ctx.py.None()))?;
-    }
-    Ok(result)
-}
-
-/// `push_perm_check_log` (frappe:frappe/permissions.py:815-820).
-fn push_perm_check_log(ctx: &Ctx<'_>, log: &str) -> PyResult<()> {
-    let logs = ctx
-        .frappe
-        .getattr("local")?
-        .getattr("flags")?
-        .call_method1("get", (CHECK_LOGS,))?;
-    if !logs.is_none() {
-        logs.call_method1("append", (log,))?;
-    }
-    Ok(())
-}
-
-/// The body of `has_permission` (frappe:frappe/permissions.py:80-226).
-#[allow(clippy::too_many_arguments)]
-fn permission_decision<'py>(
-    ctx: &Ctx<'py>,
-    doctype: &str,
-    ptype: &str,
-    doc: Option<&Bound<'py, PyAny>>,
-    user: Option<&str>,
-    debug: bool,
-    ignore_share_permissions: bool,
-    print_logs: bool,
-) -> PyResult<bool> {
-    let user = match user {
-        Some(u) if !u.is_empty() => u.to_string(),
-        _ => ctx.user()?,
-    };
-    if user == "Administrator" {
-        ctx.note(|| {
-            format!(
-                "[perm] rust:site::has_permission {ptype} {doctype}: Administrator, allowed; no \
-                 Python callback (stock frappe:frappe/permissions.py:108-110)"
-            )
-        });
-        return Ok(true);
-    }
-    if ptype == "share" {
-        return Err(ctx.not_built("the disable_document_sharing check for share", doctype));
-    }
-    let loaded = ctx.meta(doctype)?;
-    let meta = &loaded.meta;
-    if meta.istable {
-        return Err(ctx.not_built(
-            "permission checks on a child DocType (has_child_permission)",
+        &crate::permissions::Check {
             doctype,
-        ));
-    }
-    if doc.is_none() && meta.issingle {
-        return Err(ctx.not_built("permissions of a single DocType", doctype));
-    }
-    let roles = ctx.roles(&user)?;
-    let mut perm = match doc {
-        Some(doc) => {
-            let doc = if doc.is_instance_of::<pyo3::types::PyString>() {
-                ctx.frappe.getattr("get_doc")?.call1((doctype, doc))?
-            } else {
-                doc.clone()
-            };
-            let perm = doc_permission(ctx, meta, &doc, ptype, &user, &roles, debug)?;
-            if !perm {
-                let logs = ctx
-                    .frappe
-                    .getattr("local")?
-                    .getattr("flags")?
-                    .call_method1("get", (CHECK_LOGS,))?;
-                if !logs.is_truthy()? {
-                    let mut msg =
-                        format!("User {} does not have access to this document", bold(&user));
-                    if meta.issingle {
-                        msg.push_str(&format!(": {doctype}"));
-                    } else if has_permission(ctx, doctype, "read", None, None, false, false, false)?
-                    {
-                        msg.push_str(&format!(": {doctype} - {}", doc.getattr("name")?.str()?));
-                    }
-                    push_perm_check_log(ctx, &msg)?;
-                }
-            }
-            perm
-        }
-        None => {
-            if ptype == "submit" && !meta.is_submittable {
-                push_perm_check_log(ctx, "Document Type is not submittable")?;
-                return Ok(false);
-            }
-            if ptype == "import" && !meta.allow_import {
-                push_perm_check_log(ctx, "Document Type is not importable")?;
-                return Ok(false);
-            }
-            let perm = perm::doctype_permission(meta, &roles, ptype);
-            if !perm {
-                push_perm_check_log(
-                    ctx,
-                    &format!(
-                        "User {} does not have doctype access via role permission for document {}",
-                        bold(&user),
-                        bold(doctype)
-                    ),
-                )?;
-            }
-            perm
-        }
-    };
-    if !perm && !ignore_share_permissions {
-        perm = false_if_not_shared(ctx, doctype, ptype, doc, &user)?;
-    }
-    if !perm && ptype == "select" {
-        perm = has_permission(
-            ctx,
-            doctype,
-            "read",
+            ptype,
             doc,
-            Some(&user),
+            user,
+            parent_doctype: None,
+            print_logs,
             debug,
             ignore_share_permissions,
-            print_logs,
-        )?;
-    }
-    ctx.note(|| format!("[perm] rust:site::has_permission {ptype} {doctype} {user}: {perm}"));
-    Ok(perm)
-}
-
-/// `false_if_not_shared` (frappe:frappe/permissions.py:178-206) over `frappe.share.get_shared`
-/// (frappe:frappe/share.py:183-214). Stock's `get_shared(..., limit=1)` passes
-/// `limit_page_length`, so `DatabaseQuery.execute` emits its deprecation warning
-/// (frappe:frappe/model/qb_query.py:162-165); RFrappe emits the same warning. A share that would
-/// grant the permission is not built and fails visibly.
-fn false_if_not_shared<'py>(
-    ctx: &Ctx<'py>,
-    doctype: &str,
-    ptype: &str,
-    doc: Option<&Bound<'py, PyAny>>,
-    user: &str,
-) -> PyResult<bool> {
-    if !perm::SHARE_RIGHTS.contains(&ptype) {
-        if ctx.table_exists("tabPermission Type")?
-            && ctx
-                .sql(
-                    "select `name` from `tabPermission Type` where `doc_type`=%s and `perm_type`=%s limit 1",
-                    vec![ctx.s(doctype), ctx.s(ptype)],
-                )?
-                .len()?
-                > 0
-        {
-            return Err(ctx.not_built("custom permission types", doctype));
-        }
-        return Ok(false);
-    }
-    let right = if matches!(ptype, "email" | "print") {
-        "read"
-    } else {
-        ptype
-    };
-    ctx.py
-        .import("frappe.deprecation_dumpster")?
-        .getattr("deprecation_warning")?
-        .call1((
-            "2024-01-01",
-            "v17",
-            "The 'limit_page_length' parameter is deprecated. Use 'limit' instead.",
-        ))?;
-    let mut sql = format!(
-        "select `name` from `tabDocShare` where `{right}`=1 and `share_doctype`=%s and (`user`=%s{})",
-        if user != "Guest" { " or `everyone`=1" } else { "" }
-    );
-    let mut params = vec![ctx.s(doctype), ctx.s(user)];
-    if let Some(doc) = doc {
-        sql.push_str(" and `share_name`=%s");
-        let name = if doc.is_instance_of::<pyo3::types::PyString>() {
-            doc.clone()
-        } else {
-            doc.getattr("name")?
-        };
-        params.push(name);
-    }
-    sql.push_str(" limit 1");
-    if ctx.sql(&sql, params)?.len()? > 0 {
-        return Err(ctx.not_built("permission through a DocShare", doctype));
-    }
-    Ok(false)
-}
-
-/// `get_doc_permissions(doc, user, ptype).get(ptype)` (frappe:frappe/permissions.py:229-276).
-fn doc_permission<'py>(
-    ctx: &Ctx<'py>,
-    meta: &DocMeta,
-    doc: &Bound<'py, PyAny>,
-    ptype: &str,
-    user: &str,
-    roles: &[String],
-    debug: bool,
-) -> PyResult<bool> {
-    // has_controller_permissions (permissions.py:483-500): hooks[doctype] + hooks["*"], last first.
-    let hooks = ctx.hook("has_permission")?;
-    let mut methods = Vec::new();
-    if let Some(hooks) = &hooks {
-        for key in [meta.name.as_str(), "*"] {
-            if let Some(v) = hooks.get(key) {
-                methods.extend(v.strings());
-            }
-        }
-    }
-    for method in methods.iter().rev() {
-        ctx.note(|| format!("[perm] rust:site::doc_permission -> py:{method}({ptype})"));
-        let kwargs = PyDict::new(ctx.py);
-        kwargs.set_item("doc", doc)?;
-        kwargs.set_item("ptype", ptype)?;
-        kwargs.set_item("user", user)?;
-        kwargs.set_item("debug", debug)?;
-        let result = ctx.frappe.getattr("call")?.call((method,), Some(&kwargs))?;
-        if !result.is_truthy()? {
-            push_perm_check_log(ctx, "Not allowed via controller permission check")?;
-            return Ok(false);
-        }
-    }
-    let owner: String = doc
-        .getattr("__dict__")?
-        .get_item("owner")
-        .ok()
-        .and_then(|v| v.extract::<Option<String>>().ok().flatten())
-        .unwrap_or_default();
-    let is_owner = owner.to_lowercase() == user.to_lowercase();
-    // has_user_permission (permissions.py:342-420): RFrappe does not build User Permissions.
-    if user != "Guest"
-        && ctx
-            .sql(
-                "select `name` from `tabUser Permission` where `user`=%s limit 1",
-                vec![ctx.s(user)],
-            )?
-            .len()?
-            > 0
-    {
-        return Err(ctx.not_built("User Permissions in the permission decision", &meta.name));
-    }
-    Ok(perm::doc_permission(meta, roles, is_owner, ptype))
+        },
+    )
 }
 
 /// `frappe.has_permission(..., throw=...)` (frappe:frappe/__init__.py:621-664).
@@ -826,90 +699,14 @@ pub(crate) fn frappe_has_permission<'py>(
     debug: bool,
     ignore_share_permissions: bool,
 ) -> PyResult<bool> {
-    let out = has_permission(
+    crate::permissions::frappe_has_permission(
         ctx,
         doctype,
         ptype,
         doc,
         user,
-        debug,
-        ignore_share_permissions,
         throw,
-    )?;
-    if throw && !out {
-        if doc.is_some() {
-            check_doctype_permission(ctx, doctype, ptype)?;
-        }
-        let label = match doc {
-            Some(d) if d.is_instance_of::<pyo3::types::PyString>() => {
-                format!("{doctype} {}", d.str()?)
-            }
-            Some(d) => format!("{doctype} {}", d.getattr("name")?.str()?),
-            None => doctype.to_string(),
-        };
-        let flags = ctx.frappe.getattr("local")?.getattr("flags")?;
-        flags.set_item("error_message", format!("No permission for {label}"))?;
-        return Err(ctx.exc("PermissionError", ()));
-    }
-    Ok(out)
-}
-
-/// `check_doctype_permission` (frappe:frappe/permissions.py:924-938).
-pub(crate) fn check_doctype_permission(ctx: &Ctx<'_>, doctype: &str, ptype: &str) -> PyResult<()> {
-    let local = ctx.frappe.getattr("local")?;
-    let saved = local.getattr("message_log")?;
-    local.setattr("message_log", PyList::empty(ctx.py))?;
-    match frappe_has_permission(ctx, doctype, ptype, None, None, true, false, true) {
-        Ok(_) => {
-            local.setattr("message_log", saved)?;
-            Ok(())
-        }
-        Err(err) => {
-            local
-                .getattr("flags")?
-                .set_item("disable_traceback", true)?;
-            Err(err)
-        }
-    }
-}
-
-#[pyfunction]
-#[pyo3(signature = (doctype, ptype="read", doc=None, user=None, throw=false, debug=false, ignore_share_permissions=false))]
-#[allow(clippy::too_many_arguments)]
-fn has_permission_py<'py>(
-    py: Python<'py>,
-    doctype: Bound<'py, PyAny>,
-    ptype: &str,
-    doc: Option<Bound<'py, PyAny>>,
-    user: Option<String>,
-    throw: bool,
-    debug: bool,
-    ignore_share_permissions: bool,
-) -> PyResult<bool> {
-    let ctx = Ctx::new(py)?;
-    let (doctype, doc) = match doctype.extract::<Option<String>>() {
-        Ok(Some(dt)) => (dt, doc),
-        // The first argument may be the document (permissions.py:115-118).
-        _ => {
-            let dt = doc
-                .as_ref()
-                .map(|d| d.getattr("doctype"))
-                .transpose()?
-                .or_else(|| doctype.getattr("doctype").ok())
-                .map(|d| d.extract::<String>())
-                .transpose()?
-                .unwrap_or_default();
-            let doc = doc.or_else(|| (!doctype.is_none()).then_some(doctype));
-            (dt, doc)
-        }
-    };
-    frappe_has_permission(
-        &ctx,
-        &doctype,
-        ptype,
-        doc.as_ref(),
-        user.as_deref(),
-        throw,
+        None,
         debug,
         ignore_share_permissions,
     )
@@ -1062,10 +859,6 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(get_meta, module)?)?;
     module.add_function(wrap_pyfunction!(get_hooks, module)?)?;
     module.add_function(wrap_pyfunction!(get_roles, module)?)?;
-    module.add(
-        "has_permission",
-        wrap_pyfunction!(has_permission_py, module)?,
-    )?;
     module.add_function(wrap_pyfunction!(controller_spec, module)?)?;
     module.add_function(wrap_pyfunction!(clear_cache, module)?)?;
     module.add_function(wrap_pyfunction!(clean_html, module)?)?;

@@ -1,5 +1,6 @@
 #!/bin/sh
-# M5/P3 fixture: four stock sites with qa_m5, a role "M5 Clerk" and a user who has it.
+# M5/P3 fixture: four stock sites with qa_m5, a role "M5 Clerk" and a user who has it, and the
+# BOT-03 batch 3 permission records (tools/perm_fixture.py).
 # m5a and m5c are served by stock, m5b and m5d by RFrappe (piece 3: two tenants each). API keys
 # for Administrator and the clerk are generated through stock into /benches/m5/.api-keys.json
 # (mode 600, outside the repository; never printed).
@@ -26,6 +27,9 @@ for site in $SITES; do
 	"$BENCHCLI" --site "$site" execute frappe.client.insert --kwargs \
 		'{"doc": {"doctype": "User", "email": "m5-clerk@example.com", "first_name": "M5 Clerk", "send_welcome_email": 0, "roles": [{"role": "M5 Clerk"}]}}' > /dev/null 2>&1 || true
 	"$BENCHCLI" --site "$site" execute frappe.db.commit > /dev/null 2>&1 || true
+	# BOT-03 batch 3: the permission fixture of tools/query-diff (tools/perm_fixture.py).
+	(cd sites && "$BENCH/env/bin/python" "$HERE/tools/perm_fixture.py" "$site") > "logs/perm-fixture-$site.log" 2>&1 \
+		|| { tail -20 "logs/perm-fixture-$site.log"; exit 1; }
 	# Piece 3: production-like settings (docs/contracts/p3-requests-jobs.md section 5).
 	for key in developer_mode monitor log_api_requests enable_frappe_logger; do
 		"$BENCHCLI" --site "$site" set-config -p "$key" 0 > /dev/null

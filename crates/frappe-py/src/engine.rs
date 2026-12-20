@@ -445,6 +445,13 @@ struct Run<'py> {
     link_table_counts: HashMap<String, usize>,
     query: Bound<'py, PyAny>,
     fields: Vec<Item<'py>>,
+    ignore_user_permissions: bool,
+    reference_doctype: Option<String>,
+    /// `permission_doctype` and `permission_table`, set only with permissions applied
+    /// (query.py:318-323).
+    permission: Option<(String, Bound<'py, PyAny>)>,
+    /// `permitted_fields_cache` (query.py:299): Python sets, as stock iterates them.
+    permitted_fields_cache: HashMap<(String, Option<String>, String), Bound<'py, PyAny>>,
 }
 
 /// What an `Engine` object keeps after `get_query`.
@@ -453,6 +460,12 @@ struct Saved {
     table: Py<PyAny>,
     db_query_compat: bool,
     user: String,
+    parent_doctype: Option<String>,
+    apply_permissions: bool,
+    ignore_user_permissions: bool,
+    reference_doctype: Option<String>,
+    permission: Option<(String, Py<PyAny>)>,
+    permitted_fields_cache: HashMap<(String, Option<String>, String), Py<PyAny>>,
 }
 
 /// `get_query` (query.py:253-399).
@@ -500,13 +513,6 @@ fn build<'py>(py: Python<'py>, a: Args<'py>) -> PyResult<Run<'py>> {
         ignore_user_permissions = true;
     }
     let apply_permissions = !a.ignore_permissions;
-    let _ = (ignore_user_permissions, &a.reference_doctype);
-    if apply_permissions {
-        // check_select_permission and the permission conditions (query.py:1499-1803).
-        return Err(crate::db::not_built(
-            "the query engine with permissions applied (ignore_permissions=False, query.py:1499-1803)",
-        ));
-    }
     let qb = kit.qb.clone();
     let immutable = kw(
         py,
@@ -527,7 +533,25 @@ fn build<'py>(py: Python<'py>, a: Args<'py>) -> PyResult<Run<'py>> {
         link_table_aliases: HashMap::new(),
         link_table_counts: HashMap::new(),
         fields: Vec::new(),
+        ignore_user_permissions,
+        reference_doctype: a.reference_doctype.clone(),
+        permission: None,
+        permitted_fields_cache: HashMap::new(),
     };
+    if apply_permissions {
+        // query.py:317-323.
+        run.check_select_permission()?;
+        let permission_doctype = run
+            .parent_doctype
+            .clone()
+            .unwrap_or_else(|| run.doctype.clone());
+        let permission_table = if permission_doctype != run.doctype {
+            run.kit.doctype(&permission_doctype)?
+        } else {
+            run.table.clone()
+        };
+        run.permission = Some((permission_doctype, permission_table));
+    }
     if a.update {
         run.query = qb.call_method("update", (&run.table,), Some(&immutable))?;
     } else if a.into {
@@ -580,7 +604,16 @@ fn build<'py>(py: Python<'py>, a: Args<'py>) -> PyResult<Run<'py>> {
     if truthy(&a.order_by)? {
         run.apply_order_by(a.order_by.as_ref())?;
     }
-    // add_permission_conditions (query.py:1657-1697) is a no-op without permissions.
+    run.add_permission_conditions()?;
+    if run.apply_permissions {
+        // query.py:382-386: what execute_query masks with.
+        let doctype = run.doctype.clone();
+        run.query.setattr("_doctype", &doctype)?;
+        run.query
+            .setattr("_parent_doctype", run.parent_doctype.clone())?;
+        let fields = run.fields_list()?;
+        run.query.setattr("_fields_list", fields)?;
+    }
     let injected = run
         .query
         .getattr_opt("_name_field_injected")?
@@ -669,6 +702,9 @@ impl<'py> Run<'py> {
                 }
                 _ => {}
             }
+        }
+        if self.apply_permissions {
+            self.fields = self.apply_field_permissions()?;
         }
         if self.fields.is_empty() {
             self.fields = vec![Item::Term(self.table.getattr("name")?)];
@@ -1055,9 +1091,15 @@ impl<'py> Run<'py> {
                 let main = self.kit.doctype(parent_doctype)?;
                 let mut query = self.query.clone();
                 if !query.call_method1("is_joined", (&table,))?.is_truthy()? {
-                    let clause = table
+                    let mut clause = table
                         .getattr("name")?
                         .rich_compare(main.getattr(link_fieldname.as_str())?, CompareOp::Eq)?;
+                    if self.apply_permissions {
+                        // query.py:2282-2284.
+                        if let Some(c) = self.scope().permission_conditions(doctype, &table)? {
+                            clause = clause.bitand(c)?;
+                        }
+                    }
                     query = query
                         .call_method1("left_join", (&table,))?
                         .call_method1("on", (clause,))?;
@@ -1330,29 +1372,426 @@ impl<'py> Run<'py> {
         Err(invalid()?)
     }
 
-    // ---- permissions (query.py:1059-1185): built with the permission slice ----------------------
+    // ---- permissions (query.py:1059-1185, 1499-1841) -------------------------------------------
 
     fn check_select_field_permission(
-        &self,
-        _doctype: &str,
-        _fieldname: &str,
-        _parent: Option<&str>,
-    ) -> PyResult<()> {
-        if !self.apply_permissions {
-            return Ok(());
-        }
-        Err(crate::db::not_built(
-            "field permissions of the query engine (query.py:1059-1185)",
-        ))
-    }
-
-    fn check_filter_field_permission(
-        &self,
+        &mut self,
         doctype: &str,
         fieldname: &str,
         parent: Option<&str>,
     ) -> PyResult<()> {
-        self.check_select_field_permission(doctype, fieldname, parent)
+        self.check_field_permission(doctype, fieldname, parent, false)
+    }
+
+    fn check_filter_field_permission(
+        &mut self,
+        doctype: &str,
+        fieldname: &str,
+        parent: Option<&str>,
+    ) -> PyResult<()> {
+        self.check_field_permission(doctype, fieldname, parent, true)
+    }
+
+    /// `_check_field_permission` (query.py:1071-1124).
+    fn check_field_permission(
+        &mut self,
+        doctype: &str,
+        fieldname: &str,
+        parent: Option<&str>,
+        for_filtering: bool,
+    ) -> PyResult<()> {
+        let py = self.py();
+        if !self.apply_permissions || OPTIONAL_FIELDS.contains(&fieldname) {
+            return Ok(());
+        }
+        let meta = self.meta(doctype)?;
+        if crate::permissions::meta_permissions(&self.ctx, &meta, parent)?.is_empty() {
+            return Ok(());
+        }
+        let permission_type = self.permission_type(doctype, parent)?;
+        let qualified = bold(&format!("{doctype}.{fieldname}"));
+        if parent.is_some_and(|p| !p.is_empty()) && permission_type == "select" {
+            let msg = fmt(
+                py,
+                "You do not have permission to access child table field: {0}",
+                &[s(py, &qualified)],
+            )?;
+            return Err(crate::utils::throw(py, &msg, Some("PermissionError"), None));
+        }
+        let permitted = if for_filtering {
+            self.filterable_fields(doctype, parent, &permission_type)?
+        } else {
+            self.cached_permitted_fields(doctype, parent, &permission_type)?
+        };
+        if permitted.contains(fieldname)? {
+            return Ok(());
+        }
+        if let Some(df) = meta.meta.field(fieldname) {
+            if TABLE_FIELDTYPES.contains(&df.fieldtype.as_str()) {
+                let user = self.user.clone();
+                let access = crate::permissions::permlevel_access(
+                    &self.ctx,
+                    &meta,
+                    &permission_type,
+                    parent,
+                    Some(&user),
+                )?;
+                if access.contains(&df.permlevel) {
+                    let msg = fmt(
+                        py,
+                        "{0} is a table field. Use one of its fields instead, for example {1}.",
+                        &[
+                            s(py, &qualified),
+                            s(py, &bold(&format!("{fieldname}.name"))),
+                        ],
+                    )?;
+                    return Err(validation_titled(py, &msg, "Invalid Field"));
+                }
+            }
+        }
+        let msg = fmt(
+            py,
+            "You do not have permission to access field: {0}",
+            &[s(py, &qualified)],
+        )?;
+        let title = crate::utils::tr_s(py, "Permission Error")?;
+        Err(crate::utils::throw(
+            py,
+            &msg,
+            Some("PermissionError"),
+            Some(&title),
+        ))
+    }
+
+    /// `get_permission_type` (query.py:1805-1824).
+    fn permission_type(&self, doctype: &str, parent: Option<&str>) -> PyResult<String> {
+        if let Some(p) = parent.filter(|p| !p.is_empty()) {
+            return self.permission_type(p, None);
+        }
+        Ok(
+            if crate::permissions::only_has_select_perm(&self.ctx, doctype, Some(&self.user))? {
+                "select".into()
+            } else {
+                "read".into()
+            },
+        )
+    }
+
+    /// `_get_cached_permitted_fields` (query.py:1126-1139).
+    fn cached_permitted_fields(
+        &mut self,
+        doctype: &str,
+        parent: Option<&str>,
+        permission_type: &str,
+    ) -> R<'py> {
+        let key = (
+            doctype.to_string(),
+            parent.map(String::from),
+            permission_type.to_string(),
+        );
+        if let Some(v) = self.permitted_fields_cache.get(&key) {
+            return Ok(v.clone());
+        }
+        let user = self.user.clone();
+        let fields = crate::permissions::get_permitted_fields(
+            &self.ctx,
+            doctype,
+            parent,
+            Some(&user),
+            Some(permission_type),
+            true,
+        )?;
+        let set = PySet::new(self.py(), &fields)?.into_any();
+        self.permitted_fields_cache.insert(key, set.clone());
+        Ok(set)
+    }
+
+    /// `_get_filterable_fields` (query.py:1141-1185).
+    fn filterable_fields(
+        &mut self,
+        doctype: &str,
+        parent: Option<&str>,
+        permission_type: &str,
+    ) -> R<'py> {
+        let py = self.py();
+        if permission_type == "select" {
+            let meta = self.meta(doctype)?;
+            if meta.meta.istable {
+                return Ok(PySet::empty(py)?.into_any());
+            }
+            let key = (doctype.to_string(), None, "_filterable_select".to_string());
+            if let Some(v) = self.permitted_fields_cache.get(&key) {
+                return Ok(v.clone());
+            }
+            let set = if crate::permissions::MODEL_CORE_DOCTYPES.contains(&doctype)
+                && doctype != "User"
+            {
+                PySet::new(py, crate::permissions::valid_columns(&self.ctx, &meta)?)?
+            } else {
+                let set = PySet::new(py, &DEFAULT_FIELDS[1..])?;
+                for f in OPTIONAL_FIELDS {
+                    set.add(*f)?;
+                }
+                for df in meta.meta.fields_with_value(false) {
+                    if df.permlevel == 0 {
+                        set.add(&df.fieldname)?;
+                    }
+                }
+                if doctype == "User" {
+                    set.add("user_type")?;
+                }
+                set
+            }
+            .into_any();
+            self.permitted_fields_cache.insert(key, set.clone());
+            return Ok(set);
+        }
+        let permitted = self.cached_permitted_fields(doctype, parent, permission_type)?;
+        if doctype == "User" && !permitted.contains("user_type")? {
+            return permitted.bitor(PySet::new(py, ["user_type"])?);
+        }
+        Ok(permitted)
+    }
+
+    /// `check_select_permission` (query.py:1499-1504).
+    fn check_select_permission(&self) -> PyResult<()> {
+        let user = self.user.clone();
+        let allowed = crate::permissions::has_permission(
+            &self.ctx,
+            &crate::permissions::Check {
+                doctype: &self.doctype,
+                ptype: "select",
+                doc: None,
+                user: Some(&user),
+                parent_doctype: self.parent_doctype.as_deref(),
+                print_logs: false,
+                debug: false,
+                ignore_share_permissions: false,
+            },
+        )?;
+        if !allowed {
+            return Err(crate::engine_perm::raise_permission_error(
+                self.py(),
+                &self.doctype,
+            ));
+        }
+        Ok(())
+    }
+
+    /// `frappe.has_permission(doctype, ptype, user=)` with `print_logs=False` as stock's
+    /// `frappe.has_permission` passes `throw`.
+    fn doctype_permission(&self, doctype: &str, ptype: &str) -> PyResult<bool> {
+        let user = self.user.clone();
+        crate::permissions::has_permission(
+            &self.ctx,
+            &crate::permissions::Check {
+                doctype,
+                ptype,
+                doc: None,
+                user: Some(&user),
+                parent_doctype: None,
+                print_logs: false,
+                debug: false,
+                ignore_share_permissions: false,
+            },
+        )
+    }
+
+    /// `apply_field_permissions` (query.py:1513-1597).
+    fn apply_field_permissions(&mut self) -> PyResult<Vec<Item<'py>>> {
+        let py = self.py();
+        let mut allowed = Vec::new();
+        let doctype = self.doctype.clone();
+        let parent_doctype = self.parent_doctype.clone();
+        let user = self.user.clone();
+        let parent_permission_type = self.permission_type(&doctype, None)?;
+        let permitted = self.cached_permitted_fields(
+            &doctype,
+            parent_doctype.as_deref(),
+            &parent_permission_type,
+        )?;
+        let fields = std::mem::take(&mut self.fields);
+        for field in fields {
+            match field {
+                Item::Dyn(Dyn::Child {
+                    ref doctype,
+                    ref fieldname,
+                    ref parent_doctype,
+                    ref parent_fieldname,
+                    ..
+                }) => {
+                    if parent_permission_type == "select" {
+                        continue;
+                    }
+                    if let Some(pf) = parent_fieldname.as_ref().filter(|p| !p.is_empty()) {
+                        let parent_meta = self.meta(&self.doctype)?;
+                        let level = parent_meta.meta.field(pf).map(|f| f.permlevel).unwrap_or(0);
+                        let access = crate::permissions::permlevel_access(
+                            &self.ctx,
+                            &parent_meta,
+                            &parent_permission_type,
+                            None,
+                            Some(&user),
+                        )?;
+                        if !access.contains(&level) {
+                            continue;
+                        }
+                    }
+                    let ptype = self.permission_type(doctype, Some(parent_doctype))?;
+                    let child =
+                        self.cached_permitted_fields(doctype, Some(parent_doctype), &ptype)?;
+                    if child.contains(fieldname.as_str())? {
+                        allowed.push(field);
+                    }
+                }
+                Item::Dyn(Dyn::Link {
+                    ref doctype,
+                    ref fieldname,
+                    ref link_fieldname,
+                    ..
+                }) => {
+                    if !permitted.contains(link_fieldname.as_str())? {
+                        continue;
+                    }
+                    let target = doctype.clone();
+                    let has_target = self.doctype_permission(&target, "select")?
+                        || self.doctype_permission(&target, "read")?;
+                    if has_target {
+                        let ptype = self.permission_type(&target, None)?;
+                        let target_fields = self.cached_permitted_fields(&target, None, &ptype)?;
+                        if target_fields.contains(fieldname.as_str())? {
+                            allowed.push(field);
+                        }
+                    }
+                }
+                Item::ChildQuery(ref c) => {
+                    if parent_permission_type == "select" {
+                        continue;
+                    }
+                    let cq = c.get();
+                    let inner = cq.inner("fieldname")?;
+                    let parent_meta = self.meta(&self.doctype)?;
+                    let level = parent_meta
+                        .meta
+                        .field(&inner.fieldname)
+                        .map(|f| f.permlevel)
+                        .unwrap_or(0);
+                    let access = crate::permissions::permlevel_access(
+                        &self.ctx,
+                        &parent_meta,
+                        &parent_permission_type,
+                        None,
+                        Some(&user),
+                    )?;
+                    if !access.contains(&level) {
+                        continue;
+                    }
+                    let (child_dt, child_parent) =
+                        (inner.doctype.clone(), inner.parent_doctype.clone());
+                    let ptype = self.permission_type(&child_dt, Some(&child_parent))?;
+                    let child =
+                        self.cached_permitted_fields(&child_dt, Some(&child_parent), &ptype)?;
+                    // field.fields = [f for f in field.fields if f in permitted] (query.py:1578).
+                    let list = cq.fields.bind(py);
+                    let kept = PyList::empty(py);
+                    for f in list.iter() {
+                        if child.contains(&f)? {
+                            kept.append(f)?;
+                        }
+                    }
+                    list.del_slice(0, list.len())?;
+                    for f in kept.iter() {
+                        list.append(f)?;
+                    }
+                    if !list.is_empty() {
+                        allowed.push(field);
+                    }
+                }
+                Item::Term(ref t) => {
+                    if self.kit.is_field(t)? {
+                        let name = t.getattr("name")?;
+                        if name.eq("*")? {
+                            let list = py
+                                .import("builtins")?
+                                .getattr("list")?
+                                .call1((&permitted,))?;
+                            allowed.extend(self.parse_fields(Some(&list))?);
+                        } else {
+                            let n: String = name.extract()?;
+                            if OPTIONAL_FIELDS.contains(&n.as_str()) || permitted.contains(&name)? {
+                                allowed.push(field);
+                            }
+                        }
+                    } else if self.kit.is_term(t)? {
+                        allowed.push(field);
+                    }
+                }
+            }
+        }
+        Ok(allowed)
+    }
+
+    /// The `_fields_list` stock stores on the query (query.py:386): the Terms themselves, and for
+    /// the dynamic fields and child queries objects with their `alias` and no `name`, which is
+    /// all `mask_fields` reads of them (utils.py:126-133).
+    fn fields_list(&self) -> R<'py> {
+        let py = self.py();
+        let out = PyList::empty(py);
+        let ns = py.import("types")?.getattr("SimpleNamespace")?;
+        for f in &self.fields {
+            match f {
+                Item::Term(t) => out.append(t)?,
+                Item::Dyn(d) => {
+                    let alias = alias_or_none(py, &d.alias().cloned());
+                    out.append(ns.call((), Some(&kw(py, &[("alias", alias)])?))?)?
+                }
+                Item::ChildQuery(c) => out.append(c)?,
+            }
+        }
+        Ok(out.into_any())
+    }
+
+    fn scope<'a>(&'a self) -> crate::engine_perm::Scope<'a, 'py> {
+        crate::engine_perm::Scope {
+            ctx: &self.ctx,
+            user: &self.user,
+            ignore_user_permissions: self.ignore_user_permissions,
+            reference_doctype: self.reference_doctype.as_deref(),
+            doctype: &self.doctype,
+            query: Some(&self.query),
+        }
+    }
+
+    /// `add_permission_conditions` (query.py:1657-1697).
+    fn add_permission_conditions(&mut self) -> PyResult<()> {
+        if !self.apply_permissions {
+            return Ok(());
+        }
+        let (permission_doctype, permission_table) = self
+            .permission
+            .clone()
+            .expect("set with permissions applied");
+        if permission_doctype != self.doctype {
+            let parent_meta = self.meta(&permission_doctype)?;
+            if parent_meta.meta.issingle {
+                return Ok(());
+            }
+            let on = self
+                .table
+                .getattr("parent")?
+                .rich_compare(permission_table.getattr("name")?, CompareOp::Eq)?;
+            self.query = self
+                .query
+                .call_method1("inner_join", (&permission_table,))?
+                .call_method1("on", (on,))?;
+        }
+        if let Some(c) = self
+            .scope()
+            .permission_conditions(&permission_doctype, &permission_table)?
+        {
+            self.query = self.query.call_method1("where", (c,))?;
+        }
+        Ok(())
     }
 
     // ---- filters (query.py:452-914) ------------------------------------------------------------
@@ -2525,6 +2964,19 @@ impl<'py> Run<'py> {
             table: self.table.clone().unbind(),
             db_query_compat: self.db_query_compat,
             user: self.user.clone(),
+            parent_doctype: self.parent_doctype.clone(),
+            apply_permissions: self.apply_permissions,
+            ignore_user_permissions: self.ignore_user_permissions,
+            reference_doctype: self.reference_doctype.clone(),
+            permission: self
+                .permission
+                .as_ref()
+                .map(|(d, t)| (d.clone(), t.clone().unbind())),
+            permitted_fields_cache: self
+                .permitted_fields_cache
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone().unbind()))
+                .collect(),
         }
     }
 }
@@ -3071,26 +3523,95 @@ impl Engine {
         Ok(query)
     }
 
+    /// `get_user_permission_conditions(doctype, table)` (query.py:1599-1646): a list of PyPika
+    /// criteria.
     #[pyo3(signature = (doctype=None, table=None))]
-    fn get_user_permission_conditions(
-        &self,
-        doctype: Option<Bound<'_, PyAny>>,
-        table: Option<Bound<'_, PyAny>>,
-    ) -> PyResult<()> {
-        let _ = (doctype, table);
-        Err(crate::db::not_built(
-            "Engine.get_user_permission_conditions (query.py:1599-1646)",
-        ))
+    fn get_user_permission_conditions<'py>(
+        slf: &Bound<'py, Self>,
+        py: Python<'py>,
+        doctype: Option<String>,
+        table: Option<Bound<'py, PyAny>>,
+    ) -> R<'py> {
+        let ctx = Ctx::new(py)?;
+        let this = slf.get();
+        let (user, ignore, reference, own, permission) = this.saved(
+            py,
+            |s| {
+                (
+                    s.user.clone(),
+                    s.ignore_user_permissions,
+                    s.reference_doctype.clone(),
+                    s.doctype.clone(),
+                    s.permission
+                        .as_ref()
+                        .map(|(d, t)| (d.clone(), t.clone_ref(py))),
+                )
+            },
+            "user",
+        )?;
+        let need_default = doctype.as_deref().is_none_or(str::is_empty) || table.is_none();
+        let fallback = if need_default {
+            match permission {
+                Some(p) => Some(p),
+                None => return Err(crate::engine_perm::no_attr("permission_doctype")),
+            }
+        } else {
+            None
+        };
+        let doctype = match doctype.filter(|d| !d.is_empty()) {
+            Some(d) => d,
+            None => fallback.as_ref().expect("checked").0.clone(),
+        };
+        let table = match table.filter(|t| t.is_truthy().unwrap_or(false)) {
+            Some(t) => t,
+            None => fallback.as_ref().expect("checked").1.bind(py).clone(),
+        };
+        let query = slf.getattr("query")?;
+        let scope = crate::engine_perm::Scope {
+            ctx: &ctx,
+            user: &user,
+            ignore_user_permissions: ignore,
+            reference_doctype: reference.as_deref(),
+            doctype: &own,
+            query: Some(&query),
+        };
+        Ok(PyList::new(py, scope.user_permission_conditions(&doctype, &table)?)?.into_any())
     }
 
+    /// `build_match_conditions(as_condition)` (query.py:1843-1886).
     #[pyo3(signature = (as_condition=true))]
-    fn build_match_conditions(&self, as_condition: bool) -> PyResult<()> {
-        let _ = as_condition;
-        Err(crate::db::not_built(
-            "Engine.build_match_conditions (query.py:1843-1886)",
-        ))
+    fn build_match_conditions<'py>(
+        slf: &Bound<'py, Self>,
+        py: Python<'py>,
+        as_condition: bool,
+    ) -> R<'py> {
+        let ctx = Ctx::new(py)?;
+        let (user, ignore, reference, own) = slf.get().saved(
+            py,
+            |s| {
+                (
+                    s.user.clone(),
+                    s.ignore_user_permissions,
+                    s.reference_doctype.clone(),
+                    s.doctype.clone(),
+                )
+            },
+            "user",
+        )?;
+        let table = slf.getattr("table")?;
+        let query = slf.getattr("query")?;
+        let scope = crate::engine_perm::Scope {
+            ctx: &ctx,
+            user: &user,
+            ignore_user_permissions: ignore,
+            reference_doctype: reference.as_deref(),
+            doctype: &own,
+            query: Some(&query),
+        };
+        scope.build_match_conditions(&table, as_condition)
     }
 
+    /// `build_filter_conditions(filters, conditions, ignore_permissions)` (query.py:1888-1914).
     #[pyo3(signature = (filters, conditions, ignore_permissions=None))]
     fn build_filter_conditions<'py>(
         &self,
@@ -3099,12 +3620,10 @@ impl Engine {
         conditions: Bound<'py, PyAny>,
         ignore_permissions: Option<bool>,
     ) -> PyResult<()> {
-        if ignore_permissions == Some(false) {
-            return Err(crate::db::not_built(
-                "Engine.build_filter_conditions with permissions (query.py:1888-1914)",
-            ));
+        if !filters.is_truthy()? {
+            return Ok(());
         }
-        let (doctype, table, compat, user) = self.saved(
+        let saved = self.saved(
             py,
             |s| {
                 (
@@ -3112,16 +3631,52 @@ impl Engine {
                     s.table.clone_ref(py),
                     s.db_query_compat,
                     s.user.clone(),
+                    s.parent_doctype.clone(),
+                    s.apply_permissions,
+                    s.ignore_user_permissions,
+                    s.reference_doctype.clone(),
+                    s.permission
+                        .as_ref()
+                        .map(|(d, t)| (d.clone(), t.clone_ref(py))),
+                    s.permitted_fields_cache
+                        .iter()
+                        .map(|(k, v)| (k.clone(), v.clone_ref(py)))
+                        .collect::<Vec<_>>(),
                 )
             },
             "doctype",
         )?;
+        let (doctype, table, compat, user, parent, apply, ignore_up, reference, permission, cache) =
+            saved;
+        // A run over the engine's table without permissions (no reads), then the engine's state.
         let mut a = Args::new(table.into_bound(py));
         a.db_query_compat = compat;
         a.user = Some(user);
         let mut run = build(py, a)?;
         run.doctype = doctype;
-        run.build_filter_conditions(&filters, &conditions)
+        run.parent_doctype = parent;
+        run.ignore_user_permissions = ignore_up;
+        run.reference_doctype = reference;
+        run.permission = permission.map(|(d, t)| (d, t.into_bound(py)));
+        run.permitted_fields_cache = cache
+            .into_iter()
+            .map(|(k, v)| (k, v.into_bound(py)))
+            .collect();
+        run.apply_permissions = match ignore_permissions {
+            Some(i) => !i,
+            None => apply,
+        };
+        let out = run.build_filter_conditions(&filters, &conditions);
+        // The cache is the engine's (query.py:299).
+        let mut guard = self.saved.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(s) = guard.as_mut() {
+            for (k, v) in &run.permitted_fields_cache {
+                s.permitted_fields_cache
+                    .entry(k.clone())
+                    .or_insert_with(|| v.clone().unbind());
+            }
+        }
+        out
     }
 }
 

@@ -103,6 +103,7 @@ pub struct DocField {
     pub ignore_xss_filter: bool,
     pub oldfieldtype: Option<String>,
     pub mask: bool,
+    pub ignore_user_permissions: bool,
 }
 
 impl DocField {
@@ -127,6 +128,7 @@ impl DocField {
             ignore_xss_filter: int(row, "ignore_xss_filter") != 0,
             oldfieldtype: text(row, "oldfieldtype"),
             mask: int(row, "mask") != 0,
+            ignore_user_permissions: int(row, "ignore_user_permissions") != 0,
         }
     }
 
@@ -150,16 +152,23 @@ pub struct DocPerm {
     pub role: String,
     pub permlevel: i64,
     pub if_owner: bool,
-    /// Every right column of the row (`read`, `write`, ...), as stored.
+    /// Every integer column of the row, as stored and non-zero: the standard rights, `mask`,
+    /// and the Check columns a Permission Type adds (`perm.get(ptype)`,
+    /// frappe:frappe/permissions.py:317-327, frappe:frappe/model/meta.py:746-753).
     pub rights: BTreeMap<String, bool>,
 }
 
 impl DocPerm {
     pub fn from_row(row: &Map<String, Value>) -> Self {
-        let rights = crate::perm::STD_RIGHTS
+        let mut rights: BTreeMap<String, bool> = crate::perm::STD_RIGHTS
             .iter()
             .map(|r| (r.to_string(), int(row, r) != 0))
             .collect();
+        for (key, value) in row {
+            if value.is_i64() || value.is_u64() || value.is_boolean() {
+                rights.insert(key.clone(), int(row, key) != 0);
+            }
+        }
         DocPerm {
             role: text(row, "role").unwrap_or_default(),
             permlevel: int(row, "permlevel"),
@@ -189,6 +198,8 @@ pub struct DocMeta {
     pub track_changes: bool,
     pub track_seen: bool,
     pub title_field: Option<String>,
+    pub search_fields: Option<String>,
+    pub show_title_field_in_link: bool,
     pub show_name_in_global_search: bool,
     pub enable_upload_first_workflow: bool,
     pub fields: Vec<DocField>,
@@ -218,6 +229,8 @@ impl DocMeta {
             track_changes: int(doctype, "track_changes") != 0,
             track_seen: int(doctype, "track_seen") != 0,
             title_field: text(doctype, "title_field"),
+            search_fields: text(doctype, "search_fields"),
+            show_title_field_in_link: int(doctype, "show_title_field_in_link") != 0,
             show_name_in_global_search: int(doctype, "show_name_in_global_search") != 0,
             enable_upload_first_workflow: int(doctype, "enable_upload_first_workflow") != 0,
             fields: fields.iter().map(DocField::from_row).collect(),
@@ -249,6 +262,80 @@ impl DocMeta {
             out.extend(CHILD_TABLE_FIELDS.iter().map(|s| s.to_string()));
         }
         out
+    }
+
+    /// `Meta._valid_columns` (`frappe:frappe/model/meta.py:258-272`) for a DocType that is not
+    /// one of `special_doctypes`: as `valid_fields`, without virtual fields.
+    pub fn valid_columns(&self) -> Vec<String> {
+        let mut out: Vec<String> = DEFAULT_FIELDS.iter().map(|s| s.to_string()).collect();
+        out.extend(
+            self.fields
+                .iter()
+                .filter(|f| !f.is_virtual && f.is_data())
+                .map(|f| f.fieldname.clone()),
+        );
+        if self.istable {
+            out.extend(CHILD_TABLE_FIELDS.iter().map(|s| s.to_string()));
+        }
+        out
+    }
+
+    /// `get_link_fields` (`frappe:frappe/model/meta.py:183-184`).
+    pub fn link_fields(&self) -> Vec<&DocField> {
+        self.of_type(&["Link"])
+            .filter(|f| f.options.as_deref() != Some("[Select]"))
+            .collect()
+    }
+
+    /// `get_search_fields` (`frappe:frappe/model/meta.py:330-336`).
+    pub fn search_fields(&self) -> Vec<String> {
+        let raw = self.search_fields.clone().unwrap_or_else(|| "name".into());
+        let mut out: Vec<String> = raw.split(',').map(|d| d.trim().to_string()).collect();
+        if !out.iter().any(|f| f == "name") {
+            out.push("name".into());
+        }
+        out
+    }
+
+    /// `get_select_fieldnames` (`frappe:frappe/model/meta.py:732-744`): the search fields, plus
+    /// the link title when its field is permitted.
+    pub fn select_fieldnames(&self, with_virtual_fields: bool) -> Vec<String> {
+        let fieldnames = self.search_fields();
+        let title = if self.show_title_field_in_link {
+            self.title_field.as_deref().and_then(|t| self.field(t))
+        } else {
+            None
+        };
+        let Some(title) = title else {
+            return fieldnames;
+        };
+        if title.permlevel != 0 || (title.is_virtual && !with_virtual_fields) {
+            return fieldnames
+                .into_iter()
+                .filter(|f| *f != title.fieldname)
+                .collect();
+        }
+        let mut fieldnames = fieldnames;
+        if !fieldnames.contains(&title.fieldname) {
+            fieldnames.push(title.fieldname.clone());
+        }
+        fieldnames
+    }
+
+    /// `get_fieldnames_with_value(with_field_meta=True)` (`frappe:frappe/model/meta.py:653-662`).
+    pub fn fields_with_value(&self, with_virtual_fields: bool) -> Vec<&DocField> {
+        self.fields
+            .iter()
+            .filter(|f| {
+                !NO_VALUE_FIELDS.contains(&f.fieldtype.as_str())
+                    && (with_virtual_fields || !f.is_virtual)
+            })
+            .collect()
+    }
+
+    /// `is_nested_set` (`frappe:frappe/model/meta.py:863-864`).
+    pub fn is_nested_set(&self) -> bool {
+        self.field("lft").is_some() && self.field("rgt").is_some()
     }
 
     /// `get_table_fields(include_computed)` (`frappe:frappe/model/meta.py:244-245,519-530`).
@@ -359,8 +446,228 @@ impl Values for BTreeMap<String, Val> {
     }
 }
 
+/// The DocTypes `Meta.process` does not sort or extend, except DocPerm's custom fields
+/// (frappe:frappe/model/meta.py:129-139, 162-169).
+pub const SPECIAL_DOCTYPES: &[&str] = &[
+    "DocField",
+    "DocPerm",
+    "DocType",
+    "Module Def",
+    "DocType Action",
+    "DocType Link",
+    "DocType State",
+];
+
+fn row_str<'a>(row: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
+    row.get(key)
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+}
+
+fn is_custom(row: &Map<String, Value>) -> bool {
+    row.get("is_custom_field")
+        .is_some_and(|v| v.as_i64().unwrap_or(0) != 0 || v.as_bool() == Some(true))
+}
+
+/// `Meta.sort_fields` (frappe:frappe/model/meta.py:547-626) with
+/// `_update_field_order_based_on_insert_after` (meta.py:1041-1063): the DocField rows, custom
+/// fields included, in stock's order with `idx` renumbered from 1.
+pub fn sort_fields(
+    fields: Vec<Map<String, Value>>,
+    field_order: Option<&str>,
+) -> Vec<Map<String, Value>> {
+    // `self._fields`: fieldname to row, the last row of a name winning, in first-seen order.
+    let mut by_name: Vec<(String, usize)> = Vec::new();
+    for (i, f) in fields.iter().enumerate() {
+        let name = row_str(f, "fieldname").unwrap_or_default().to_string();
+        match by_name.iter_mut().find(|(n, _)| *n == name) {
+            Some(e) => e.1 = i,
+            None => by_name.push((name, i)),
+        }
+    }
+    let index_of = |name: &str| by_name.iter().find(|(n, _)| n == name).map(|(_, i)| *i);
+    let fieldname = |i: usize| {
+        row_str(&fields[i], "fieldname")
+            .unwrap_or_default()
+            .to_string()
+    };
+    let fieldtype = |name: &str| {
+        index_of(name)
+            .and_then(|i| row_str(&fields[i], "fieldtype"))
+            .unwrap_or_default()
+            .to_string()
+    };
+    let mut field_order: Vec<String> = field_order
+        .and_then(|t| serde_json::from_str::<Vec<Value>>(t).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|v| v.as_str().map(String::from))
+        .filter(|n| index_of(n).is_some())
+        .collect();
+    let finish = |order: Vec<String>, fields: Vec<Map<String, Value>>| {
+        let mut out = Vec::new();
+        for (idx, name) in order.iter().enumerate() {
+            if let Some(i) = by_name.iter().find(|(n, _)| n == name).map(|(_, i)| *i) {
+                let mut row = fields[i].clone();
+                row.insert("idx".into(), Value::from(idx as i64 + 1));
+                out.push(row);
+            }
+        }
+        out
+    };
+    if !field_order.is_empty() {
+        if field_order.len() == fields.len() {
+            return finish(field_order, fields);
+        }
+        if !fields.is_empty() && !field_order.contains(&fieldname(0)) {
+            let mut prepend = Vec::new();
+            let mut standard_found = false;
+            for (name, i) in &by_name {
+                if is_custom(&fields[*i]) {
+                    break;
+                }
+                if field_order.contains(name) {
+                    standard_found = true;
+                    break;
+                }
+                prepend.push(name.clone());
+            }
+            field_order = if standard_found {
+                prepend.into_iter().chain(field_order).collect()
+            } else {
+                prepend
+            };
+        }
+    }
+    let existing: Option<Vec<String>> = (!field_order.is_empty()).then(|| field_order.clone());
+    let mut insertion: Vec<(String, Vec<String>)> = Vec::new();
+    let push = |map: &mut Vec<(String, Vec<String>)>, target: String, name: String| match map
+        .iter_mut()
+        .find(|(t, _)| *t == target)
+    {
+        Some(e) => e.1.push(name),
+        None => map.push((target, vec![name])),
+    };
+    for (index, field) in fields.iter().enumerate() {
+        let name = fieldname(index);
+        if existing.as_ref().is_some_and(|e| e.contains(&name)) {
+            continue;
+        }
+        if !is_custom(field) {
+            if existing.is_some() {
+                // fields[index - 1]: Python's -1 is the last field.
+                let prev = if index == 0 {
+                    fields.len() - 1
+                } else {
+                    index - 1
+                };
+                push(&mut insertion, fieldname(prev), name);
+            } else {
+                field_order.push(name);
+            }
+        } else if let Some(target) = row_str(field, "insert_after") {
+            let original = target.to_string();
+            let mut target = original.clone();
+            let ft = row_str(field, "fieldtype").unwrap_or_default();
+            if let Some(pos) = field_order.iter().position(|n| *n == target) {
+                if ft == "Section Break" || ft == "Column Break" {
+                    for current in field_order[pos + 1..].iter() {
+                        let cur = fieldtype(current);
+                        if cur == "Section Break" || cur == fieldtype(&original) {
+                            break;
+                        }
+                        target = current.clone();
+                    }
+                } else if ft == "Tab Break" {
+                    for current in field_order[pos + 1..].iter() {
+                        if fieldtype(current) == "Tab Break" {
+                            break;
+                        }
+                        target = current.clone();
+                    }
+                }
+            }
+            push(&mut insertion, target, name);
+        } else {
+            field_order.insert(0, name);
+        }
+    }
+    // _update_field_order_based_on_insert_after (meta.py:1041-1063).
+    let mut retry = true;
+    while retry {
+        retry = false;
+        let keys: Vec<String> = insertion.iter().map(|(k, _)| k.clone()).collect();
+        for key in keys {
+            let Some(mut at) = field_order.iter().position(|n| *n == key) else {
+                continue;
+            };
+            let pos = insertion
+                .iter()
+                .position(|(k, _)| *k == key)
+                .expect("listed");
+            let (_, names) = insertion.remove(pos);
+            for name in names {
+                at += 1;
+                field_order.insert(at, name);
+            }
+            retry = true;
+        }
+    }
+    for (_, names) in insertion {
+        field_order.extend(names);
+    }
+    finish(field_order, fields)
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
+    fn frow(name: &str, ft: &str, custom: Option<&str>) -> Map<String, Value> {
+        let mut m = Map::new();
+        m.insert("fieldname".into(), Value::from(name));
+        m.insert("fieldtype".into(), Value::from(ft));
+        if let Some(after) = custom {
+            m.insert("is_custom_field".into(), Value::from(1));
+            if !after.is_empty() {
+                m.insert("insert_after".into(), Value::from(after));
+            }
+        }
+        m
+    }
+
+    fn names(rows: &[Map<String, Value>]) -> Vec<String> {
+        rows.iter()
+            .map(|r| r["fieldname"].as_str().unwrap_or_default().to_string())
+            .collect()
+    }
+
+    #[test]
+    fn bot03_sort_fields_inserts_custom_fields_after_their_target() {
+        let rows = vec![
+            frow("a", "Data", None),
+            frow("b", "Data", None),
+            frow("c", "Check", Some("a")),
+            frow("top", "Data", Some("")),
+            frow("lost", "Data", Some("nowhere")),
+        ];
+        let out = sort_fields(rows, None);
+        assert_eq!(names(&out), ["top", "a", "c", "b", "lost"]);
+        assert_eq!(out[0]["idx"], Value::from(1));
+        assert_eq!(out[4]["idx"], Value::from(5));
+    }
+
+    #[test]
+    fn bot03_sort_fields_follows_field_order_and_appends_new_standard_fields() {
+        let rows = vec![
+            frow("a", "Data", None),
+            frow("b", "Data", None),
+            frow("n", "Data", None),
+            frow("c", "Check", Some("b")),
+        ];
+        let out = sort_fields(rows, Some(r#"["b", "a"]"#));
+        // n goes after b, its predecessor in the DocField rows (meta.py:582-585), then c.
+        assert_eq!(names(&out), ["b", "n", "c", "a"]);
+    }
+
     use super::*;
     use serde_json::json;
 

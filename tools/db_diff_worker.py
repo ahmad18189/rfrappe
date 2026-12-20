@@ -118,7 +118,10 @@ def main():
 	frappe.db.sql_ddl(SCRATCH_DDL)
 	records = []
 	stderr = sys.stderr
+	only = [o for o in os.environ.get("DB_DIFF_ONLY", "").split("\x1f") if o]
 	for n, (label, code, mode) in enumerate(C.CASES, 1):
+		if only and not any(o in label for o in only):
+			continue
 		rec = {"n": n, "label": label, "mode": mode}
 		reset()
 		if label in C.SETUP:

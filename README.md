@@ -17,9 +17,9 @@ install, compared table by table and row by row. So far:
   site, its first schema operations, its initial users and setup, and recovering a build that
   was interrupted. Each was compared with stock and signed off.
 - **Running a site does not work yet.** RFrappe serves requests and runs jobs for a test app,
-  but not yet for ERPNext, CRM or HRMS: of the 805 framework names they import, 417 are still
+  but not yet for ERPNext, CRM or HRMS: of the 805 framework names they import, 396 are still
   missing, and so are all 65 routes they call (BOT-03 fails). `frappe.utils`, the query builder
-  and the query engine are rebuilt and compared with stock; permissions are being built.
+  the query engine and permissions are rebuilt and compared with stock.
 
 See [docs/status.md](docs/status.md) for what works today and what doesn't. Don't run it on a
 production site.

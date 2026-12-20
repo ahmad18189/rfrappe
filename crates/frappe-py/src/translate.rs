@@ -9,7 +9,6 @@
 //! the country names babel gives for `frappe.local.lang`.
 
 use crate::cache;
-use crate::site::Ctx;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyString};
 
@@ -168,13 +167,17 @@ fn user_translations<'py>(py: Python<'py>, lang: &str) -> R<'py> {
     if let Some(v) = cache::hget(py, USER, lang)? {
         return Ok(v);
     }
-    let ctx = Ctx::new(py)?;
-    // frappe.get_all's order: Translation sorts by creation, descending
-    // (frappe:frappe/core/doctype/translation/translation.json:122-123).
-    let rows = ctx.sql(
-        "select `source_text`, `translated_text`, `context` from `tabTranslation` where `language`=%s order by `tabTranslation`.`creation` DESC",
-        vec![ctx.s(lang)],
-    )?;
+    // frappe.get_all("Translation", fields=[...], filters={"language": lang}) (translate.py:
+    // 224-226), through the engine, which writes stock's statement.
+    let filters = PyDict::new(py);
+    filters.set_item("language", lang)?;
+    let kwargs = PyDict::new(py);
+    kwargs.set_item("fields", vec!["source_text", "translated_text", "context"])?;
+    kwargs.set_item("filters", filters)?;
+    kwargs.set_item("as_list", true)?;
+    let rows = frappe(py)?
+        .getattr("get_all")?
+        .call(("Translation",), Some(&kwargs))?;
     let out = PyDict::new(py);
     for row in rows.try_iter()? {
         let row = row?;
@@ -284,15 +287,11 @@ pub(crate) fn all_translations<'py>(py: Python<'py>, lang: &Bound<'py, PyAny>) -
 }
 
 /// `get_user_lang(user)` (frappe:frappe/translate.py:96-106). `get_cached_value("User", ...)` is
-/// read from the table: RFrappe never shares stock's pickled User document (decision 0005).
+/// the request's cached row (`utils::cached_row`): RFrappe never shares stock's pickled User
+/// document (decision 0005).
 fn user_lang<'py>(py: Python<'py>, user: &Bound<'py, PyAny>) -> R<'py> {
-    let ctx = Ctx::new(py)?;
-    let rows = ctx.sql(
-        "select `language` from `tabUser` where `name`=%s",
-        vec![user.clone()],
-    )?;
-    if let Ok(row) = rows.get_item(0) {
-        let v = row.get_item(0)?;
+    if let Some(row) = crate::utils::cached_row(py, "User", user)? {
+        let v = row.call_method1("get", ("language",))?;
         if v.is_truthy()? {
             return Ok(v);
         }

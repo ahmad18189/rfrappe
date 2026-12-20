@@ -57,11 +57,14 @@ class TimestampDiff(Function):
 # docs/catalog/batch-2a-deviations.txt): the user's time format, which reads the Language
 # document (stock: client_cache.get_doc and the document loader), and System Settings, which stock
 # keeps in the shared cache and RFrappe reads once per process; and the Currency meta, which
-# stock keeps in the shared cache and RFrappe per process (batch-2b-deviations.txt, 6).
+# stock keeps in the shared cache and RFrappe per process (batch-2b-deviations.txt, 6); and the
+# Translation meta, which frappe.get_all("Translation") in the translation reader needs (the
+# "invalid DocType" case's message translates on a cold cache).
 WARM = '''
 frappe.qb.from_(ToDo).select(ToDo.name).where(ToDo.role == datetime.time(9, 30)).walk()
 OPERATOR_MAP["timespan"](ToDo.date, "last week")
 frappe.get_meta("Currency")
+frappe.get_meta("Translation")
 '''
 
 # Run before a case, outside its window, before FORGET: the case's own call, so that only the

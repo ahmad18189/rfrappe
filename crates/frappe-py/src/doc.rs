@@ -1100,7 +1100,14 @@ fn load_children_from_db(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
     let name = doc.name()?.str()?.to_string();
     for df in meta.meta.table_fields(true) {
         let child = df.options.clone().unwrap_or_default();
-        if ctx.target_flags(&child)?.is_some_and(|f| f.2) {
+        // is_virtual_doctype (frappe:frappe/model/utils/__init__.py:141-149): the meta, except
+        // while installing or migrating.
+        let virtual_child = if ctx.flag_on("in_install")? || ctx.flag_on("in_migrate")? {
+            ctx.target_flags(&child)?.is_some_and(|f| f.2)
+        } else {
+            ctx.meta(&child)?.meta.is_virtual
+        };
+        if virtual_child {
             doc.pop(&df.fieldname)?;
             continue;
         }
@@ -1421,21 +1428,11 @@ fn make_new_doc<'py>(ctx: &Ctx<'py>, doctype: &str) -> PyResult<Bound<'py, PyAny
         ],
     )?;
     let doc = Doc(ctx.frappe.getattr("get_doc")?.call1((data,))?);
-    if user != "Administrator"
-        && user != "Guest"
-        && ctx
-            .sql(
-                "select `name` from `tabUser Permission` where `user`=%s limit 1",
-                vec![ctx.s(&user)],
-            )?
-            .len()?
-            > 0
-    {
-        return Err(ctx.not_built("User Permissions in new-document defaults", doctype));
-    }
-    // `frappe.defaults.get_defaults()` (frappe:frappe/defaults.py:109-122, as
-    // frappe:frappe/model/create_new.py:52 calls it): the global defaults and the user's, each
-    // through the shared defaults cache, plus `user` and `owner`.
+    // set_user_and_static_default_values (create_new.py:50-75): the session user's User
+    // Permissions (shared user_permissions hash, decision 0005) and `frappe.defaults.get_defaults()`
+    // (frappe:frappe/defaults.py:109-122): the global defaults and the user's, each through the
+    // shared defaults cache, plus `user` and `owner`.
+    let user_permissions = crate::permissions::get_user_permissions(py, None)?;
     let mut default_keys: Vec<String> = Vec::new();
     for parent in ["__default", user.as_str()] {
         for key in crate::utils::defaults_for(py, parent)?.try_iter()? {
@@ -1451,22 +1448,53 @@ fn make_new_doc<'py>(ctx: &Ctx<'py>, doctype: &str) -> PyResult<Bound<'py, PyAny
         if !df.is_data() {
             continue;
         }
-        if df.fieldtype == "Link"
-            && df.options.as_deref() != Some("User")
-            && default_keys.contains(&df.fieldname)
-        {
-            return Err(ctx.not_built("user defaults for Link fields", doctype));
+        let options = match &df.options {
+            Some(o) => pystr(py, o),
+            None => py.None().into_bound(py),
+        };
+        let doctype_ups = user_permissions.call_method1("get", (options, PyList::empty(py)))?;
+        let pair = crate::permissions::filter_allowed_docs(py, &doctype_ups, doctype, true)?;
+        let (allowed, default_doc) = (pair.get_item(0)?, pair.get_item(1)?);
+        let is_link = df.fieldtype == "Link";
+        let up_exist = is_link && !df.ignore_user_permissions && doctype_ups.is_truthy()?;
+        // get_user_default_value (create_new.py:78-95).
+        let mut user_default = None;
+        if is_link && df.options.as_deref() != Some("User") {
+            if !df.ignore_user_permissions && default_doc.is_truthy()? {
+                user_default = Some(default_doc.clone());
+            } else if default_keys.contains(&df.fieldname) {
+                return Err(ctx.not_built("user defaults for Link fields", doctype));
+            }
+        }
+        if let Some(v) = user_default {
+            let exists = !is_link
+                || crate::current_db(py)?
+                    .call_method(
+                        "exists",
+                        (df.options.as_deref().unwrap_or_default(), &v),
+                        Some(&crate::utils::kw(py, &[("cache", pybool(py, true))])?),
+                    )?
+                    .is_truthy()?;
+            if exists {
+                doc.call1("set", (df.fieldname.as_str(), v))?;
+            }
+            continue;
         }
         if meta.meta.title_field.as_deref() == Some(df.fieldname.as_str()) {
             continue;
         }
+        // get_static_default_value and validate_value_via_user_permissions (create_new.py:98-130).
         let value = match &df.default {
             Some(d) if d == "__user" => Some(pystr(py, &user)),
             Some(d) if d == "Today" => {
                 Some(py.import("frappe.utils")?.getattr("nowdate")?.call0()?)
             }
             Some(d) if d.starts_with(':') => None,
-            Some(d) => Some(pystr(py, d)),
+            Some(d) => {
+                let allowed_default = !(up_exist && allowed.is_truthy()?) || allowed.contains(d)?;
+                (!is_link || df.options.as_deref() == Some("User") || allowed_default)
+                    .then(|| pystr(py, d))
+            }
             None => match (&df.fieldtype[..], &df.options) {
                 ("Select", Some(o)) if o != "[Select]" && o != "Loading..." => {
                     Some(pystr(py, o.split('\n').next().unwrap_or("")))

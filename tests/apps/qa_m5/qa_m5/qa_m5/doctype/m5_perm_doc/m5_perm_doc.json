@@ -1,0 +1,117 @@
+{
+ "actions": [],
+ "autoname": "field:title",
+ "creation": "2026-12-20 00:00:00.000000",
+ "custom": 0,
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "title",
+  "ref",
+  "other_ref",
+  "amount",
+  "phone",
+  "email_addr",
+  "due",
+  "secret",
+  "lines"
+ ],
+ "fields": [
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "label": "Title",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "ref",
+   "fieldtype": "Link",
+   "label": "Ref",
+   "options": "M5 Perm Ref"
+  },
+  {
+   "fieldname": "other_ref",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "Other Ref",
+   "options": "M5 Perm Ref"
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Int",
+   "label": "Amount"
+  },
+  {
+   "fieldname": "phone",
+   "fieldtype": "Data",
+   "label": "Phone",
+   "mask": 1,
+   "options": "Phone"
+  },
+  {
+   "fieldname": "email_addr",
+   "fieldtype": "Data",
+   "label": "Email",
+   "mask": 1,
+   "options": "Email"
+  },
+  {
+   "fieldname": "due",
+   "fieldtype": "Date",
+   "label": "Due",
+   "mask": 1
+  },
+  {
+   "fieldname": "secret",
+   "fieldtype": "Data",
+   "label": "Secret",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "lines",
+   "fieldtype": "Table",
+   "label": "Lines",
+   "options": "M5 Perm Item"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-20 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "QA M5",
+ "name": "M5 Perm Doc",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "report": 1,
+   "role": "M5 Clerk",
+   "write": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0,
+ "track_seen": 0
+}

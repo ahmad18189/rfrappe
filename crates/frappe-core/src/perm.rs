@@ -5,7 +5,7 @@
 //! hooks.py), User Permissions and shares are evaluated by the caller, which calls back into
 //! Python for the hooks and fails visibly where User Permissions or a share would decide.
 
-use crate::meta::{DocMeta, DocPerm};
+use crate::meta::{DocField, DocMeta, DocPerm};
 use std::collections::BTreeMap;
 
 /// `frappe:frappe/permissions.py:13-29`.
@@ -28,6 +28,9 @@ pub struct RolePerms {
     pub perms: BTreeMap<String, bool>,
     pub if_owner: BTreeMap<String, bool>,
     pub has_if_owner_enabled: bool,
+    /// The rights in the order stock evaluates them (`get_rights(doctype)`), so the dict a
+    /// caller sees has stock's key order.
+    pub order: Vec<String>,
 }
 
 impl RolePerms {
@@ -36,9 +39,29 @@ impl RolePerms {
     }
 }
 
+/// `get_rights(doctype)` (`frappe:frappe/permissions.py:784-788`): the standard rights, then the
+/// DocType's custom Permission Types.
+pub fn rights(custom: &[String]) -> Vec<String> {
+    STD_RIGHTS
+        .iter()
+        .map(|r| r.to_string())
+        .chain(custom.iter().cloned())
+        .collect()
+}
+
 /// `get_role_permissions` (`frappe:frappe/permissions.py:279-339`) for a user who is not
 /// Administrator. Only rows at permlevel 0 of the user's roles apply.
 pub fn role_permissions(perms: &[DocPerm], roles: &[String], is_owner: bool) -> RolePerms {
+    role_permissions_for(perms, roles, is_owner, &rights(&[]))
+}
+
+/// `get_role_permissions` over the given rights (`get_rights(doctype)`).
+pub fn role_permissions_for(
+    perms: &[DocPerm],
+    roles: &[String],
+    is_owner: bool,
+    rights: &[String],
+) -> RolePerms {
     let applicable: Vec<&DocPerm> = perms
         .iter()
         .filter(|p| roles.contains(&p.role) && p.permlevel == 0)
@@ -46,9 +69,11 @@ pub fn role_permissions(perms: &[DocPerm], roles: &[String], is_owner: bool) -> 
     let has_if_owner_enabled = applicable.iter().any(|p| p.if_owner);
     let mut out = RolePerms {
         has_if_owner_enabled,
+        order: rights.to_vec(),
         ..Default::default()
     };
-    for &ptype in STD_RIGHTS {
+    for ptype in rights {
+        let ptype = ptype.as_str();
         let pvalue = applicable.iter().any(|p| p.has(ptype));
         out.perms.insert(ptype.into(), pvalue);
         let without_if_owner = applicable.iter().any(|p| p.has(ptype) && !p.if_owner);
@@ -61,10 +86,133 @@ pub fn role_permissions(perms: &[DocPerm], roles: &[String], is_owner: bool) -> 
     out
 }
 
+/// `Engine.requires_owner_constraint` (`frappe:frappe/database/query.py:1826-1841`): whether
+/// select or read is available only to the creator.
+pub fn requires_owner_constraint(perms: &RolePerms) -> bool {
+    if !perms.has_if_owner_enabled || perms.if_owner.is_empty() {
+        return false;
+    }
+    for ptype in ["select", "read"] {
+        if perms.get(ptype) && !perms.if_owner.contains_key(ptype) {
+            return false;
+        }
+    }
+    true
+}
+
+/// `Meta.get_permlevel_access` (`frappe:frappe/model/meta.py:746-753`): the permlevels, in
+/// first-seen order, at which one of the user's roles has `permission_type`.
+pub fn permlevel_access(perms: &[DocPerm], roles: &[String], permission_type: &str) -> Vec<i64> {
+    let mut out = Vec::new();
+    for p in perms {
+        if roles.contains(&p.role) && p.has(permission_type) && !out.contains(&p.permlevel) {
+            out.push(p.permlevel);
+        }
+    }
+    out
+}
+
+/// `get_masked_fields` (`frappe:frappe/model/meta.py:195-214`) after its cache lookup: the
+/// fields with `mask` set whose permlevel the user cannot unmask.
+pub fn masked_fields<'a>(meta: &'a DocMeta, mask_access: &[i64]) -> Vec<&'a DocField> {
+    meta.fields
+        .iter()
+        .filter(|df| df.mask && !mask_access.contains(&df.permlevel))
+        .collect()
+}
+
+/// How `mask_field_value` (`frappe:frappe/model/utils/mask.py:6-42`) masks a field's value.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Mask {
+    /// First three characters and `XXXXXX`, or as many `X` as characters when three or fewer.
+    Phone,
+    /// `XXXXXX@` and the domain, or `XXXXXX` without one.
+    Email,
+    Fixed(&'static str),
+}
+
+/// The masking pattern of a field (`frappe:frappe/model/utils/mask.py:27-42`).
+pub fn mask_kind(fieldtype: &str, options: Option<&str>) -> Mask {
+    match (fieldtype, options) {
+        ("Data", Some("Phone")) => Mask::Phone,
+        ("Data", Some("Email")) => Mask::Email,
+        ("Date", _) => Mask::Fixed("XX-XX-XXXX"),
+        ("Time", _) => Mask::Fixed("XX:XX"),
+        ("Datetime", _) => Mask::Fixed("XX-XX-XXXX XX:XX"),
+        _ => Mask::Fixed("XXXXXXXX"),
+    }
+}
+
+/// `mask_field_value` for a string value (`frappe:frappe/model/utils/mask.py:24-42`); Python's
+/// `len` and slices count code points, as `chars` does.
+pub fn mask_str(kind: Mask, val: &str) -> String {
+    match kind {
+        Mask::Phone => {
+            let n = val.chars().count();
+            if n > 3 {
+                val.chars().take(3).collect::<String>() + "XXXXXX"
+            } else {
+                "X".repeat(n)
+            }
+        }
+        Mask::Email => match val.split_once('@') {
+            Some((_, rest)) => format!("XXXXXX@{}", rest.split('@').next().unwrap_or("")),
+            None => "XXXXXX".into(),
+        },
+        Mask::Fixed(text) => text.into(),
+    }
+}
+
+/// `get_permitted_fields` (`frappe:frappe/model/__init__.py:219-264`) after the meta lookup:
+/// `permitted` is `meta.get_permitted_fieldnames(...)`. `None` when every valid column is
+/// permitted (a core DocType other than User, or one with only default fields).
+pub fn permitted_fields(
+    meta: &DocMeta,
+    is_core: bool,
+    permission_type: &str,
+    permitted: &[String],
+) -> Vec<String> {
+    let valid = meta.valid_columns();
+    if is_core && meta.name != "User" {
+        return valid;
+    }
+    let default_fields = crate::meta::DEFAULT_FIELDS;
+    if valid
+        .iter()
+        .all(|c| c == "doctype" || default_fields.contains(&c.as_str()))
+    {
+        return valid;
+    }
+    let mut out: Vec<String> = default_fields.iter().map(|f| f.to_string()).collect();
+    if permission_type == "select" {
+        out.extend(permitted.iter().cloned());
+        return out;
+    }
+    out.extend(
+        crate::meta::OPTIONAL_FIELDS
+            .iter()
+            .filter(|f| valid.iter().any(|c| c == *f))
+            .map(|f| f.to_string()),
+    );
+    if permitted.is_empty() {
+        return out;
+    }
+    if meta.istable {
+        out.extend(
+            crate::meta::CHILD_TABLE_FIELDS
+                .iter()
+                .map(|f| f.to_string()),
+        );
+    }
+    out.extend(permitted.iter().cloned());
+    out
+}
+
 /// `allow_everything` (`frappe:frappe/permissions.py:791-793`).
 pub fn allow_everything() -> RolePerms {
     RolePerms {
         perms: STD_RIGHTS.iter().map(|r| (r.to_string(), true)).collect(),
+        order: rights(&[]),
         ..Default::default()
     }
 }
@@ -178,5 +326,87 @@ mod tests {
         let got = user_roles(&["M5 Clerk".into(), "Guest".into()], true);
         assert_eq!(got, ["M5 Clerk", "All", "Guest", "Desk User"]);
         assert_eq!(user_roles(&[], false), ["All", "Guest"]);
+    }
+
+    #[test]
+    fn bot03_requires_owner_constraint_when_read_is_owner_only() {
+        let perms = [perm("A", &["read", "write", "create"], true)];
+        let roles = ["A".to_string()];
+        assert!(requires_owner_constraint(&role_permissions(
+            &perms, &roles, false
+        )));
+        let both = [
+            perm("A", &["read", "write", "create"], true),
+            perm("B", &["read"], false),
+        ];
+        let roles = ["A".to_string(), "B".to_string()];
+        assert!(!requires_owner_constraint(&role_permissions(
+            &both, &roles, false
+        )));
+        assert!(!requires_owner_constraint(&role_permissions(
+            &[perm("A", &["read"], false)],
+            &["A".into()],
+            false
+        )));
+    }
+
+    #[test]
+    fn bot03_custom_rights_and_key_order_follow_get_rights() {
+        let mut p = perm("A", &["read"], false);
+        p.rights.insert("approve".into(), true);
+        let rights = rights(&["approve".to_string()]);
+        let got = role_permissions_for(&[p], &["A".into()], false, &rights);
+        assert!(got.get("approve") && got.get("read"));
+        assert_eq!(got.order.last().map(String::as_str), Some("approve"));
+        assert_eq!(&got.order[..2], ["select", "read"]);
+    }
+
+    #[test]
+    fn bot03_permlevel_access_first_seen_order() {
+        let mut p1 = perm("A", &["read"], false);
+        p1.permlevel = 1;
+        let perms = [p1, perm("A", &["read"], false), perm("B", &["read"], false)];
+        assert_eq!(permlevel_access(&perms, &["A".into()], "read"), [1, 0]);
+        assert!(permlevel_access(&perms, &["A".into()], "mask").is_empty());
+    }
+
+    #[test]
+    fn bot03_mask_patterns_of_mask_field_value() {
+        assert_eq!(
+            mask_str(mask_kind("Data", Some("Phone")), "5551234567"),
+            "555XXXXXX"
+        );
+        assert_eq!(mask_str(mask_kind("Data", Some("Phone")), "12"), "XX");
+        assert_eq!(
+            mask_str(mask_kind("Data", Some("Email")), "a@b.com"),
+            "XXXXXX@b.com"
+        );
+        assert_eq!(
+            mask_str(mask_kind("Data", Some("Email")), "a@b@c"),
+            "XXXXXX@b"
+        );
+        assert_eq!(mask_str(mask_kind("Data", Some("Email")), "none"), "XXXXXX");
+        assert_eq!(mask_str(mask_kind("Date", None), "x"), "XX-XX-XXXX");
+        assert_eq!(mask_str(mask_kind("Time", None), "x"), "XX:XX");
+        assert_eq!(
+            mask_str(mask_kind("Datetime", None), "x"),
+            "XX-XX-XXXX XX:XX"
+        );
+        assert_eq!(mask_str(mask_kind("Int", None), "x"), "XXXXXXXX");
+    }
+
+    #[test]
+    fn bot03_permitted_fields_shapes() {
+        let meta = m5_order();
+        let read = permitted_fields(&meta, false, "read", &["title".into()]);
+        assert_eq!(&read[..7], crate::meta::DEFAULT_FIELDS);
+        assert_eq!(read.last().map(String::as_str), Some("title"));
+        assert_eq!(permitted_fields(&meta, false, "read", &[]).len(), 7);
+        assert_eq!(
+            permitted_fields(&meta, true, "read", &[]),
+            meta.valid_columns()
+        );
+        let select = permitted_fields(&meta, false, "select", &["name".into()]);
+        assert_eq!(select.len(), 8);
     }
 }

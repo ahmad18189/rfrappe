@@ -1,0 +1,84 @@
+Batch 3 (permissions, BOT-03): what is not built, what differs from stock, and what
+tools/query-diff warms. Compared on pair C only (stock Frappe on m5a.localhost, RFrappe on
+m5b.localhost, bench /benches/m5/b, fixture tools/perm_fixture.py).
+
+Not built; each fails visibly:
+1. Writers: frappe.permissions.add_permission, add_user_permission, remove_user_permission,
+   clear_user_permissions_for_doctype, update_permission_property, setup_custom_perms, copy_perms,
+   reset_perms, can_import, can_export, get_linked_doctypes, get_doctypes_with_read,
+   check_app_permission (frappe:frappe/permissions.py:503-510, 608-775, 968-981); frappe.share's
+   add, add_docshare, remove, set_permission, set_docshare_permission, get_users,
+   get_shared_doctypes, get_share_name, check_share_permission (frappe:frappe/share.py:22-178,
+   217-278). They are not defined (AttributeError) and stay unresolved in tools/bot03-walk.
+   Saving a User Permission or a Permission Type: their controller hooks raise
+   NotImplementedError.
+2. A Permission Query Server Script for the DocType (frappe:frappe/database/query.py:1792-1797):
+   NotImplementedError. RFrappe reads stock's shared server_script_map (decision 0005), and
+   builds it with stock's query on a miss.
+3. Frappe's own has_permission and permission_query_conditions handlers other than User's and
+   ToDo's (frappe:frappe/hooks.py:140-204: Contact, Address, Event, File, Note, Communication,
+   Dashboard Chart, Number Card, Report, Workspace and the rest): NotImplementedError, so
+   frappe.get_list, frappe.qb.get_query(ignore_permissions=False) and doc-level has_permission on
+   those DocTypes fail visibly for any user but Administrator. User's and ToDo's
+   (frappe:frappe/core/doctype/user/user.py:1546-1559, frappe:frappe/desk/doctype/todo/
+   todo.py:149-172) run as Rust built-ins (frappe_core::hooks::BUILT_PERMISSION_HANDLERS).
+4. User Permissions on a nested-set DocType without hide_descendants (get_descendants,
+   frappe:frappe/core/doctype/user_permission/user_permission.py:140-143) and on creating a tree
+   node with a parent (frappe:frappe/permissions.py:394-400): NotImplementedError.
+5. Property Setters on a DocType's meta: still refused by the meta loader. Also NotImplementedError
+   from the loader: custom DocType Link/Action/State rows (add_custom_links_and_actions,
+   frappe:frappe/model/meta.py:468-493), and Meta.is_large_table past LARGE_TABLE_SIZE_THRESHOLD
+   estimated rows (meta.py:495-512).
+6. frappe.desk.reportview.get_filters_cond, execute and the rest of reportview: not defined.
+
+Differences:
+1. has_permission with a document name loads the document with frappe.get_doc, which reads its
+   child rows at once; stock's frappe.get_lazy_doc reads them when first used
+   (frappe:frappe/permissions.py:139-141). The statements differ for a DocType with table fields.
+   get_lazy_doc is not built. "perm has_permission by name with table field" matches stock only
+   because the clerk has User Permissions: stock's has_user_permission then reads the child rows
+   itself (doc.get_all_children, frappe:frappe/permissions.py:476). For a user with none, stock sends one
+   statement fewer per document; no corpus user is in that case, so it is not compared.
+2. Masked fields (frappe:frappe/model/meta.py:195-214) are computed per call from the meta and
+   the user's roles. Stock caches them under masked_fields:: as pickled DocField Documents, which
+   RFrappe never reads or writes (decision 0005). get_masked_fields returns frappe._dict rows
+   with mask_readonly=1, not DocField Documents.
+3. The roles hash (frappe.cache.hget("roles", user), frappe:frappe/permissions.py:548-582) is
+   shared with stock: plain list[str], under the decision 0005 plain-data rule. This extends the
+   amendment's list (user_permissions, defaults::, merged_translations, value_cache); the lead
+   records it as a 0005 amendment.
+4. The meta loader now adds Custom Fields (frappe:frappe/model/meta.py:408-424) and, for DocTypes
+   that are not special, sorts fields as Meta.sort_fields does (meta.py:547-626, 1041-1063),
+   renumbering idx. Needed because Frappe's Permission Type user_impersonate gives DocShare,
+   DocPerm and Custom DocPerm a Custom Field on every site. Before, such a meta raised
+   NotImplementedError.
+5. RFrappe's frappe.local.system_settings is a frappe._dict, not the System Settings Document;
+   its values are now cast as the Document's (_fix_numeric_types, frappe:frappe/model/
+   document.py:3048-3061, applied by load_from_db for a Single, document.py:498-507), so a Check
+   or Int is an int, 0 for an unset Check. Its child table (additional_mcp_roles) is not loaded.
+6. has_permission's print_logs wrapper decides "checking one's own permission" from the user
+   argument however it was passed; stock reads kwargs only (frappe:frappe/permissions.py:46).
+
+Warmed outside the windows (tools/query_corpus.py WARM and SETUP): the metas, is_table, the
+Permission Type map (per-process site_cache), roles and user_permissions for Administrator,
+m5-clerk and Guest, server_script_map (one get_list per user and DocType), the User row
+is_system_user reads (per-request cache), and frappe.local.system_settings, which an earlier
+case drops.
+
+7. has_permission(debug=True): the permission debug log (frappe:frappe/permissions.py:67-77) is
+   not built and raises NotImplementedError.
+8. Shared-cache effects of a meta load, now reproduced so a cold run (after stock's
+   frappe.clear_cache()) matches: db_tables (table_exists, meta.py:260, 409, 427, 501),
+   estimate_count::tab{X} (check_if_large_table, meta.py:495-504), table_columns::tab{child} for
+   each DocType-of-DocType child table with rows (document.py:2726-2733), and the frappe.get_all
+   reads of set_custom_permissions (meta.py:638-651, now following stock's exclusions: child
+   tables, DocType, DocField, DocPerm, Custom DocPerm, in_patch/in_install) and
+   add_custom_links_and_actions. The loader's own statement text is still RFrappe's (2b, 6).
+9. get_cached_value("User", ...) and the other cached_row readers send stock's load_from_db text
+   for the parent row on a miss (document.py:514-517); stock then also reads the document's child
+   tables, which RFrappe does not (decision 0005: no shared Document). The translation reader now
+   uses frappe.get_all("Translation") as stock does (frappe:frappe/translate.py:224-226).
+10. tools/db-diff and tools/query-diff now run a cold pass (stock's frappe.clear_cache() on each
+   side's site first) and then a warm pass; both are reported. The cold pass is a cold shared cache with
+   metas warmed (deviation 6): each worker is a new process, and WARM loads the metas the cases
+   read (tools/db_diff_worker.py:113-114) before the compared windows.

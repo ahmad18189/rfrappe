@@ -28,3 +28,10 @@ doc_events["M5 Order"]["after_insert"] = ["qa_m5.trace.doc_event", "qa_m5.p3.ree
 # re-enters frappe from on_update; the note it inserts re-enters again from after_insert.
 doc_events["M5 Order"]["on_update"] = ["qa_m5.trace.doc_event", "qa_m5.p3.arc04_on_update"]
 doc_events["M5 Note"] = {"after_insert": "qa_m5.p3.arc04_b_after_insert"}
+
+# BOT-03 batch 3 (tools/query-diff, tools/perm_fixture.py): permission hooks for the clerk.
+has_permission["M5 Perm Doc"] = "qa_m5.perm.perm_doc_has_permission"
+permission_query_conditions = {
+	"M5 Perm Doc": "qa_m5.perm.perm_doc_query_conditions",
+	"M5 Owner Doc": "qa_m5.perm.owner_doc_query_conditions",
+}

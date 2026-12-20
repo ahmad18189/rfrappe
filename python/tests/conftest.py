@@ -85,6 +85,13 @@ def create_site_schema(cursor):
 	)
 	cursor.execute(field, ("probe-parent-title", "Probe Parent", "title", "Title"))
 	cursor.execute(field, ("probe-child-note", "Probe Child", "note", "Note"))
+	# Custom DocPerm's DocType row as frappe:frappe/core/doctype/custom_docperm/custom_docperm.json
+	# has it (its table is in the schema): the meta loader's set_custom_permissions reads it with
+	# frappe.get_all (frappe:frappe/model/meta.py:638-651), which needs its meta.
+	cursor.execute(
+		"insert into `tabDocType` (`name`, `module`, `autoname`, `naming_rule`, `sort_field`, `sort_order`, `engine`)"
+		" values ('Custom DocPerm', 'Core', 'hash', 'Random', 'creation', 'ASC', 'InnoDB')"
+	)
 	# Deleted Document as frappe:frappe/core/doctype/deleted_document/deleted_document.json has it
 	cursor.execute("insert into `tabDocType` (`name`, `module`, `engine`) values ('Deleted Document', 'Core', 'InnoDB')")
 	deleted_field = (
