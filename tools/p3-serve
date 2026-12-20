@@ -303,6 +303,40 @@ def statements_by_marker(root, harness):
 	return steps, tids, unmarked
 
 
+def outside_connections(root, harness):
+	"""For a probe's marker, how many connections that are neither the harness's nor any site
+	database user's were open when the probe read Threads_connected (the probe counts every
+	connection on the server; MariaDB's container healthcheck connects every 5 s on its own).
+	Read from the general log's Connect and Quit times, so only those connections are taken off:
+	any extra connection of a site's own user still counts against the probe."""
+	cur = root.cursor()
+	cur.execute("select thread_id, event_time, command_type, argument from mysql.general_log "
+				"where command_type in ('Connect', 'Quit', 'Query')")
+	rows = [(tid, t, kind, a.decode("utf-8", "replace") if isinstance(a, (bytes, bytearray)) else a)
+			for tid, t, kind, a in cur.fetchall()]
+	opened, closed, users, marks, reads = {}, {}, {}, {}, {}
+	for tid, t, kind, a in rows:
+		if kind == "Connect":
+			opened.setdefault(tid, t)
+			users[tid] = (a or "").split("@", 1)[0]
+		elif kind == "Quit":
+			closed[tid] = t
+		else:
+			m = re.search(r"qa-p3:([A-Za-z0-9_.~-]+)", a or "")
+			if m:
+				marks.setdefault(m.group(1), set()).add(tid)
+			if "Threads_connected" in (a or ""):
+				reads.setdefault(tid, []).append(t)
+	others = [tid for tid in opened if tid not in harness and users.get(tid) not in SITE_DB_USERS]
+
+	def at(marker):
+		times = [t for tid in marks.get(marker, ()) for t in reads.get(tid, [])]
+		return max((sum(1 for o in others if opened[o] <= t and (o not in closed or closed[o] >= t))
+					for t in times), default=0)
+
+	return at
+
+
 def harness_threads(root):
 	cur = root.cursor()
 	cur.execute("select connection_id()")
@@ -411,10 +445,14 @@ def run_http(side, python, bench, env, root, out, auths, common):
 				hold = None
 				if call.get("seek_new_pid"):
 					marker = f"{call['step']}~{attempts}"
-					if attempts > 1:
-						# Sync workers share one accept socket and the idle one that last served
-						# tends to win again: a Guest probe holds one worker for a second, so this
-						# attempt must go to the other. The probe is counted like every request.
+					if attempts > 1 and attempts % 2 == 1:
+						# Sync workers share one accept socket, and which idle worker accepts
+						# follows a fixed pattern rather than chance (seen: the first connection
+						# of a pair always went to the replacement, the second to the survivor,
+						# once the replacement was ready). So even attempts send the call alone
+						# and odd ones send a Guest probe first that holds one worker for a
+						# second, so the call goes to the other. The probe is counted like every
+						# request.
 						import threading
 
 						hold = {"marker": f"{marker}-hold"}
@@ -539,9 +577,14 @@ def run_http(side, python, bench, env, root, out, auths, common):
 		server.stop()
 		general_log(root, False)
 	sql, tids, unmarked = statements_by_marker(root, harness_threads(root))
+	outside = outside_connections(root, harness_threads(root))
 	for entry in results:
 		entry["statements"] = sql.get(entry["_marker"], [])
 		entry["_threads"] = tids.get(entry["_marker"], [])
+		if entry.get("probe") is not None:
+			entry["_probe_outside"] = outside(f"{entry['step']}-probe.{entry['_probe_tries']}")
+	for c in coverage_probes:
+		c["outside"] = outside(c["marker"])
 	return {"calls": results, "served": served, "first_workers": sorted(first_workers), "live_workers": sorted(live), "unmarked": unmarked,
 			"redis_clients": redis, "baseline": baseline, "names": names, "connections": conn_delta,
 			"coverage": {"done": coverage_done, "rounds": rounds, "probes": coverage_probes,
@@ -798,8 +841,11 @@ def checks(side, http, jobs, default):
 		b = probe["body"] or {}
 		if probe["status"] != 200 or b.get("user") != "Guest":
 			problems.append(f"{e['step']}: ARC-03 the Guest probe got {probe['status']} as {b.get('user')}")
-		if e["_probe_threads"] != http["baseline"] + e["_probe_in_flight"]:
-			problems.append(f"{e['step']}: ARC-03 the probe saw {e['_probe_threads']} connections, not baseline+{e['_probe_in_flight']}")
+		# Connections of neither the harness nor a site user (the MariaDB healthcheck) open at the
+		# probe's read are taken off, as read from the general log (outside_connections).
+		if e["_probe_threads"] - e.get("_probe_outside", 0) != http["baseline"] + e["_probe_in_flight"]:
+			problems.append(f"{e['step']}: ARC-03 the probe saw {e['_probe_threads']} connections"
+							f" ({e.get('_probe_outside', 0)} outside the sites), not baseline+{e['_probe_in_flight']}")
 		leak_check(problems, e["step"], b)
 	# ARC-03 coverage: only the checked coverage probes count. Each gets the leak checks; each
 	# live worker served X and then, next, a checked Y probe; at least two workers, the same
@@ -815,7 +861,8 @@ def checks(side, http, jobs, default):
 		if b.get("site") != c["site"]:
 			problems.append(f"{label}: ARC-03 the probe for {c['site']} saw site {b.get('site')}")
 		# One connection per request in flight: the round's probes overlap, so between 1 and all.
-		if not (c["threads"] is not None and http["baseline"] + 1 <= c["threads"] <= http["baseline"] + c["in_flight"]):
+		seen = None if c["threads"] is None else c["threads"] - c.get("outside", 0)
+		if not (seen is not None and http["baseline"] + 1 <= seen <= http["baseline"] + c["in_flight"]):
 			problems.append(f"{label}: ARC-03 the probe saw {c['threads']} connections, not baseline+1..{c['in_flight']}")
 		leak_check(problems, label, b)
 	per_pid = {}
@@ -840,6 +887,9 @@ def checks(side, http, jobs, default):
 			problems.append(f"ARC-03 job connections ran queries without a marker: {unm[:3]}")
 	facts["redis_clients"] = http["redis_clients"]
 	# arc03_warm_no_extra_connection (decision 0005): warm, every request opens one connection.
+	# How many probe readings had a healthcheck (or other non-site) connection taken off.
+	facts["probes_with_outside_connection"] = sum(1 for e in http["calls"] if e.get("_probe_outside")) + sum(
+		1 for c in http["coverage"]["probes"] if c.get("outside"))
 	facts["connections"] = {"http": http["connections"], "http_requests": len(http["served"]),
 							"jobs": jobs["_connections"], "default": default["_connections"]}
 	if http["connections"] != len(http["served"]):
@@ -1034,6 +1084,7 @@ def main():
 		print(f"  info  {side}: connections {facts['connections']}")
 		cov = "; ".join(f"pid{'*' if c['first_pair'] else ''}{'' if c['live_at_end'] else '(killed)'} X={c['X']} Y={c['Y']} X->Y={'yes' if c['X then Y'] else 'no'}" for c in facts["pid_coverage"].values())
 		print(f"  info  {side}: workers {cov}")
+		print(f"  info  {side}: probe readings with a non-site connection taken off: {facts.get('probes_with_outside_connection')}")
 		print(f"  info  {side}: redis clients per worker {list(facts['redis_clients'].values())}; after-die {facts['after_die']}")
 		print(f"  info  {side}: arc04-http {facts['arc04_http']}")
 		print(f"  info  {side}: arc04-job {facts['arc04_job']}")
