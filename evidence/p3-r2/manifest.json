@@ -1,34 +1,38 @@
 {
  "actor": "Claude (agent) in the dev container, for the owner",
- "artifacts": "https://github.com/ahmad18189/rfrappe/tree/main/evidence/m5-r2",
- "case": "T-M5-lifecycle",
- "diff": "summary.txt",
- "ended": "2026-12-20T13:21:29+00:00",
+ "artifacts": "https://github.com/ahmad18189/rfrappe/tree/main/evidence/p3-r2",
+ "case": "T-ARC-01,T-ARC-03,T-ARC-04,T-ARC-05",
+ "diff": "run.txt",
+ "ended": "2026-12-20T13:24:24+00:00",
  "exit_status": 0,
- "fixture": "/benches/m5/b: m5a.localhost (stock) and m5b.localhost (RFrappe), qa_m5 from tests/apps/qa_m5, role M5 Clerk, user m5-clerk@example.com (tools/m5-fixture)",
+ "fixture": "/benches/m5/b: m5a.localhost + m5c.localhost (stock), m5b.localhost + m5d.localhost (RFrappe), qa_m5 from tests/apps/qa_m5, role M5 Clerk, user m5-clerk@example.com, API keys in /benches/m5/.api-keys.json (not recorded) (tools/m5-fixture, tools/p3_keys.py); scenario tools/p3-serve + tools/p3_scenario.py",
  "invocation": {
   "argv": [
    "/benches/m5/b/env/bin/python",
-   "tools/m5-lifecycle",
-   "--bench",
-   "/benches/m5/b",
-   "--stock-python",
-   "/benches/m5/b/env/bin/python",
-   "--rfrappe-python",
-   "/target/rfrappe/venv/bin/python",
+   "tools/p3-serve",
    "--out",
-   "/rfrappe/evidence/m5-r2"
+   "/rfrappe/evidence/p3-r2/out"
   ],
   "cwd": "/rfrappe"
  },
  "outputs": {
-  "rfrappe.json": "b31d2985e754f509ddb26d7c45e26a78b1ec58518c7c4b82f9149b14008e9d7d",
-  "run.txt": "d42a88cf16b70d334e63c2deb8a0bab09f1089b0af94a6e9ed8a4eef843a2a67",
-  "stock.json": "6be7b7d682b79a47f78ac604930e1865b3d44fde5cf8fb8920d7dd5f56bf0d85",
-  "summary.txt": "d42a88cf16b70d334e63c2deb8a0bab09f1089b0af94a6e9ed8a4eef843a2a67"
+  "out/arc01-control-set.txt": "6a3133955c4d2f76428ee1fb56a35d9721b95de7cb96c8217d7e3a05ef500b62",
+  "out/arc01-control-unset.txt": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+  "out/arc01-job-rfrappe.txt": "c1e8d3efb73a163c9f0564c30fd95257fc61023d448de99c56f629fbf5dedc13",
+  "out/arc01-request-rfrappe.txt": "8f1b0562c0262510f0e4333dcf65bb9281a70a59032471e2925f67f1b2720ae5",
+  "out/gunicorn-rfrappe.log": "2feb24edb58d4e1fa5833531c7fd3cd68d571d6011fb7c16590e5bf0864d4555",
+  "out/gunicorn-stock.log": "f22b8a8ed2f8bda7de77621d7cf7292944a137ab0d8eac99601515357047762a",
+  "out/p3.json": "c49744e9205885f6c2a5152c7fc0d09b4291142fb9179372d43cb534a04eb817",
+  "out/worker-cross-rfrappe.log": "d0285b862c8c94d788d5be4b179ffbbefddc10f1c852f87f6f8f2b17db903e73",
+  "out/worker-cross-stock.log": "3221357306687afd7f3710f818683c3b0a914d0bc6efebf01e2496a3ef86924d",
+  "out/worker-default-rfrappe.log": "2a87ea6b5f16fa92654becedaa5892eee3097396ea758d4bab9773450371a281",
+  "out/worker-default-stock.log": "2cc666be178b1fddf940d3d038fbd7f36f3dbddb58b4c073ce445c14e209d4a3",
+  "out/worker-rfrappe.log": "62ef932085394cbd2dbbc4f761f5b1f7829e103462473099e9b7a122724b221f",
+  "out/worker-stock.log": "04b1f177e2640134b78e6e98f34b7b3a1564aeda241f2409ce971159ad33eb2d",
+  "run.txt": "dc072a099c01be3724058d628f32d538f3ad027a73f1e6b326ffa2c18fac926e"
  },
  "pair": "C: stock-built sites (bench new-site, install-app), RFrappe framework against stock Frappe 16.66.0",
- "reference": "frappe 16.66.0 in /benches/upd/b/env on m5a.localhost, same scenario, MariaDB general log",
+ "reference": "frappe 16.66.0 in /benches/upd/b/env on m5a and m5c, same scenario: Frappe gunicorn fork 54b59ca -w 2 --preload, rq 2.6.1 burst workers, MariaDB general log, Redis",
  "release": {
   "baseline": {
    "profile": {
@@ -139,11 +143,11 @@
    "sha256": "9a81dd92924dbbd639e3f76036dada37d2d7b76f4c451924bac236a817186207",
    "version": "rbench 0.1.1\ncompatibility target: bench 5.31.1"
   },
-  "rfrappe_commit": "8366de742110488fad29dde229c49284e625f709",
-  "rfrappe_tree": "https://github.com/ahmad18189/rfrappe/tree/8366de742110488fad29dde229c49284e625f709"
+  "rfrappe_commit": "9ece733fd730db2d19a420322a8990ac2b4e1908",
+  "rfrappe_tree": "https://github.com/ahmad18189/rfrappe/tree/9ece733fd730db2d19a420322a8990ac2b4e1908"
  },
- "requirement": "ARC-01,ARC-04,ARC-05",
+ "requirement": "ARC-01,ARC-03,ARC-04,ARC-05",
  "reviewer": "the owner: not yet signed",
- "started": "2026-12-20T13:21:28+00:00",
+ "started": "2026-12-20T13:23:50+00:00",
  "status": "candidate"
 }

@@ -1,0 +1,18 @@
+2026-12-20 13:24:09,258 Worker 5eff5f1c480849c1a000e561ae6638e6: started with PID 76759, version 2.6.1
+2026-12-20 13:24:09,258 Worker 5eff5f1c480849c1a000e561ae6638e6: subscribing to channel rq:pubsub:5eff5f1c480849c1a000e561ae6638e6
+2026-12-20 13:24:09,259 *** Listening on benches-m5-b:default...
+2026-12-20 13:24:09,260 Worker 5eff5f1c480849c1a000e561ae6638e6: cleaning registries for queue: benches-m5-b:default
+2026-12-20 13:24:09,267 benches-m5-b:default: frappe.utils.background_jobs.execute_job(event=None, is_async=True, job_name='frappe.model.delete_doc.delete_dynamic_links', kwargs={'doctype': 'M5 Order', 'name': 'p3-o2'}, method='frappe.model.delete_doc.delete_dynamic_links', site='m5a.localhost', user='Administrator') (m5a.localhost||79df5858-5bba-4c83-af13-619791d22b32)
+2026-12-20 13:24:09,362 Successfully completed frappe.utils.background_jobs.execute_job(event=None, is_async=True, job_name='frappe.model.delete_doc.delete_dynamic_links', kwargs={'doctype': 'M5 Order', 'name': 'p3-o2'}, method='frappe.model.delete_doc.delete_dynamic_links', site='m5a.localhost', user='Administrator') job in 0:00:00.077603s on worker 5eff5f1c480849c1a000e561ae6638e6
+2026-12-20 13:24:09,363 benches-m5-b:default: Job OK (m5a.localhost||79df5858-5bba-4c83-af13-619791d22b32)
+2026-12-20 13:24:09,363 Result is kept for 600 seconds
+2026-12-20 13:24:09,366 benches-m5-b:default: frappe.utils.background_jobs.execute_job(event=None, is_async=True, job_name='frappe.model.delete_doc.delete_dynamic_links', kwargs={'doctype': 'M5 Note', 'name': 'pas85ddo7d'}, method='frappe.model.delete_doc.delete_dynamic_links', site='m5a.localhost', user='m5-clerk@example.com') (m5a.localhost||fb014955-2725-418b-a284-387ec3b42beb)
+2026-12-20 13:24:09,438 Successfully completed frappe.utils.background_jobs.execute_job(event=None, is_async=True, job_name='frappe.model.delete_doc.delete_dynamic_links', kwargs={'doctype': 'M5 Note', 'name': 'pas85ddo7d'}, method='frappe.model.delete_doc.delete_dynamic_links', site='m5a.localhost', user='m5-clerk@example.com') job in 0:00:00.066404s on worker 5eff5f1c480849c1a000e561ae6638e6
+2026-12-20 13:24:09,438 benches-m5-b:default: Job OK (m5a.localhost||fb014955-2725-418b-a284-387ec3b42beb)
+2026-12-20 13:24:09,438 Result is kept for 600 seconds
+2026-12-20 13:24:09,443 benches-m5-b:default: frappe.utils.background_jobs.execute_job(event=None, is_async=True, job_name='frappe.model.delete_doc.delete_dynamic_links', kwargs={'doctype': 'M5 Note', 'name': 'pau4tmk318'}, method='frappe.model.delete_doc.delete_dynamic_links', site='m5a.localhost', user='m5-clerk@example.com') (m5a.localhost||6d3f8e37-37b9-4a22-8759-72eda87f72ad)
+2026-12-20 13:24:09,515 Successfully completed frappe.utils.background_jobs.execute_job(event=None, is_async=True, job_name='frappe.model.delete_doc.delete_dynamic_links', kwargs={'doctype': 'M5 Note', 'name': 'pau4tmk318'}, method='frappe.model.delete_doc.delete_dynamic_links', site='m5a.localhost', user='m5-clerk@example.com') job in 0:00:00.066742s on worker 5eff5f1c480849c1a000e561ae6638e6
+2026-12-20 13:24:09,515 benches-m5-b:default: Job OK (m5a.localhost||6d3f8e37-37b9-4a22-8759-72eda87f72ad)
+2026-12-20 13:24:09,515 Result is kept for 600 seconds
+2026-12-20 13:24:09,520 Worker 5eff5f1c480849c1a000e561ae6638e6: done, quitting
+2026-12-20 13:24:09,521 Worker 5eff5f1c480849c1a000e561ae6638e6: unsubscribing from channel rq:pubsub:5eff5f1c480849c1a000e561ae6638e6

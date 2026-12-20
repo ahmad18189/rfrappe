@@ -273,9 +273,9 @@
     "SELECT `module`,`custom`,`is_tree` FROM `tabDocType` WHERE `name`='M5 Order' ORDER BY `creation` DESC LIMIT 1",
     "SELECT `module`,`custom`,`is_tree` FROM `tabDocType` WHERE `name`='M5 Order Item' ORDER BY `creation` DESC LIMIT 1",
     "SELECT `name` FROM `tabUser` WHERE `name`='Administrator' LIMIT 1",
-    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-1', 'Administrator', '2026-12-20 18:51:28.797181', '2026-12-20 18:51:28.797181', 'Administrator', '0', 0, 'O-1', 'Administrator', 5, NULL)",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrosaq5qmv', 'Administrator', '2026-12-20 18:51:28.797181', '2026-12-20 18:51:28.797181', 'Administrator', '0', 1, 'a', 1, 'O-1', 'items', 'M5 Order')",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrokooofml', 'Administrator', '2026-12-20 18:51:28.797181', '2026-12-20 18:51:28.797181', 'Administrator', '0', 2, 'b', 2, 'O-1', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-1', 'Administrator', '2026-12-20 18:54:25.049054', '2026-12-20 18:54:25.049054', 'Administrator', '0', 0, 'O-1', 'Administrator', 5, NULL)",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pirbdddlmh', 'Administrator', '2026-12-20 18:54:25.049054', '2026-12-20 18:54:25.049054', 'Administrator', '0', 1, 'a', 1, 'O-1', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pirm0dn3bb', 'Administrator', '2026-12-20 18:54:25.049054', '2026-12-20 18:54:25.049054', 'Administrator', '0', 2, 'b', 2, 'O-1', 'items', 'M5 Order')",
     "commit",
     "START TRANSACTION"
    ],
@@ -298,9 +298,9 @@
     ]
    ],
    "compared_sql": [
-    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-1', 'Administrator', '2026-12-20 18:51:28.797181', '2026-12-20 18:51:28.797181', 'Administrator', '0', 0, 'O-1', 'Administrator', 5, NULL)",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrosaq5qmv', 'Administrator', '2026-12-20 18:51:28.797181', '2026-12-20 18:51:28.797181', 'Administrator', '0', 1, 'a', 1, 'O-1', 'items', 'M5 Order')",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrokooofml', 'Administrator', '2026-12-20 18:51:28.797181', '2026-12-20 18:51:28.797181', 'Administrator', '0', 2, 'b', 2, 'O-1', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-1', 'Administrator', '2026-12-20 18:54:25.049054', '2026-12-20 18:54:25.049054', 'Administrator', '0', 0, 'O-1', 'Administrator', 5, NULL)",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pirbdddlmh', 'Administrator', '2026-12-20 18:54:25.049054', '2026-12-20 18:54:25.049054', 'Administrator', '0', 1, 'a', 1, 'O-1', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pirm0dn3bb', 'Administrator', '2026-12-20 18:54:25.049054', '2026-12-20 18:54:25.049054', 'Administrator', '0', 2, 'b', 2, 'O-1', 'items', 'M5 Order')",
     "commit"
    ]
   },
@@ -508,10 +508,10 @@
     "SELECT * FROM `tabM5 Order` WHERE `name` = 'O-1' FOR UPDATE",
     "SELECT * FROM `tabM5 Order Item`\n\t\t\tWHERE `parent`= 'O-1'\n\t\t\t\tAND `parenttype`= 'M5 Order'\n\t\t\t\tAND `parentfield`= 'items'\n\t\t\tORDER BY `idx` ASC FOR UPDATE",
     "SELECT `name` FROM `tabUser` WHERE `name`='Administrator' LIMIT 1",
-    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:28.797181', `modified`='2026-12-20 18:51:28.900781', `modified_by`='Administrator', `docstatus`='0', `idx`=0, `title`='O-1', `party`='Administrator', `amount`=7, `amended_from`=NULL WHERE `name`='O-1'",
-    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-1' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('nrosaq5qmv')",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:28.797181', `modified`='2026-12-20 18:51:28.900781', `modified_by`='Administrator', `docstatus`='0', `idx`=1, `item`='a', `qty`=3, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrosaq5qmv'",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrp3v02mgo', 'Administrator', '2026-12-20 18:51:28.797181', '2026-12-20 18:51:28.900781', 'Administrator', '0', 2, 'c', 4, 'O-1', 'items', 'M5 Order')",
+    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.049054', `modified`='2026-12-20 18:54:25.163843', `modified_by`='Administrator', `docstatus`='0', `idx`=0, `title`='O-1', `party`='Administrator', `amount`=7, `amended_from`=NULL WHERE `name`='O-1'",
+    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-1' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('pirbdddlmh')",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.049054', `modified`='2026-12-20 18:54:25.163843', `modified_by`='Administrator', `docstatus`='0', `idx`=1, `item`='a', `qty`=3, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pirbdddlmh'",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pirpc9h1eh', 'Administrator', '2026-12-20 18:54:25.049054', '2026-12-20 18:54:25.163843', 'Administrator', '0', 2, 'c', 4, 'O-1', 'items', 'M5 Order')",
     "commit",
     "START TRANSACTION"
    ],
@@ -548,10 +548,10 @@
    "compared_sql": [
     "SELECT * FROM `tabM5 Order` WHERE `name` = 'O-1' FOR UPDATE",
     "SELECT * FROM `tabM5 Order Item`\n\t\t\tWHERE `parent`= 'O-1'\n\t\t\t\tAND `parenttype`= 'M5 Order'\n\t\t\t\tAND `parentfield`= 'items'\n\t\t\tORDER BY `idx` ASC FOR UPDATE",
-    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:28.797181', `modified`='2026-12-20 18:51:28.900781', `modified_by`='Administrator', `docstatus`='0', `idx`=0, `title`='O-1', `party`='Administrator', `amount`=7, `amended_from`=NULL WHERE `name`='O-1'",
-    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-1' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('nrosaq5qmv')",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:28.797181', `modified`='2026-12-20 18:51:28.900781', `modified_by`='Administrator', `docstatus`='0', `idx`=1, `item`='a', `qty`=3, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrosaq5qmv'",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrp3v02mgo', 'Administrator', '2026-12-20 18:51:28.797181', '2026-12-20 18:51:28.900781', 'Administrator', '0', 2, 'c', 4, 'O-1', 'items', 'M5 Order')",
+    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.049054', `modified`='2026-12-20 18:54:25.163843', `modified_by`='Administrator', `docstatus`='0', `idx`=0, `title`='O-1', `party`='Administrator', `amount`=7, `amended_from`=NULL WHERE `name`='O-1'",
+    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-1' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('pirbdddlmh')",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.049054', `modified`='2026-12-20 18:54:25.163843', `modified_by`='Administrator', `docstatus`='0', `idx`=1, `item`='a', `qty`=3, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pirbdddlmh'",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pirpc9h1eh', 'Administrator', '2026-12-20 18:54:25.049054', '2026-12-20 18:54:25.163843', 'Administrator', '0', 2, 'c', 4, 'O-1', 'items', 'M5 Order')",
     "commit"
    ]
   },
@@ -766,10 +766,10 @@
     "SELECT * FROM `tabM5 Order` WHERE `name` = 'O-1' FOR UPDATE",
     "SELECT * FROM `tabM5 Order Item`\n\t\t\tWHERE `parent`= 'O-1'\n\t\t\t\tAND `parenttype`= 'M5 Order'\n\t\t\t\tAND `parentfield`= 'items'\n\t\t\tORDER BY `idx` ASC FOR UPDATE",
     "SELECT `name` FROM `tabUser` WHERE `name`='Administrator' LIMIT 1",
-    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:28.797181', `modified`='2026-12-20 18:51:28.905497', `modified_by`='Administrator', `docstatus`='0', `idx`=0, `title`='O-1', `party`='Administrator', `amount`=8, `amended_from`=NULL WHERE `name`='O-1'",
-    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-1' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('nrosaq5qmv','nrp3v02mgo')",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:28.797181', `modified`='2026-12-20 18:51:28.905497', `modified_by`='Administrator', `docstatus`='0', `idx`=1, `item`='a', `qty`=3, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrosaq5qmv'",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:28.797181', `modified`='2026-12-20 18:51:28.905497', `modified_by`='Administrator', `docstatus`='0', `idx`=2, `item`='c', `qty`=4, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrp3v02mgo'",
+    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.049054', `modified`='2026-12-20 18:54:25.169585', `modified_by`='Administrator', `docstatus`='0', `idx`=0, `title`='O-1', `party`='Administrator', `amount`=8, `amended_from`=NULL WHERE `name`='O-1'",
+    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-1' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('pirbdddlmh','pirpc9h1eh')",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.049054', `modified`='2026-12-20 18:54:25.169585', `modified_by`='Administrator', `docstatus`='0', `idx`=1, `item`='a', `qty`=3, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pirbdddlmh'",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.049054', `modified`='2026-12-20 18:54:25.169585', `modified_by`='Administrator', `docstatus`='0', `idx`=2, `item`='c', `qty`=4, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pirpc9h1eh'",
     "SELECT * FROM `tabM5 Order` WHERE `name` = 'O-1' FOR UPDATE",
     "SELECT * FROM `tabM5 Order Item`\n\t\t\tWHERE `parent`= 'O-1'\n\t\t\t\tAND `parenttype`= 'M5 Order'\n\t\t\t\tAND `parentfield`= 'items'\n\t\t\tORDER BY `idx` ASC FOR UPDATE",
     "rollback",
@@ -816,10 +816,10 @@
    "compared_sql": [
     "SELECT * FROM `tabM5 Order` WHERE `name` = 'O-1' FOR UPDATE",
     "SELECT * FROM `tabM5 Order Item`\n\t\t\tWHERE `parent`= 'O-1'\n\t\t\t\tAND `parenttype`= 'M5 Order'\n\t\t\t\tAND `parentfield`= 'items'\n\t\t\tORDER BY `idx` ASC FOR UPDATE",
-    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:28.797181', `modified`='2026-12-20 18:51:28.905497', `modified_by`='Administrator', `docstatus`='0', `idx`=0, `title`='O-1', `party`='Administrator', `amount`=8, `amended_from`=NULL WHERE `name`='O-1'",
-    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-1' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('nrosaq5qmv','nrp3v02mgo')",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:28.797181', `modified`='2026-12-20 18:51:28.905497', `modified_by`='Administrator', `docstatus`='0', `idx`=1, `item`='a', `qty`=3, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrosaq5qmv'",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:28.797181', `modified`='2026-12-20 18:51:28.905497', `modified_by`='Administrator', `docstatus`='0', `idx`=2, `item`='c', `qty`=4, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrp3v02mgo'",
+    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.049054', `modified`='2026-12-20 18:54:25.169585', `modified_by`='Administrator', `docstatus`='0', `idx`=0, `title`='O-1', `party`='Administrator', `amount`=8, `amended_from`=NULL WHERE `name`='O-1'",
+    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-1' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('pirbdddlmh','pirpc9h1eh')",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.049054', `modified`='2026-12-20 18:54:25.169585', `modified_by`='Administrator', `docstatus`='0', `idx`=1, `item`='a', `qty`=3, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pirbdddlmh'",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.049054', `modified`='2026-12-20 18:54:25.169585', `modified_by`='Administrator', `docstatus`='0', `idx`=2, `item`='c', `qty`=4, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pirpc9h1eh'",
     "SELECT * FROM `tabM5 Order` WHERE `name` = 'O-1' FOR UPDATE",
     "SELECT * FROM `tabM5 Order Item`\n\t\t\tWHERE `parent`= 'O-1'\n\t\t\t\tAND `parenttype`= 'M5 Order'\n\t\t\t\tAND `parentfield`= 'items'\n\t\t\tORDER BY `idx` ASC FOR UPDATE",
     "rollback"
@@ -1039,10 +1039,10 @@
     "SELECT * FROM `tabM5 Order` WHERE `name` = 'O-1' FOR UPDATE",
     "SELECT * FROM `tabM5 Order Item`\n\t\t\tWHERE `parent`= 'O-1'\n\t\t\t\tAND `parenttype`= 'M5 Order'\n\t\t\t\tAND `parentfield`= 'items'\n\t\t\tORDER BY `idx` ASC FOR UPDATE",
     "SELECT `name` FROM `tabUser` WHERE `name`='Administrator' LIMIT 1",
-    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:28.797181', `modified`='2026-12-20 18:51:28.911985', `modified_by`='Administrator', `docstatus`='1', `idx`=0, `title`='O-1', `party`='Administrator', `amount`=7, `amended_from`=NULL WHERE `name`='O-1'",
-    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-1' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('nrosaq5qmv','nrp3v02mgo')",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:28.797181', `modified`='2026-12-20 18:51:28.911985', `modified_by`='Administrator', `docstatus`='1', `idx`=1, `item`='a', `qty`=3, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrosaq5qmv'",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:28.797181', `modified`='2026-12-20 18:51:28.911985', `modified_by`='Administrator', `docstatus`='1', `idx`=2, `item`='c', `qty`=4, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrp3v02mgo'",
+    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.049054', `modified`='2026-12-20 18:54:25.176202', `modified_by`='Administrator', `docstatus`='1', `idx`=0, `title`='O-1', `party`='Administrator', `amount`=7, `amended_from`=NULL WHERE `name`='O-1'",
+    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-1' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('pirbdddlmh','pirpc9h1eh')",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.049054', `modified`='2026-12-20 18:54:25.176202', `modified_by`='Administrator', `docstatus`='1', `idx`=1, `item`='a', `qty`=3, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pirbdddlmh'",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.049054', `modified`='2026-12-20 18:54:25.176202', `modified_by`='Administrator', `docstatus`='1', `idx`=2, `item`='c', `qty`=4, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pirpc9h1eh'",
     "commit",
     "START TRANSACTION"
    ],
@@ -1079,10 +1079,10 @@
    "compared_sql": [
     "SELECT * FROM `tabM5 Order` WHERE `name` = 'O-1' FOR UPDATE",
     "SELECT * FROM `tabM5 Order Item`\n\t\t\tWHERE `parent`= 'O-1'\n\t\t\t\tAND `parenttype`= 'M5 Order'\n\t\t\t\tAND `parentfield`= 'items'\n\t\t\tORDER BY `idx` ASC FOR UPDATE",
-    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:28.797181', `modified`='2026-12-20 18:51:28.911985', `modified_by`='Administrator', `docstatus`='1', `idx`=0, `title`='O-1', `party`='Administrator', `amount`=7, `amended_from`=NULL WHERE `name`='O-1'",
-    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-1' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('nrosaq5qmv','nrp3v02mgo')",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:28.797181', `modified`='2026-12-20 18:51:28.911985', `modified_by`='Administrator', `docstatus`='1', `idx`=1, `item`='a', `qty`=3, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrosaq5qmv'",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:28.797181', `modified`='2026-12-20 18:51:28.911985', `modified_by`='Administrator', `docstatus`='1', `idx`=2, `item`='c', `qty`=4, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrp3v02mgo'",
+    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.049054', `modified`='2026-12-20 18:54:25.176202', `modified_by`='Administrator', `docstatus`='1', `idx`=0, `title`='O-1', `party`='Administrator', `amount`=7, `amended_from`=NULL WHERE `name`='O-1'",
+    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-1' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('pirbdddlmh','pirpc9h1eh')",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.049054', `modified`='2026-12-20 18:54:25.176202', `modified_by`='Administrator', `docstatus`='1', `idx`=1, `item`='a', `qty`=3, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pirbdddlmh'",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.049054', `modified`='2026-12-20 18:54:25.176202', `modified_by`='Administrator', `docstatus`='1', `idx`=2, `item`='c', `qty`=4, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pirpc9h1eh'",
     "commit"
    ]
   },
@@ -1190,12 +1190,12 @@
     "SELECT `name` FROM `tabUser` WHERE `name`='Administrator' LIMIT 1",
     "SELECT * FROM `tabM5 Order` WHERE `name` = 'O-1'",
     "SELECT * FROM `tabM5 Order Item`\n\t\t\tWHERE `parent`= 'O-1'\n\t\t\t\tAND `parenttype`= 'M5 Order'\n\t\t\t\tAND `parentfield`= 'items'\n\t\t\tORDER BY `idx` ASC",
-    "SELECT * FROM `tabM5 Order Item` WHERE `name` = 'nrosaq5qmv'",
-    "SELECT * FROM `tabM5 Order Item` WHERE `name` = 'nrp3v02mgo'",
-    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:28.797181', `modified`='2026-12-20 18:51:28.916426', `modified_by`='Administrator', `docstatus`='1', `idx`=0, `title`='O-1', `party`='Administrator', `amount`=7, `amended_from`=NULL WHERE `name`='O-1'",
-    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-1' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('nrosaq5qmv','nrp3v02mgo')",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:28.797181', `modified`='2026-12-20 18:51:28.916426', `modified_by`='Administrator', `docstatus`='1', `idx`=1, `item`='a', `qty`=3, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrosaq5qmv'",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:28.797181', `modified`='2026-12-20 18:51:28.916426', `modified_by`='Administrator', `docstatus`='1', `idx`=2, `item`='c', `qty`=4, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrp3v02mgo'",
+    "SELECT * FROM `tabM5 Order Item` WHERE `name` = 'pirbdddlmh'",
+    "SELECT * FROM `tabM5 Order Item` WHERE `name` = 'pirpc9h1eh'",
+    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.049054', `modified`='2026-12-20 18:54:25.180045', `modified_by`='Administrator', `docstatus`='1', `idx`=0, `title`='O-1', `party`='Administrator', `amount`=7, `amended_from`=NULL WHERE `name`='O-1'",
+    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-1' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('pirbdddlmh','pirpc9h1eh')",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.049054', `modified`='2026-12-20 18:54:25.180045', `modified_by`='Administrator', `docstatus`='1', `idx`=1, `item`='a', `qty`=3, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pirbdddlmh'",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.049054', `modified`='2026-12-20 18:54:25.180045', `modified_by`='Administrator', `docstatus`='1', `idx`=2, `item`='c', `qty`=4, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pirpc9h1eh'",
     "commit",
     "START TRANSACTION"
    ],
@@ -1232,10 +1232,10 @@
    "compared_sql": [
     "SELECT * FROM `tabM5 Order` WHERE `name` = 'O-1' FOR UPDATE",
     "SELECT * FROM `tabM5 Order Item`\n\t\t\tWHERE `parent`= 'O-1'\n\t\t\t\tAND `parenttype`= 'M5 Order'\n\t\t\t\tAND `parentfield`= 'items'\n\t\t\tORDER BY `idx` ASC FOR UPDATE",
-    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:28.797181', `modified`='2026-12-20 18:51:28.916426', `modified_by`='Administrator', `docstatus`='1', `idx`=0, `title`='O-1', `party`='Administrator', `amount`=7, `amended_from`=NULL WHERE `name`='O-1'",
-    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-1' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('nrosaq5qmv','nrp3v02mgo')",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:28.797181', `modified`='2026-12-20 18:51:28.916426', `modified_by`='Administrator', `docstatus`='1', `idx`=1, `item`='a', `qty`=3, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrosaq5qmv'",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:28.797181', `modified`='2026-12-20 18:51:28.916426', `modified_by`='Administrator', `docstatus`='1', `idx`=2, `item`='c', `qty`=4, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrp3v02mgo'",
+    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.049054', `modified`='2026-12-20 18:54:25.180045', `modified_by`='Administrator', `docstatus`='1', `idx`=0, `title`='O-1', `party`='Administrator', `amount`=7, `amended_from`=NULL WHERE `name`='O-1'",
+    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-1' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('pirbdddlmh','pirpc9h1eh')",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.049054', `modified`='2026-12-20 18:54:25.180045', `modified_by`='Administrator', `docstatus`='1', `idx`=1, `item`='a', `qty`=3, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pirbdddlmh'",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.049054', `modified`='2026-12-20 18:54:25.180045', `modified_by`='Administrator', `docstatus`='1', `idx`=2, `item`='c', `qty`=4, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pirpc9h1eh'",
     "commit"
    ]
   },
@@ -1389,10 +1389,10 @@
     "SELECT * FROM `tabM5 Order Item`\n\t\t\tWHERE `parent`= 'O-1'\n\t\t\t\tAND `parenttype`= 'M5 Order'\n\t\t\t\tAND `parentfield`= 'items'\n\t\t\tORDER BY `idx` ASC",
     "SELECT * FROM `tabM5 Order` WHERE `name` = 'O-1' FOR UPDATE",
     "SELECT * FROM `tabM5 Order Item`\n\t\t\tWHERE `parent`= 'O-1'\n\t\t\t\tAND `parenttype`= 'M5 Order'\n\t\t\t\tAND `parentfield`= 'items'\n\t\t\tORDER BY `idx` ASC FOR UPDATE",
-    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:28.797181', `modified`='2026-12-20 18:51:28.920042', `modified_by`='Administrator', `docstatus`='2', `idx`=0, `title`='O-1', `party`='Administrator', `amount`=7, `amended_from`=NULL WHERE `name`='O-1'",
-    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-1' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('nrosaq5qmv','nrp3v02mgo')",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:28.797181', `modified`='2026-12-20 18:51:28.920042', `modified_by`='Administrator', `docstatus`='2', `idx`=1, `item`='a', `qty`=3, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrosaq5qmv'",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:28.797181', `modified`='2026-12-20 18:51:28.920042', `modified_by`='Administrator', `docstatus`='2', `idx`=2, `item`='c', `qty`=4, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrp3v02mgo'",
+    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.049054', `modified`='2026-12-20 18:54:25.184121', `modified_by`='Administrator', `docstatus`='2', `idx`=0, `title`='O-1', `party`='Administrator', `amount`=7, `amended_from`=NULL WHERE `name`='O-1'",
+    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-1' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('pirbdddlmh','pirpc9h1eh')",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.049054', `modified`='2026-12-20 18:54:25.184121', `modified_by`='Administrator', `docstatus`='2', `idx`=1, `item`='a', `qty`=3, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pirbdddlmh'",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.049054', `modified`='2026-12-20 18:54:25.184121', `modified_by`='Administrator', `docstatus`='2', `idx`=2, `item`='c', `qty`=4, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pirpc9h1eh'",
     "SELECT `tabDocField`.`parent`,`tabDocField`.`fieldname`,`tabDocType`.`issingle` `issingle` FROM `tabDocField` JOIN `tabDocType` ON `tabDocField`.`parent`=`tabDocType`.`name` WHERE `tabDocField`.`options`='M5 Order' AND `tabDocField`.`fieldtype`='Link' AND `tabDocType`.`is_virtual`=0 AND `tabDocField`.`is_virtual`=0",
     "SELECT `tabCustom Field`.`dt` `parent`,`tabCustom Field`.`fieldname`,`tabDocType`.`issingle` `issingle` FROM `tabCustom Field` LEFT JOIN `tabDocType` ON `tabCustom Field`.`dt`=`tabDocType`.`name` WHERE `tabCustom Field`.`options`='M5 Order' AND `tabCustom Field`.`fieldtype`='Link' AND `tabCustom Field`.`is_virtual`=0 AND coalesce(`tabDocType`.`is_virtual`,0)=0",
     "SELECT `tabProperty Setter`.`doc_type` `parent`,`tabProperty Setter`.`field_name` `fieldname`,`tabDocType`.`issingle` `issingle` FROM `tabProperty Setter` LEFT JOIN `tabDocType` ON `tabProperty Setter`.`doc_type`=`tabDocType`.`name` WHERE `tabProperty Setter`.`property`='options' AND `tabProperty Setter`.`value`='M5 Order' AND NOT `tabProperty Setter`.`field_name` IS NULL AND coalesce(`tabDocType`.`is_virtual`,0)=0",
@@ -1435,10 +1435,10 @@
    "compared_sql": [
     "SELECT * FROM `tabM5 Order` WHERE `name` = 'O-1' FOR UPDATE",
     "SELECT * FROM `tabM5 Order Item`\n\t\t\tWHERE `parent`= 'O-1'\n\t\t\t\tAND `parenttype`= 'M5 Order'\n\t\t\t\tAND `parentfield`= 'items'\n\t\t\tORDER BY `idx` ASC FOR UPDATE",
-    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:28.797181', `modified`='2026-12-20 18:51:28.920042', `modified_by`='Administrator', `docstatus`='2', `idx`=0, `title`='O-1', `party`='Administrator', `amount`=7, `amended_from`=NULL WHERE `name`='O-1'",
-    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-1' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('nrosaq5qmv','nrp3v02mgo')",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:28.797181', `modified`='2026-12-20 18:51:28.920042', `modified_by`='Administrator', `docstatus`='2', `idx`=1, `item`='a', `qty`=3, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrosaq5qmv'",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:28.797181', `modified`='2026-12-20 18:51:28.920042', `modified_by`='Administrator', `docstatus`='2', `idx`=2, `item`='c', `qty`=4, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrp3v02mgo'",
+    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.049054', `modified`='2026-12-20 18:54:25.184121', `modified_by`='Administrator', `docstatus`='2', `idx`=0, `title`='O-1', `party`='Administrator', `amount`=7, `amended_from`=NULL WHERE `name`='O-1'",
+    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-1' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('pirbdddlmh','pirpc9h1eh')",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.049054', `modified`='2026-12-20 18:54:25.184121', `modified_by`='Administrator', `docstatus`='2', `idx`=1, `item`='a', `qty`=3, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pirbdddlmh'",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.049054', `modified`='2026-12-20 18:54:25.184121', `modified_by`='Administrator', `docstatus`='2', `idx`=2, `item`='c', `qty`=4, `parent`='O-1', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pirpc9h1eh'",
     "commit"
    ]
   },
@@ -1634,7 +1634,7 @@
     "DELETE FROM `__global_search` WHERE `doctype`='M5 Order' AND `name`='O-1'",
     "DELETE FROM `tabTag Link` WHERE `document_type`='M5 Order' AND `document_name`='O-1'",
     "SELECT `module`,`custom`,`is_tree` FROM `tabDocType` WHERE `name`='Deleted Document' ORDER BY `creation` DESC LIMIT 1",
-    "INSERT INTO `tabDeleted Document` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `deleted_name`, `deleted_doctype`, `restored`, `new_name`, `data`)\n\t\t\t\t\tVALUES ('nrpgfqei66', 'Administrator', '2026-12-20 18:51:28.947270', '2026-12-20 18:51:28.947270', 'Administrator', '0', 0, 'O-1', 'M5 Order', 0, NULL, '{\\n \\\"amended_from\\\": null,\\n \\\"amount\\\": 7,\\n \\\"creation\\\": \\\"2026-12-20 18:51:28.797181\\\",\\n \\\"docstatus\\\": 2,\\n \\\"doctype\\\": \\\"M5 Order\\\",\\n \\\"idx\\\": 0,\\n \\\"items\\\": [\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:51:28.797181\\\",\\n   \\\"docstatus\\\": 2,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 1,\\n   \\\"item\\\": \\\"a\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:51:28.920042\\\",\\n   \\\"modified_by\\\": \\\"Administrator\\\",\\n   \\\"name\\\": \\\"nrosaq5qmv\\\",\\n   \\\"owner\\\": \\\"Administrator\\\",\\n   \\\"parent\\\": \\\"O-1\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 3\\n  },\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:51:28.797181\\\",\\n   \\\"docstatus\\\": 2,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 2,\\n   \\\"item\\\": \\\"c\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:51:28.920042\\\",\\n   \\\"modified_by\\\": \\\"Administrator\\\",\\n   \\\"name\\\": \\\"nrp3v02mgo\\\",\\n   \\\"owner\\\": \\\"Administrator\\\",\\n   \\\"parent\\\": \\\"O-1\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 4\\n  }\\n ],\\n \\\"modified\\\": \\\"2026-12-20 18:51:28.920042\\\",\\n \\\"modified_by\\\": \\\"Administrator\\\",\\n \\\"name\\\": \\\"O-1\\\",\\n \\\"owner\\\": \\\"Administrator\\\",\\n \\\"party\\\": \\\"Administrator\\\",\\n \\\"title\\\": \\\"O-1\\\"\\n}')",
+    "INSERT INTO `tabDeleted Document` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `deleted_name`, `deleted_doctype`, `restored`, `new_name`, `data`)\n\t\t\t\t\tVALUES ('pishp9sg9t', 'Administrator', '2026-12-20 18:54:25.218090', '2026-12-20 18:54:25.218090', 'Administrator', '0', 0, 'O-1', 'M5 Order', 0, NULL, '{\\n \\\"amended_from\\\": null,\\n \\\"amount\\\": 7,\\n \\\"creation\\\": \\\"2026-12-20 18:54:25.049054\\\",\\n \\\"docstatus\\\": 2,\\n \\\"doctype\\\": \\\"M5 Order\\\",\\n \\\"idx\\\": 0,\\n \\\"items\\\": [\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:54:25.049054\\\",\\n   \\\"docstatus\\\": 2,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 1,\\n   \\\"item\\\": \\\"a\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:54:25.184121\\\",\\n   \\\"modified_by\\\": \\\"Administrator\\\",\\n   \\\"name\\\": \\\"pirbdddlmh\\\",\\n   \\\"owner\\\": \\\"Administrator\\\",\\n   \\\"parent\\\": \\\"O-1\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 3\\n  },\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:54:25.049054\\\",\\n   \\\"docstatus\\\": 2,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 2,\\n   \\\"item\\\": \\\"c\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:54:25.184121\\\",\\n   \\\"modified_by\\\": \\\"Administrator\\\",\\n   \\\"name\\\": \\\"pirpc9h1eh\\\",\\n   \\\"owner\\\": \\\"Administrator\\\",\\n   \\\"parent\\\": \\\"O-1\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 4\\n  }\\n ],\\n \\\"modified\\\": \\\"2026-12-20 18:54:25.184121\\\",\\n \\\"modified_by\\\": \\\"Administrator\\\",\\n \\\"name\\\": \\\"O-1\\\",\\n \\\"owner\\\": \\\"Administrator\\\",\\n \\\"party\\\": \\\"Administrator\\\",\\n \\\"title\\\": \\\"O-1\\\"\\n}')",
     "SELECT `name` FROM `tabM5 Order` WHERE `name`='O-1' LIMIT 1",
     "commit",
     "START TRANSACTION"
@@ -1680,7 +1680,7 @@
     "DELETE FROM `__Auth` WHERE `doctype`='M5 Order' AND `name`='O-1'",
     "DELETE FROM `__global_search` WHERE `doctype`='M5 Order' AND `name`='O-1'",
     "DELETE FROM `tabTag Link` WHERE `document_type`='M5 Order' AND `document_name`='O-1'",
-    "INSERT INTO `tabDeleted Document` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `deleted_name`, `deleted_doctype`, `restored`, `new_name`, `data`)\n\t\t\t\t\tVALUES ('nrpgfqei66', 'Administrator', '2026-12-20 18:51:28.947270', '2026-12-20 18:51:28.947270', 'Administrator', '0', 0, 'O-1', 'M5 Order', 0, NULL, '{\\n \\\"amended_from\\\": null,\\n \\\"amount\\\": 7,\\n \\\"creation\\\": \\\"2026-12-20 18:51:28.797181\\\",\\n \\\"docstatus\\\": 2,\\n \\\"doctype\\\": \\\"M5 Order\\\",\\n \\\"idx\\\": 0,\\n \\\"items\\\": [\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:51:28.797181\\\",\\n   \\\"docstatus\\\": 2,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 1,\\n   \\\"item\\\": \\\"a\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:51:28.920042\\\",\\n   \\\"modified_by\\\": \\\"Administrator\\\",\\n   \\\"name\\\": \\\"nrosaq5qmv\\\",\\n   \\\"owner\\\": \\\"Administrator\\\",\\n   \\\"parent\\\": \\\"O-1\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 3\\n  },\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:51:28.797181\\\",\\n   \\\"docstatus\\\": 2,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 2,\\n   \\\"item\\\": \\\"c\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:51:28.920042\\\",\\n   \\\"modified_by\\\": \\\"Administrator\\\",\\n   \\\"name\\\": \\\"nrp3v02mgo\\\",\\n   \\\"owner\\\": \\\"Administrator\\\",\\n   \\\"parent\\\": \\\"O-1\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 4\\n  }\\n ],\\n \\\"modified\\\": \\\"2026-12-20 18:51:28.920042\\\",\\n \\\"modified_by\\\": \\\"Administrator\\\",\\n \\\"name\\\": \\\"O-1\\\",\\n \\\"owner\\\": \\\"Administrator\\\",\\n \\\"party\\\": \\\"Administrator\\\",\\n \\\"title\\\": \\\"O-1\\\"\\n}')",
+    "INSERT INTO `tabDeleted Document` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `deleted_name`, `deleted_doctype`, `restored`, `new_name`, `data`)\n\t\t\t\t\tVALUES ('pishp9sg9t', 'Administrator', '2026-12-20 18:54:25.218090', '2026-12-20 18:54:25.218090', 'Administrator', '0', 0, 'O-1', 'M5 Order', 0, NULL, '{\\n \\\"amended_from\\\": null,\\n \\\"amount\\\": 7,\\n \\\"creation\\\": \\\"2026-12-20 18:54:25.049054\\\",\\n \\\"docstatus\\\": 2,\\n \\\"doctype\\\": \\\"M5 Order\\\",\\n \\\"idx\\\": 0,\\n \\\"items\\\": [\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:54:25.049054\\\",\\n   \\\"docstatus\\\": 2,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 1,\\n   \\\"item\\\": \\\"a\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:54:25.184121\\\",\\n   \\\"modified_by\\\": \\\"Administrator\\\",\\n   \\\"name\\\": \\\"pirbdddlmh\\\",\\n   \\\"owner\\\": \\\"Administrator\\\",\\n   \\\"parent\\\": \\\"O-1\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 3\\n  },\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:54:25.049054\\\",\\n   \\\"docstatus\\\": 2,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 2,\\n   \\\"item\\\": \\\"c\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:54:25.184121\\\",\\n   \\\"modified_by\\\": \\\"Administrator\\\",\\n   \\\"name\\\": \\\"pirpc9h1eh\\\",\\n   \\\"owner\\\": \\\"Administrator\\\",\\n   \\\"parent\\\": \\\"O-1\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 4\\n  }\\n ],\\n \\\"modified\\\": \\\"2026-12-20 18:54:25.184121\\\",\\n \\\"modified_by\\\": \\\"Administrator\\\",\\n \\\"name\\\": \\\"O-1\\\",\\n \\\"owner\\\": \\\"Administrator\\\",\\n \\\"party\\\": \\\"Administrator\\\",\\n \\\"title\\\": \\\"O-1\\\"\\n}')",
     "commit"
    ]
   },
@@ -1950,9 +1950,9 @@
    },
    "statements": [
     "SELECT `name` FROM `tabUser` WHERE `name`='Administrator' LIMIT 1",
-    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-2', 'Administrator', '2026-12-20 18:51:28.949992', '2026-12-20 18:51:28.949992', 'Administrator', '0', 0, 'O-2', 'Administrator', 5, NULL)",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrpk0ierq6', 'Administrator', '2026-12-20 18:51:28.949992', '2026-12-20 18:51:28.949992', 'Administrator', '0', 1, 'a', 1, 'O-2', 'items', 'M5 Order')",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrplh0sdk8', 'Administrator', '2026-12-20 18:51:28.949992', '2026-12-20 18:51:28.949992', 'Administrator', '0', 2, 'b', 2, 'O-2', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-2', 'Administrator', '2026-12-20 18:54:25.221097', '2026-12-20 18:54:25.221097', 'Administrator', '0', 0, 'O-2', 'Administrator', 5, NULL)",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pis7bp1scg', 'Administrator', '2026-12-20 18:54:25.221097', '2026-12-20 18:54:25.221097', 'Administrator', '0', 1, 'a', 1, 'O-2', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pis6kdk8c3', 'Administrator', '2026-12-20 18:54:25.221097', '2026-12-20 18:54:25.221097', 'Administrator', '0', 2, 'b', 2, 'O-2', 'items', 'M5 Order')",
     "commit",
     "START TRANSACTION"
    ],
@@ -1975,9 +1975,9 @@
     ]
    ],
    "compared_sql": [
-    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-2', 'Administrator', '2026-12-20 18:51:28.949992', '2026-12-20 18:51:28.949992', 'Administrator', '0', 0, 'O-2', 'Administrator', 5, NULL)",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrpk0ierq6', 'Administrator', '2026-12-20 18:51:28.949992', '2026-12-20 18:51:28.949992', 'Administrator', '0', 1, 'a', 1, 'O-2', 'items', 'M5 Order')",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrplh0sdk8', 'Administrator', '2026-12-20 18:51:28.949992', '2026-12-20 18:51:28.949992', 'Administrator', '0', 2, 'b', 2, 'O-2', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-2', 'Administrator', '2026-12-20 18:54:25.221097', '2026-12-20 18:54:25.221097', 'Administrator', '0', 0, 'O-2', 'Administrator', 5, NULL)",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pis7bp1scg', 'Administrator', '2026-12-20 18:54:25.221097', '2026-12-20 18:54:25.221097', 'Administrator', '0', 1, 'a', 1, 'O-2', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pis6kdk8c3', 'Administrator', '2026-12-20 18:54:25.221097', '2026-12-20 18:54:25.221097', 'Administrator', '0', 2, 'b', 2, 'O-2', 'items', 'M5 Order')",
     "commit"
    ]
   },
@@ -2198,7 +2198,7 @@
    },
    "statements": [
     "SELECT `name` FROM `tabUser` WHERE `name`='Administrator' LIMIT 1",
-    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-2', 'Administrator', '2026-12-20 18:51:28.953075', '2026-12-20 18:51:28.953075', 'Administrator', '0', 0, 'O-2', 'Administrator', 5, NULL)",
+    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-2', 'Administrator', '2026-12-20 18:54:25.224844', '2026-12-20 18:54:25.224844', 'Administrator', '0', 0, 'O-2', 'Administrator', 5, NULL)",
     "rollback",
     "START TRANSACTION"
    ],
@@ -2213,7 +2213,7 @@
     ]
    ],
    "compared_sql": [
-    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-2', 'Administrator', '2026-12-20 18:51:28.953075', '2026-12-20 18:51:28.953075', 'Administrator', '0', 0, 'O-2', 'Administrator', 5, NULL)",
+    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-2', 'Administrator', '2026-12-20 18:54:25.224844', '2026-12-20 18:54:25.224844', 'Administrator', '0', 0, 'O-2', 'Administrator', 5, NULL)",
     "rollback"
    ]
   },
@@ -3389,14 +3389,14 @@
    },
    "statements": [
     "SELECT `name` FROM `tabUser` WHERE `name`='Administrator' LIMIT 1",
-    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-4', 'Administrator', '2026-12-20 18:51:28.964514', '2026-12-20 18:51:28.964514', 'Administrator', '0', 0, 'O-4', 'Administrator', 5, NULL)",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrpfgr68sq', 'Administrator', '2026-12-20 18:51:28.964514', '2026-12-20 18:51:28.964514', 'Administrator', '0', 1, 'a', 1, 'O-4', 'items', 'M5 Order')",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrpvmncn01', 'Administrator', '2026-12-20 18:51:28.964514', '2026-12-20 18:51:28.964514', 'Administrator', '0', 2, 'b', 2, 'O-4', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-4', 'Administrator', '2026-12-20 18:54:25.238901', '2026-12-20 18:54:25.238901', 'Administrator', '0', 0, 'O-4', 'Administrator', 5, NULL)",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pishb9tkti', 'Administrator', '2026-12-20 18:54:25.238901', '2026-12-20 18:54:25.238901', 'Administrator', '0', 1, 'a', 1, 'O-4', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pisvcg8h40', 'Administrator', '2026-12-20 18:54:25.238901', '2026-12-20 18:54:25.238901', 'Administrator', '0', 2, 'b', 2, 'O-4', 'items', 'M5 Order')",
     "SELECT * FROM `tabM5 Order` WHERE `name` = 'O-4'",
     "SELECT * FROM `tabM5 Order Item`\n\t\t\tWHERE `parent`= 'O-4'\n\t\t\t\tAND `parenttype`= 'M5 Order'\n\t\t\t\tAND `parentfield`= 'items'\n\t\t\tORDER BY `idx` ASC",
     "SELECT `module`,`custom`,`is_tree` FROM `tabDocType` WHERE `name`='M5 Note' ORDER BY `creation` DESC LIMIT 1",
     "SELECT `name` FROM `tabM5 Order` WHERE `name`='O-4' LIMIT 1",
-    "INSERT INTO `tabM5 Note` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `order`, `note`)\n\t\t\t\t\tVALUES ('nrpr99v3kl', 'Administrator', '2026-12-20 18:51:28.966248', '2026-12-20 18:51:28.966248', 'Administrator', '0', 0, 'O-4', 'amount 5')",
+    "INSERT INTO `tabM5 Note` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `order`, `note`)\n\t\t\t\t\tVALUES ('pis0qonca9', 'Administrator', '2026-12-20 18:54:25.240962', '2026-12-20 18:54:25.240962', 'Administrator', '0', 0, 'O-4', 'amount 5')",
     "commit",
     "START TRANSACTION"
    ],
@@ -3423,10 +3423,10 @@
     ]
    ],
    "compared_sql": [
-    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-4', 'Administrator', '2026-12-20 18:51:28.964514', '2026-12-20 18:51:28.964514', 'Administrator', '0', 0, 'O-4', 'Administrator', 5, NULL)",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrpfgr68sq', 'Administrator', '2026-12-20 18:51:28.964514', '2026-12-20 18:51:28.964514', 'Administrator', '0', 1, 'a', 1, 'O-4', 'items', 'M5 Order')",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrpvmncn01', 'Administrator', '2026-12-20 18:51:28.964514', '2026-12-20 18:51:28.964514', 'Administrator', '0', 2, 'b', 2, 'O-4', 'items', 'M5 Order')",
-    "INSERT INTO `tabM5 Note` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `order`, `note`)\n\t\t\t\t\tVALUES ('nrpr99v3kl', 'Administrator', '2026-12-20 18:51:28.966248', '2026-12-20 18:51:28.966248', 'Administrator', '0', 0, 'O-4', 'amount 5')",
+    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-4', 'Administrator', '2026-12-20 18:54:25.238901', '2026-12-20 18:54:25.238901', 'Administrator', '0', 0, 'O-4', 'Administrator', 5, NULL)",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pishb9tkti', 'Administrator', '2026-12-20 18:54:25.238901', '2026-12-20 18:54:25.238901', 'Administrator', '0', 1, 'a', 1, 'O-4', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pisvcg8h40', 'Administrator', '2026-12-20 18:54:25.238901', '2026-12-20 18:54:25.238901', 'Administrator', '0', 2, 'b', 2, 'O-4', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Note` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `order`, `note`)\n\t\t\t\t\tVALUES ('pis0qonca9', 'Administrator', '2026-12-20 18:54:25.240962', '2026-12-20 18:54:25.240962', 'Administrator', '0', 0, 'O-4', 'amount 5')",
     "commit"
    ]
   },
@@ -3440,7 +3440,7 @@
     ],
     "message": "Cannot delete or cancel because M5 Order <a href=\"http://<site>/desk/m5-order/O-4\">O-4</a> is linked with M5 Note <a href=\"http://<site>/desk/m5-note/<H7>\"><H7></a> "
    },
-   "trace_tail": "frappe.exceptions.LinkExistsError: Cannot delete or cancel because M5 Order <a href=\"http://m5a.localhost/desk/m5-order/O-4\">O-4</a> is linked with M5 Note <a href=\"http://m5a.localhost/desk/m5-note/nrpr99v3kl\">nrpr99v3kl</a>",
+   "trace_tail": "frappe.exceptions.LinkExistsError: Cannot delete or cancel because M5 Order <a href=\"http://m5a.localhost/desk/m5-order/O-4\">O-4</a> is linked with M5 Note <a href=\"http://m5a.localhost/desk/m5-note/pis0qonca9\">pis0qonca9</a>",
    "messages": [
     {
      "message": "Cannot delete or cancel because M5 Order <a href=\"http://<site>/desk/m5-order/O-4\" rel=\"noopener noreferrer\">O-4</a> is linked with M5 Note <a href=\"http://<site>/desk/m5-note/<H7>\" rel=\"noopener noreferrer\"><H7></a> ",
@@ -3967,9 +3967,9 @@
    },
    "statements": [
     "SELECT `name` FROM `tabUser` WHERE `name`='Administrator' LIMIT 1",
-    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-5', 'Administrator', '2026-12-20 18:51:28.975391', '2026-12-20 18:51:28.975391', 'Administrator', '0', 0, 'O-5', 'Administrator', 5, NULL)",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrprela2a3', 'Administrator', '2026-12-20 18:51:28.975391', '2026-12-20 18:51:28.975391', 'Administrator', '0', 1, 'a', 1, 'O-5', 'items', 'M5 Order')",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrpe6jr3c2', 'Administrator', '2026-12-20 18:51:28.975391', '2026-12-20 18:51:28.975391', 'Administrator', '0', 2, 'b', 2, 'O-5', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-5', 'Administrator', '2026-12-20 18:54:25.249320', '2026-12-20 18:54:25.249320', 'Administrator', '0', 0, 'O-5', 'Administrator', 5, NULL)",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pisma7s742', 'Administrator', '2026-12-20 18:54:25.249320', '2026-12-20 18:54:25.249320', 'Administrator', '0', 1, 'a', 1, 'O-5', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pis5vote4n', 'Administrator', '2026-12-20 18:54:25.249320', '2026-12-20 18:54:25.249320', 'Administrator', '0', 2, 'b', 2, 'O-5', 'items', 'M5 Order')",
     "rollback",
     "START TRANSACTION"
    ],
@@ -3992,9 +3992,9 @@
     ]
    ],
    "compared_sql": [
-    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-5', 'Administrator', '2026-12-20 18:51:28.975391', '2026-12-20 18:51:28.975391', 'Administrator', '0', 0, 'O-5', 'Administrator', 5, NULL)",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrprela2a3', 'Administrator', '2026-12-20 18:51:28.975391', '2026-12-20 18:51:28.975391', 'Administrator', '0', 1, 'a', 1, 'O-5', 'items', 'M5 Order')",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrpe6jr3c2', 'Administrator', '2026-12-20 18:51:28.975391', '2026-12-20 18:51:28.975391', 'Administrator', '0', 2, 'b', 2, 'O-5', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-5', 'Administrator', '2026-12-20 18:54:25.249320', '2026-12-20 18:54:25.249320', 'Administrator', '0', 0, 'O-5', 'Administrator', 5, NULL)",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pisma7s742', 'Administrator', '2026-12-20 18:54:25.249320', '2026-12-20 18:54:25.249320', 'Administrator', '0', 1, 'a', 1, 'O-5', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pis5vote4n', 'Administrator', '2026-12-20 18:54:25.249320', '2026-12-20 18:54:25.249320', 'Administrator', '0', 2, 'b', 2, 'O-5', 'items', 'M5 Order')",
     "rollback"
    ]
   },
@@ -4327,9 +4327,9 @@
     "SELECT `name` FROM `tabUser` WHERE `name`='Administrator' LIMIT 1",
     "commit",
     "START TRANSACTION",
-    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-6', 'Administrator', '2026-12-20 18:51:28.978017', '2026-12-20 18:51:28.978017', 'Administrator', '0', 0, 'O-6', 'Administrator', 5, NULL)",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrpne0jvse', 'Administrator', '2026-12-20 18:51:28.978017', '2026-12-20 18:51:28.978017', 'Administrator', '0', 1, 'a', 1, 'O-6', 'items', 'M5 Order')",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrpalrk6c8', 'Administrator', '2026-12-20 18:51:28.978017', '2026-12-20 18:51:28.978017', 'Administrator', '0', 2, 'b', 2, 'O-6', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-6', 'Administrator', '2026-12-20 18:54:25.251749', '2026-12-20 18:54:25.251749', 'Administrator', '0', 0, 'O-6', 'Administrator', 5, NULL)",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pisrkrsjf7', 'Administrator', '2026-12-20 18:54:25.251749', '2026-12-20 18:54:25.251749', 'Administrator', '0', 1, 'a', 1, 'O-6', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pis0gun25b', 'Administrator', '2026-12-20 18:54:25.251749', '2026-12-20 18:54:25.251749', 'Administrator', '0', 2, 'b', 2, 'O-6', 'items', 'M5 Order')",
     "rollback",
     "START TRANSACTION"
    ],
@@ -4357,9 +4357,9 @@
    ],
    "compared_sql": [
     "commit",
-    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-6', 'Administrator', '2026-12-20 18:51:28.978017', '2026-12-20 18:51:28.978017', 'Administrator', '0', 0, 'O-6', 'Administrator', 5, NULL)",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrpne0jvse', 'Administrator', '2026-12-20 18:51:28.978017', '2026-12-20 18:51:28.978017', 'Administrator', '0', 1, 'a', 1, 'O-6', 'items', 'M5 Order')",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrpalrk6c8', 'Administrator', '2026-12-20 18:51:28.978017', '2026-12-20 18:51:28.978017', 'Administrator', '0', 2, 'b', 2, 'O-6', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-6', 'Administrator', '2026-12-20 18:54:25.251749', '2026-12-20 18:54:25.251749', 'Administrator', '0', 0, 'O-6', 'Administrator', 5, NULL)",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pisrkrsjf7', 'Administrator', '2026-12-20 18:54:25.251749', '2026-12-20 18:54:25.251749', 'Administrator', '0', 1, 'a', 1, 'O-6', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pis0gun25b', 'Administrator', '2026-12-20 18:54:25.251749', '2026-12-20 18:54:25.251749', 'Administrator', '0', 2, 'b', 2, 'O-6', 'items', 'M5 Order')",
     "rollback"
    ]
   },
@@ -4530,19 +4530,19 @@
    },
    "statements": [
     "SELECT `name` FROM `tabM5 Note` ORDER BY `creation` DESC",
-    "SELECT `name` FROM `tabM5 Note` WHERE `name`='nrpr99v3kl' LIMIT 1",
-    "SELECT `name` FROM `tabM5 Note` WHERE `name`='nrpr99v3kl' ORDER BY `creation` DESC LIMIT 1 FOR UPDATE NOWAIT",
-    "SELECT * FROM `tabM5 Note` WHERE `name` = 'nrpr99v3kl'",
+    "SELECT `name` FROM `tabM5 Note` WHERE `name`='pis0qonca9' LIMIT 1",
+    "SELECT `name` FROM `tabM5 Note` WHERE `name`='pis0qonca9' ORDER BY `creation` DESC LIMIT 1 FOR UPDATE NOWAIT",
+    "SELECT * FROM `tabM5 Note` WHERE `name` = 'pis0qonca9'",
     "SELECT `tabDocField`.`parent`,`tabDocField`.`fieldname`,`tabDocType`.`issingle` `issingle` FROM `tabDocField` JOIN `tabDocType` ON `tabDocField`.`parent`=`tabDocType`.`name` WHERE `tabDocField`.`options`='M5 Note' AND `tabDocField`.`fieldtype`='Link' AND `tabDocType`.`is_virtual`=0 AND `tabDocField`.`is_virtual`=0",
     "SELECT `tabCustom Field`.`dt` `parent`,`tabCustom Field`.`fieldname`,`tabDocType`.`issingle` `issingle` FROM `tabCustom Field` LEFT JOIN `tabDocType` ON `tabCustom Field`.`dt`=`tabDocType`.`name` WHERE `tabCustom Field`.`options`='M5 Note' AND `tabCustom Field`.`fieldtype`='Link' AND `tabCustom Field`.`is_virtual`=0 AND coalesce(`tabDocType`.`is_virtual`,0)=0",
     "SELECT `tabProperty Setter`.`doc_type` `parent`,`tabProperty Setter`.`field_name` `fieldname`,`tabDocType`.`issingle` `issingle` FROM `tabProperty Setter` LEFT JOIN `tabDocType` ON `tabProperty Setter`.`doc_type`=`tabDocType`.`name` WHERE `tabProperty Setter`.`property`='options' AND `tabProperty Setter`.`value`='M5 Note' AND NOT `tabProperty Setter`.`field_name` IS NULL AND coalesce(`tabDocType`.`is_virtual`,0)=0",
-    "DELETE FROM `tabM5 Note` WHERE `name`='nrpr99v3kl'",
-    "SELECT `name` FROM `tabFile` WHERE `attached_to_doctype`='M5 Note' AND `attached_to_name`='nrpr99v3kl' ORDER BY `creation` DESC",
-    "DELETE FROM `__Auth` WHERE `doctype`='M5 Note' AND `name`='nrpr99v3kl'",
-    "DELETE FROM `__global_search` WHERE `doctype`='M5 Note' AND `name`='nrpr99v3kl'",
-    "DELETE FROM `tabTag Link` WHERE `document_type`='M5 Note' AND `document_name`='nrpr99v3kl'",
-    "INSERT INTO `tabDeleted Document` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `deleted_name`, `deleted_doctype`, `restored`, `new_name`, `data`)\n\t\t\t\t\tVALUES ('nrp3bkj5b3', 'Administrator', '2026-12-20 18:51:28.985026', '2026-12-20 18:51:28.985026', 'Administrator', '0', 0, 'nrpr99v3kl', 'M5 Note', 0, NULL, '{\\n \\\"creation\\\": \\\"2026-12-20 18:51:28.966248\\\",\\n \\\"docstatus\\\": 0,\\n \\\"doctype\\\": \\\"M5 Note\\\",\\n \\\"idx\\\": 0,\\n \\\"modified\\\": \\\"2026-12-20 18:51:28.966248\\\",\\n \\\"modified_by\\\": \\\"Administrator\\\",\\n \\\"name\\\": \\\"nrpr99v3kl\\\",\\n \\\"note\\\": \\\"amount 5\\\",\\n \\\"order\\\": \\\"O-4\\\",\\n \\\"owner\\\": \\\"Administrator\\\"\\n}')",
-    "SELECT `name` FROM `tabM5 Note` WHERE `name`='nrpr99v3kl' LIMIT 1",
+    "DELETE FROM `tabM5 Note` WHERE `name`='pis0qonca9'",
+    "SELECT `name` FROM `tabFile` WHERE `attached_to_doctype`='M5 Note' AND `attached_to_name`='pis0qonca9' ORDER BY `creation` DESC",
+    "DELETE FROM `__Auth` WHERE `doctype`='M5 Note' AND `name`='pis0qonca9'",
+    "DELETE FROM `__global_search` WHERE `doctype`='M5 Note' AND `name`='pis0qonca9'",
+    "DELETE FROM `tabTag Link` WHERE `document_type`='M5 Note' AND `document_name`='pis0qonca9'",
+    "INSERT INTO `tabDeleted Document` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `deleted_name`, `deleted_doctype`, `restored`, `new_name`, `data`)\n\t\t\t\t\tVALUES ('pisoferefi', 'Administrator', '2026-12-20 18:54:25.259205', '2026-12-20 18:54:25.259205', 'Administrator', '0', 0, 'pis0qonca9', 'M5 Note', 0, NULL, '{\\n \\\"creation\\\": \\\"2026-12-20 18:54:25.240962\\\",\\n \\\"docstatus\\\": 0,\\n \\\"doctype\\\": \\\"M5 Note\\\",\\n \\\"idx\\\": 0,\\n \\\"modified\\\": \\\"2026-12-20 18:54:25.240962\\\",\\n \\\"modified_by\\\": \\\"Administrator\\\",\\n \\\"name\\\": \\\"pis0qonca9\\\",\\n \\\"note\\\": \\\"amount 5\\\",\\n \\\"order\\\": \\\"O-4\\\",\\n \\\"owner\\\": \\\"Administrator\\\"\\n}')",
+    "SELECT `name` FROM `tabM5 Note` WHERE `name`='pis0qonca9' LIMIT 1",
     "SELECT `name` FROM `tabM5 Order` WHERE `name`='O-2' LIMIT 1",
     "SELECT `name` FROM `tabM5 Order` WHERE `name`='O-2' ORDER BY `creation` DESC LIMIT 1 FOR UPDATE NOWAIT",
     "SELECT * FROM `tabM5 Order` WHERE `name` = 'O-2'",
@@ -4555,7 +4555,7 @@
     "DELETE FROM `__Auth` WHERE `doctype`='M5 Order' AND `name`='O-2'",
     "DELETE FROM `__global_search` WHERE `doctype`='M5 Order' AND `name`='O-2'",
     "DELETE FROM `tabTag Link` WHERE `document_type`='M5 Order' AND `document_name`='O-2'",
-    "INSERT INTO `tabDeleted Document` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `deleted_name`, `deleted_doctype`, `restored`, `new_name`, `data`)\n\t\t\t\t\tVALUES ('nrpvdquu1o', 'Administrator', '2026-12-20 18:51:28.988470', '2026-12-20 18:51:28.988470', 'Administrator', '0', 0, 'O-2', 'M5 Order', 0, NULL, '{\\n \\\"amended_from\\\": null,\\n \\\"amount\\\": 5,\\n \\\"creation\\\": \\\"2026-12-20 18:51:28.949992\\\",\\n \\\"docstatus\\\": 0,\\n \\\"doctype\\\": \\\"M5 Order\\\",\\n \\\"idx\\\": 0,\\n \\\"items\\\": [\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:51:28.949992\\\",\\n   \\\"docstatus\\\": 0,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 1,\\n   \\\"item\\\": \\\"a\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:51:28.949992\\\",\\n   \\\"modified_by\\\": \\\"Administrator\\\",\\n   \\\"name\\\": \\\"nrpk0ierq6\\\",\\n   \\\"owner\\\": \\\"Administrator\\\",\\n   \\\"parent\\\": \\\"O-2\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 1\\n  },\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:51:28.949992\\\",\\n   \\\"docstatus\\\": 0,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 2,\\n   \\\"item\\\": \\\"b\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:51:28.949992\\\",\\n   \\\"modified_by\\\": \\\"Administrator\\\",\\n   \\\"name\\\": \\\"nrplh0sdk8\\\",\\n   \\\"owner\\\": \\\"Administrator\\\",\\n   \\\"parent\\\": \\\"O-2\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 2\\n  }\\n ],\\n \\\"modified\\\": \\\"2026-12-20 18:51:28.949992\\\",\\n \\\"modified_by\\\": \\\"Administrator\\\",\\n \\\"name\\\": \\\"O-2\\\",\\n \\\"owner\\\": \\\"Administrator\\\",\\n \\\"party\\\": \\\"Administrator\\\",\\n \\\"title\\\": \\\"O-2\\\"\\n}')",
+    "INSERT INTO `tabDeleted Document` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `deleted_name`, `deleted_doctype`, `restored`, `new_name`, `data`)\n\t\t\t\t\tVALUES ('pisrl6cqo5', 'Administrator', '2026-12-20 18:54:25.263468', '2026-12-20 18:54:25.263468', 'Administrator', '0', 0, 'O-2', 'M5 Order', 0, NULL, '{\\n \\\"amended_from\\\": null,\\n \\\"amount\\\": 5,\\n \\\"creation\\\": \\\"2026-12-20 18:54:25.221097\\\",\\n \\\"docstatus\\\": 0,\\n \\\"doctype\\\": \\\"M5 Order\\\",\\n \\\"idx\\\": 0,\\n \\\"items\\\": [\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:54:25.221097\\\",\\n   \\\"docstatus\\\": 0,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 1,\\n   \\\"item\\\": \\\"a\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:54:25.221097\\\",\\n   \\\"modified_by\\\": \\\"Administrator\\\",\\n   \\\"name\\\": \\\"pis7bp1scg\\\",\\n   \\\"owner\\\": \\\"Administrator\\\",\\n   \\\"parent\\\": \\\"O-2\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 1\\n  },\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:54:25.221097\\\",\\n   \\\"docstatus\\\": 0,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 2,\\n   \\\"item\\\": \\\"b\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:54:25.221097\\\",\\n   \\\"modified_by\\\": \\\"Administrator\\\",\\n   \\\"name\\\": \\\"pis6kdk8c3\\\",\\n   \\\"owner\\\": \\\"Administrator\\\",\\n   \\\"parent\\\": \\\"O-2\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 2\\n  }\\n ],\\n \\\"modified\\\": \\\"2026-12-20 18:54:25.221097\\\",\\n \\\"modified_by\\\": \\\"Administrator\\\",\\n \\\"name\\\": \\\"O-2\\\",\\n \\\"owner\\\": \\\"Administrator\\\",\\n \\\"party\\\": \\\"Administrator\\\",\\n \\\"title\\\": \\\"O-2\\\"\\n}')",
     "SELECT `name` FROM `tabM5 Order` WHERE `name`='O-2' LIMIT 1",
     "SELECT `name` FROM `tabM5 Order` WHERE `name`='O-4' LIMIT 1",
     "SELECT `name` FROM `tabM5 Order` WHERE `name`='O-4' ORDER BY `creation` DESC LIMIT 1 FOR UPDATE NOWAIT",
@@ -4569,7 +4569,7 @@
     "DELETE FROM `__Auth` WHERE `doctype`='M5 Order' AND `name`='O-4'",
     "DELETE FROM `__global_search` WHERE `doctype`='M5 Order' AND `name`='O-4'",
     "DELETE FROM `tabTag Link` WHERE `document_type`='M5 Order' AND `document_name`='O-4'",
-    "INSERT INTO `tabDeleted Document` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `deleted_name`, `deleted_doctype`, `restored`, `new_name`, `data`)\n\t\t\t\t\tVALUES ('nrp9oui65s', 'Administrator', '2026-12-20 18:51:28.991771', '2026-12-20 18:51:28.991771', 'Administrator', '0', 0, 'O-4', 'M5 Order', 0, NULL, '{\\n \\\"amended_from\\\": null,\\n \\\"amount\\\": 5,\\n \\\"creation\\\": \\\"2026-12-20 18:51:28.964514\\\",\\n \\\"docstatus\\\": 0,\\n \\\"doctype\\\": \\\"M5 Order\\\",\\n \\\"idx\\\": 0,\\n \\\"items\\\": [\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:51:28.964514\\\",\\n   \\\"docstatus\\\": 0,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 1,\\n   \\\"item\\\": \\\"a\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:51:28.964514\\\",\\n   \\\"modified_by\\\": \\\"Administrator\\\",\\n   \\\"name\\\": \\\"nrpfgr68sq\\\",\\n   \\\"owner\\\": \\\"Administrator\\\",\\n   \\\"parent\\\": \\\"O-4\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 1\\n  },\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:51:28.964514\\\",\\n   \\\"docstatus\\\": 0,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 2,\\n   \\\"item\\\": \\\"b\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:51:28.964514\\\",\\n   \\\"modified_by\\\": \\\"Administrator\\\",\\n   \\\"name\\\": \\\"nrpvmncn01\\\",\\n   \\\"owner\\\": \\\"Administrator\\\",\\n   \\\"parent\\\": \\\"O-4\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 2\\n  }\\n ],\\n \\\"modified\\\": \\\"2026-12-20 18:51:28.964514\\\",\\n \\\"modified_by\\\": \\\"Administrator\\\",\\n \\\"name\\\": \\\"O-4\\\",\\n \\\"owner\\\": \\\"Administrator\\\",\\n \\\"party\\\": \\\"Administrator\\\",\\n \\\"title\\\": \\\"O-4\\\"\\n}')",
+    "INSERT INTO `tabDeleted Document` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `deleted_name`, `deleted_doctype`, `restored`, `new_name`, `data`)\n\t\t\t\t\tVALUES ('pisv284ijl', 'Administrator', '2026-12-20 18:54:25.267150', '2026-12-20 18:54:25.267150', 'Administrator', '0', 0, 'O-4', 'M5 Order', 0, NULL, '{\\n \\\"amended_from\\\": null,\\n \\\"amount\\\": 5,\\n \\\"creation\\\": \\\"2026-12-20 18:54:25.238901\\\",\\n \\\"docstatus\\\": 0,\\n \\\"doctype\\\": \\\"M5 Order\\\",\\n \\\"idx\\\": 0,\\n \\\"items\\\": [\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:54:25.238901\\\",\\n   \\\"docstatus\\\": 0,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 1,\\n   \\\"item\\\": \\\"a\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:54:25.238901\\\",\\n   \\\"modified_by\\\": \\\"Administrator\\\",\\n   \\\"name\\\": \\\"pishb9tkti\\\",\\n   \\\"owner\\\": \\\"Administrator\\\",\\n   \\\"parent\\\": \\\"O-4\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 1\\n  },\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:54:25.238901\\\",\\n   \\\"docstatus\\\": 0,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 2,\\n   \\\"item\\\": \\\"b\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:54:25.238901\\\",\\n   \\\"modified_by\\\": \\\"Administrator\\\",\\n   \\\"name\\\": \\\"pisvcg8h40\\\",\\n   \\\"owner\\\": \\\"Administrator\\\",\\n   \\\"parent\\\": \\\"O-4\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 2\\n  }\\n ],\\n \\\"modified\\\": \\\"2026-12-20 18:54:25.238901\\\",\\n \\\"modified_by\\\": \\\"Administrator\\\",\\n \\\"name\\\": \\\"O-4\\\",\\n \\\"owner\\\": \\\"Administrator\\\",\\n \\\"party\\\": \\\"Administrator\\\",\\n \\\"title\\\": \\\"O-4\\\"\\n}')",
     "SELECT `name` FROM `tabM5 Order` WHERE `name`='O-4' LIMIT 1",
     "commit",
     "START TRANSACTION"
@@ -4661,26 +4661,26 @@
     ]
    ],
    "compared_sql": [
-    "SELECT `name` FROM `tabM5 Note` WHERE `name`='nrpr99v3kl' ORDER BY `creation` DESC LIMIT 1 FOR UPDATE NOWAIT",
-    "DELETE FROM `tabM5 Note` WHERE `name`='nrpr99v3kl'",
-    "DELETE FROM `__Auth` WHERE `doctype`='M5 Note' AND `name`='nrpr99v3kl'",
-    "DELETE FROM `__global_search` WHERE `doctype`='M5 Note' AND `name`='nrpr99v3kl'",
-    "DELETE FROM `tabTag Link` WHERE `document_type`='M5 Note' AND `document_name`='nrpr99v3kl'",
-    "INSERT INTO `tabDeleted Document` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `deleted_name`, `deleted_doctype`, `restored`, `new_name`, `data`)\n\t\t\t\t\tVALUES ('nrp3bkj5b3', 'Administrator', '2026-12-20 18:51:28.985026', '2026-12-20 18:51:28.985026', 'Administrator', '0', 0, 'nrpr99v3kl', 'M5 Note', 0, NULL, '{\\n \\\"creation\\\": \\\"2026-12-20 18:51:28.966248\\\",\\n \\\"docstatus\\\": 0,\\n \\\"doctype\\\": \\\"M5 Note\\\",\\n \\\"idx\\\": 0,\\n \\\"modified\\\": \\\"2026-12-20 18:51:28.966248\\\",\\n \\\"modified_by\\\": \\\"Administrator\\\",\\n \\\"name\\\": \\\"nrpr99v3kl\\\",\\n \\\"note\\\": \\\"amount 5\\\",\\n \\\"order\\\": \\\"O-4\\\",\\n \\\"owner\\\": \\\"Administrator\\\"\\n}')",
+    "SELECT `name` FROM `tabM5 Note` WHERE `name`='pis0qonca9' ORDER BY `creation` DESC LIMIT 1 FOR UPDATE NOWAIT",
+    "DELETE FROM `tabM5 Note` WHERE `name`='pis0qonca9'",
+    "DELETE FROM `__Auth` WHERE `doctype`='M5 Note' AND `name`='pis0qonca9'",
+    "DELETE FROM `__global_search` WHERE `doctype`='M5 Note' AND `name`='pis0qonca9'",
+    "DELETE FROM `tabTag Link` WHERE `document_type`='M5 Note' AND `document_name`='pis0qonca9'",
+    "INSERT INTO `tabDeleted Document` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `deleted_name`, `deleted_doctype`, `restored`, `new_name`, `data`)\n\t\t\t\t\tVALUES ('pisoferefi', 'Administrator', '2026-12-20 18:54:25.259205', '2026-12-20 18:54:25.259205', 'Administrator', '0', 0, 'pis0qonca9', 'M5 Note', 0, NULL, '{\\n \\\"creation\\\": \\\"2026-12-20 18:54:25.240962\\\",\\n \\\"docstatus\\\": 0,\\n \\\"doctype\\\": \\\"M5 Note\\\",\\n \\\"idx\\\": 0,\\n \\\"modified\\\": \\\"2026-12-20 18:54:25.240962\\\",\\n \\\"modified_by\\\": \\\"Administrator\\\",\\n \\\"name\\\": \\\"pis0qonca9\\\",\\n \\\"note\\\": \\\"amount 5\\\",\\n \\\"order\\\": \\\"O-4\\\",\\n \\\"owner\\\": \\\"Administrator\\\"\\n}')",
     "SELECT `name` FROM `tabM5 Order` WHERE `name`='O-2' ORDER BY `creation` DESC LIMIT 1 FOR UPDATE NOWAIT",
     "DELETE FROM `tabM5 Order` WHERE `name`='O-2'",
     "DELETE FROM `tabM5 Order Item` WHERE `parenttype`='M5 Order' AND `parent`='O-2'",
     "DELETE FROM `__Auth` WHERE `doctype`='M5 Order' AND `name`='O-2'",
     "DELETE FROM `__global_search` WHERE `doctype`='M5 Order' AND `name`='O-2'",
     "DELETE FROM `tabTag Link` WHERE `document_type`='M5 Order' AND `document_name`='O-2'",
-    "INSERT INTO `tabDeleted Document` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `deleted_name`, `deleted_doctype`, `restored`, `new_name`, `data`)\n\t\t\t\t\tVALUES ('nrpvdquu1o', 'Administrator', '2026-12-20 18:51:28.988470', '2026-12-20 18:51:28.988470', 'Administrator', '0', 0, 'O-2', 'M5 Order', 0, NULL, '{\\n \\\"amended_from\\\": null,\\n \\\"amount\\\": 5,\\n \\\"creation\\\": \\\"2026-12-20 18:51:28.949992\\\",\\n \\\"docstatus\\\": 0,\\n \\\"doctype\\\": \\\"M5 Order\\\",\\n \\\"idx\\\": 0,\\n \\\"items\\\": [\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:51:28.949992\\\",\\n   \\\"docstatus\\\": 0,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 1,\\n   \\\"item\\\": \\\"a\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:51:28.949992\\\",\\n   \\\"modified_by\\\": \\\"Administrator\\\",\\n   \\\"name\\\": \\\"nrpk0ierq6\\\",\\n   \\\"owner\\\": \\\"Administrator\\\",\\n   \\\"parent\\\": \\\"O-2\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 1\\n  },\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:51:28.949992\\\",\\n   \\\"docstatus\\\": 0,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 2,\\n   \\\"item\\\": \\\"b\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:51:28.949992\\\",\\n   \\\"modified_by\\\": \\\"Administrator\\\",\\n   \\\"name\\\": \\\"nrplh0sdk8\\\",\\n   \\\"owner\\\": \\\"Administrator\\\",\\n   \\\"parent\\\": \\\"O-2\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 2\\n  }\\n ],\\n \\\"modified\\\": \\\"2026-12-20 18:51:28.949992\\\",\\n \\\"modified_by\\\": \\\"Administrator\\\",\\n \\\"name\\\": \\\"O-2\\\",\\n \\\"owner\\\": \\\"Administrator\\\",\\n \\\"party\\\": \\\"Administrator\\\",\\n \\\"title\\\": \\\"O-2\\\"\\n}')",
+    "INSERT INTO `tabDeleted Document` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `deleted_name`, `deleted_doctype`, `restored`, `new_name`, `data`)\n\t\t\t\t\tVALUES ('pisrl6cqo5', 'Administrator', '2026-12-20 18:54:25.263468', '2026-12-20 18:54:25.263468', 'Administrator', '0', 0, 'O-2', 'M5 Order', 0, NULL, '{\\n \\\"amended_from\\\": null,\\n \\\"amount\\\": 5,\\n \\\"creation\\\": \\\"2026-12-20 18:54:25.221097\\\",\\n \\\"docstatus\\\": 0,\\n \\\"doctype\\\": \\\"M5 Order\\\",\\n \\\"idx\\\": 0,\\n \\\"items\\\": [\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:54:25.221097\\\",\\n   \\\"docstatus\\\": 0,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 1,\\n   \\\"item\\\": \\\"a\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:54:25.221097\\\",\\n   \\\"modified_by\\\": \\\"Administrator\\\",\\n   \\\"name\\\": \\\"pis7bp1scg\\\",\\n   \\\"owner\\\": \\\"Administrator\\\",\\n   \\\"parent\\\": \\\"O-2\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 1\\n  },\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:54:25.221097\\\",\\n   \\\"docstatus\\\": 0,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 2,\\n   \\\"item\\\": \\\"b\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:54:25.221097\\\",\\n   \\\"modified_by\\\": \\\"Administrator\\\",\\n   \\\"name\\\": \\\"pis6kdk8c3\\\",\\n   \\\"owner\\\": \\\"Administrator\\\",\\n   \\\"parent\\\": \\\"O-2\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 2\\n  }\\n ],\\n \\\"modified\\\": \\\"2026-12-20 18:54:25.221097\\\",\\n \\\"modified_by\\\": \\\"Administrator\\\",\\n \\\"name\\\": \\\"O-2\\\",\\n \\\"owner\\\": \\\"Administrator\\\",\\n \\\"party\\\": \\\"Administrator\\\",\\n \\\"title\\\": \\\"O-2\\\"\\n}')",
     "SELECT `name` FROM `tabM5 Order` WHERE `name`='O-4' ORDER BY `creation` DESC LIMIT 1 FOR UPDATE NOWAIT",
     "DELETE FROM `tabM5 Order` WHERE `name`='O-4'",
     "DELETE FROM `tabM5 Order Item` WHERE `parenttype`='M5 Order' AND `parent`='O-4'",
     "DELETE FROM `__Auth` WHERE `doctype`='M5 Order' AND `name`='O-4'",
     "DELETE FROM `__global_search` WHERE `doctype`='M5 Order' AND `name`='O-4'",
     "DELETE FROM `tabTag Link` WHERE `document_type`='M5 Order' AND `document_name`='O-4'",
-    "INSERT INTO `tabDeleted Document` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `deleted_name`, `deleted_doctype`, `restored`, `new_name`, `data`)\n\t\t\t\t\tVALUES ('nrp9oui65s', 'Administrator', '2026-12-20 18:51:28.991771', '2026-12-20 18:51:28.991771', 'Administrator', '0', 0, 'O-4', 'M5 Order', 0, NULL, '{\\n \\\"amended_from\\\": null,\\n \\\"amount\\\": 5,\\n \\\"creation\\\": \\\"2026-12-20 18:51:28.964514\\\",\\n \\\"docstatus\\\": 0,\\n \\\"doctype\\\": \\\"M5 Order\\\",\\n \\\"idx\\\": 0,\\n \\\"items\\\": [\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:51:28.964514\\\",\\n   \\\"docstatus\\\": 0,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 1,\\n   \\\"item\\\": \\\"a\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:51:28.964514\\\",\\n   \\\"modified_by\\\": \\\"Administrator\\\",\\n   \\\"name\\\": \\\"nrpfgr68sq\\\",\\n   \\\"owner\\\": \\\"Administrator\\\",\\n   \\\"parent\\\": \\\"O-4\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 1\\n  },\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:51:28.964514\\\",\\n   \\\"docstatus\\\": 0,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 2,\\n   \\\"item\\\": \\\"b\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:51:28.964514\\\",\\n   \\\"modified_by\\\": \\\"Administrator\\\",\\n   \\\"name\\\": \\\"nrpvmncn01\\\",\\n   \\\"owner\\\": \\\"Administrator\\\",\\n   \\\"parent\\\": \\\"O-4\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 2\\n  }\\n ],\\n \\\"modified\\\": \\\"2026-12-20 18:51:28.964514\\\",\\n \\\"modified_by\\\": \\\"Administrator\\\",\\n \\\"name\\\": \\\"O-4\\\",\\n \\\"owner\\\": \\\"Administrator\\\",\\n \\\"party\\\": \\\"Administrator\\\",\\n \\\"title\\\": \\\"O-4\\\"\\n}')",
+    "INSERT INTO `tabDeleted Document` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `deleted_name`, `deleted_doctype`, `restored`, `new_name`, `data`)\n\t\t\t\t\tVALUES ('pisv284ijl', 'Administrator', '2026-12-20 18:54:25.267150', '2026-12-20 18:54:25.267150', 'Administrator', '0', 0, 'O-4', 'M5 Order', 0, NULL, '{\\n \\\"amended_from\\\": null,\\n \\\"amount\\\": 5,\\n \\\"creation\\\": \\\"2026-12-20 18:54:25.238901\\\",\\n \\\"docstatus\\\": 0,\\n \\\"doctype\\\": \\\"M5 Order\\\",\\n \\\"idx\\\": 0,\\n \\\"items\\\": [\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:54:25.238901\\\",\\n   \\\"docstatus\\\": 0,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 1,\\n   \\\"item\\\": \\\"a\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:54:25.238901\\\",\\n   \\\"modified_by\\\": \\\"Administrator\\\",\\n   \\\"name\\\": \\\"pishb9tkti\\\",\\n   \\\"owner\\\": \\\"Administrator\\\",\\n   \\\"parent\\\": \\\"O-4\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 1\\n  },\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:54:25.238901\\\",\\n   \\\"docstatus\\\": 0,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 2,\\n   \\\"item\\\": \\\"b\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:54:25.238901\\\",\\n   \\\"modified_by\\\": \\\"Administrator\\\",\\n   \\\"name\\\": \\\"pisvcg8h40\\\",\\n   \\\"owner\\\": \\\"Administrator\\\",\\n   \\\"parent\\\": \\\"O-4\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 2\\n  }\\n ],\\n \\\"modified\\\": \\\"2026-12-20 18:54:25.238901\\\",\\n \\\"modified_by\\\": \\\"Administrator\\\",\\n \\\"name\\\": \\\"O-4\\\",\\n \\\"owner\\\": \\\"Administrator\\\",\\n \\\"party\\\": \\\"Administrator\\\",\\n \\\"title\\\": \\\"O-4\\\"\\n}')",
     "commit"
    ]
   },
@@ -4958,9 +4958,9 @@
    "statements": [
     "SELECT `perm_type`,`doc_type` FROM `tabPermission Type` ORDER BY `perm_type` ASC",
     "SELECT `name` FROM `tabUser` WHERE `name`='Administrator' LIMIT 1",
-    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-7', 'm5-clerk@example.com', '2026-12-20 18:51:28.995661', '2026-12-20 18:51:28.995661', 'm5-clerk@example.com', '0', 0, 'O-7', 'Administrator', 5, NULL)",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrpd55pber', 'm5-clerk@example.com', '2026-12-20 18:51:28.995661', '2026-12-20 18:51:28.995661', 'm5-clerk@example.com', '0', 1, 'a', 1, 'O-7', 'items', 'M5 Order')",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrpibaff5d', 'm5-clerk@example.com', '2026-12-20 18:51:28.995661', '2026-12-20 18:51:28.995661', 'm5-clerk@example.com', '0', 2, 'b', 2, 'O-7', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-7', 'm5-clerk@example.com', '2026-12-20 18:54:25.270893', '2026-12-20 18:54:25.270893', 'm5-clerk@example.com', '0', 0, 'O-7', 'Administrator', 5, NULL)",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pislnpnpnf', 'm5-clerk@example.com', '2026-12-20 18:54:25.270893', '2026-12-20 18:54:25.270893', 'm5-clerk@example.com', '0', 1, 'a', 1, 'O-7', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pisr4n7gbj', 'm5-clerk@example.com', '2026-12-20 18:54:25.270893', '2026-12-20 18:54:25.270893', 'm5-clerk@example.com', '0', 2, 'b', 2, 'O-7', 'items', 'M5 Order')",
     "commit",
     "START TRANSACTION"
    ],
@@ -4983,9 +4983,9 @@
     ]
    ],
    "compared_sql": [
-    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-7', 'm5-clerk@example.com', '2026-12-20 18:51:28.995661', '2026-12-20 18:51:28.995661', 'm5-clerk@example.com', '0', 0, 'O-7', 'Administrator', 5, NULL)",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrpd55pber', 'm5-clerk@example.com', '2026-12-20 18:51:28.995661', '2026-12-20 18:51:28.995661', 'm5-clerk@example.com', '0', 1, 'a', 1, 'O-7', 'items', 'M5 Order')",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrpibaff5d', 'm5-clerk@example.com', '2026-12-20 18:51:28.995661', '2026-12-20 18:51:28.995661', 'm5-clerk@example.com', '0', 2, 'b', 2, 'O-7', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-7', 'm5-clerk@example.com', '2026-12-20 18:54:25.270893', '2026-12-20 18:54:25.270893', 'm5-clerk@example.com', '0', 0, 'O-7', 'Administrator', 5, NULL)",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pislnpnpnf', 'm5-clerk@example.com', '2026-12-20 18:54:25.270893', '2026-12-20 18:54:25.270893', 'm5-clerk@example.com', '0', 1, 'a', 1, 'O-7', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pisr4n7gbj', 'm5-clerk@example.com', '2026-12-20 18:54:25.270893', '2026-12-20 18:54:25.270893', 'm5-clerk@example.com', '0', 2, 'b', 2, 'O-7', 'items', 'M5 Order')",
     "commit"
    ]
   },
@@ -5182,10 +5182,10 @@
     "SELECT * FROM `tabM5 Order` WHERE `name` = 'O-7' FOR UPDATE",
     "SELECT * FROM `tabM5 Order Item`\n\t\t\tWHERE `parent`= 'O-7'\n\t\t\t\tAND `parenttype`= 'M5 Order'\n\t\t\t\tAND `parentfield`= 'items'\n\t\t\tORDER BY `idx` ASC FOR UPDATE",
     "SELECT `name` FROM `tabUser` WHERE `name`='Administrator' LIMIT 1",
-    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:51:28.995661', `modified`='2026-12-20 18:51:28.999920', `modified_by`='m5-clerk@example.com', `docstatus`='0', `idx`=0, `title`='O-7', `party`='Administrator', `amount`=6, `amended_from`=NULL WHERE `name`='O-7'",
-    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-7' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('nrpd55pber','nrpibaff5d')",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:51:28.995661', `modified`='2026-12-20 18:51:28.999920', `modified_by`='m5-clerk@example.com', `docstatus`='0', `idx`=1, `item`='a', `qty`=1, `parent`='O-7', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrpd55pber'",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:51:28.995661', `modified`='2026-12-20 18:51:28.999920', `modified_by`='m5-clerk@example.com', `docstatus`='0', `idx`=2, `item`='b', `qty`=2, `parent`='O-7', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrpibaff5d'",
+    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:54:25.270893', `modified`='2026-12-20 18:54:25.275517', `modified_by`='m5-clerk@example.com', `docstatus`='0', `idx`=0, `title`='O-7', `party`='Administrator', `amount`=6, `amended_from`=NULL WHERE `name`='O-7'",
+    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-7' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('pislnpnpnf','pisr4n7gbj')",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:54:25.270893', `modified`='2026-12-20 18:54:25.275517', `modified_by`='m5-clerk@example.com', `docstatus`='0', `idx`=1, `item`='a', `qty`=1, `parent`='O-7', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pislnpnpnf'",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:54:25.270893', `modified`='2026-12-20 18:54:25.275517', `modified_by`='m5-clerk@example.com', `docstatus`='0', `idx`=2, `item`='b', `qty`=2, `parent`='O-7', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pisr4n7gbj'",
     "commit",
     "START TRANSACTION"
    ],
@@ -5222,10 +5222,10 @@
    "compared_sql": [
     "SELECT * FROM `tabM5 Order` WHERE `name` = 'O-7' FOR UPDATE",
     "SELECT * FROM `tabM5 Order Item`\n\t\t\tWHERE `parent`= 'O-7'\n\t\t\t\tAND `parenttype`= 'M5 Order'\n\t\t\t\tAND `parentfield`= 'items'\n\t\t\tORDER BY `idx` ASC FOR UPDATE",
-    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:51:28.995661', `modified`='2026-12-20 18:51:28.999920', `modified_by`='m5-clerk@example.com', `docstatus`='0', `idx`=0, `title`='O-7', `party`='Administrator', `amount`=6, `amended_from`=NULL WHERE `name`='O-7'",
-    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-7' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('nrpd55pber','nrpibaff5d')",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:51:28.995661', `modified`='2026-12-20 18:51:28.999920', `modified_by`='m5-clerk@example.com', `docstatus`='0', `idx`=1, `item`='a', `qty`=1, `parent`='O-7', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrpd55pber'",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:51:28.995661', `modified`='2026-12-20 18:51:28.999920', `modified_by`='m5-clerk@example.com', `docstatus`='0', `idx`=2, `item`='b', `qty`=2, `parent`='O-7', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrpibaff5d'",
+    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:54:25.270893', `modified`='2026-12-20 18:54:25.275517', `modified_by`='m5-clerk@example.com', `docstatus`='0', `idx`=0, `title`='O-7', `party`='Administrator', `amount`=6, `amended_from`=NULL WHERE `name`='O-7'",
+    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-7' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('pislnpnpnf','pisr4n7gbj')",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:54:25.270893', `modified`='2026-12-20 18:54:25.275517', `modified_by`='m5-clerk@example.com', `docstatus`='0', `idx`=1, `item`='a', `qty`=1, `parent`='O-7', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pislnpnpnf'",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:54:25.270893', `modified`='2026-12-20 18:54:25.275517', `modified_by`='m5-clerk@example.com', `docstatus`='0', `idx`=2, `item`='b', `qty`=2, `parent`='O-7', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pisr4n7gbj'",
     "commit"
    ]
   },
@@ -5565,10 +5565,10 @@
     "SELECT * FROM `tabM5 Order` WHERE `name` = 'O-7' FOR UPDATE",
     "SELECT * FROM `tabM5 Order Item`\n\t\t\tWHERE `parent`= 'O-7'\n\t\t\t\tAND `parenttype`= 'M5 Order'\n\t\t\t\tAND `parentfield`= 'items'\n\t\t\tORDER BY `idx` ASC FOR UPDATE",
     "SELECT `name` FROM `tabUser` WHERE `name`='Administrator' LIMIT 1",
-    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:51:28.995661', `modified`='2026-12-20 18:51:29.005755', `modified_by`='m5-clerk@example.com', `docstatus`='1', `idx`=0, `title`='O-7', `party`='Administrator', `amount`=6, `amended_from`=NULL WHERE `name`='O-7'",
-    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-7' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('nrpd55pber','nrpibaff5d')",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:51:28.995661', `modified`='2026-12-20 18:51:29.005755', `modified_by`='m5-clerk@example.com', `docstatus`='1', `idx`=1, `item`='a', `qty`=1, `parent`='O-7', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrpd55pber'",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:51:28.995661', `modified`='2026-12-20 18:51:29.005755', `modified_by`='m5-clerk@example.com', `docstatus`='1', `idx`=2, `item`='b', `qty`=2, `parent`='O-7', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrpibaff5d'",
+    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:54:25.270893', `modified`='2026-12-20 18:54:25.281607', `modified_by`='m5-clerk@example.com', `docstatus`='1', `idx`=0, `title`='O-7', `party`='Administrator', `amount`=6, `amended_from`=NULL WHERE `name`='O-7'",
+    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-7' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('pislnpnpnf','pisr4n7gbj')",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:54:25.270893', `modified`='2026-12-20 18:54:25.281607', `modified_by`='m5-clerk@example.com', `docstatus`='1', `idx`=1, `item`='a', `qty`=1, `parent`='O-7', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pislnpnpnf'",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:54:25.270893', `modified`='2026-12-20 18:54:25.281607', `modified_by`='m5-clerk@example.com', `docstatus`='1', `idx`=2, `item`='b', `qty`=2, `parent`='O-7', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pisr4n7gbj'",
     "commit",
     "START TRANSACTION"
    ],
@@ -5605,10 +5605,10 @@
    "compared_sql": [
     "SELECT * FROM `tabM5 Order` WHERE `name` = 'O-7' FOR UPDATE",
     "SELECT * FROM `tabM5 Order Item`\n\t\t\tWHERE `parent`= 'O-7'\n\t\t\t\tAND `parenttype`= 'M5 Order'\n\t\t\t\tAND `parentfield`= 'items'\n\t\t\tORDER BY `idx` ASC FOR UPDATE",
-    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:51:28.995661', `modified`='2026-12-20 18:51:29.005755', `modified_by`='m5-clerk@example.com', `docstatus`='1', `idx`=0, `title`='O-7', `party`='Administrator', `amount`=6, `amended_from`=NULL WHERE `name`='O-7'",
-    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-7' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('nrpd55pber','nrpibaff5d')",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:51:28.995661', `modified`='2026-12-20 18:51:29.005755', `modified_by`='m5-clerk@example.com', `docstatus`='1', `idx`=1, `item`='a', `qty`=1, `parent`='O-7', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrpd55pber'",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:51:28.995661', `modified`='2026-12-20 18:51:29.005755', `modified_by`='m5-clerk@example.com', `docstatus`='1', `idx`=2, `item`='b', `qty`=2, `parent`='O-7', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrpibaff5d'",
+    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:54:25.270893', `modified`='2026-12-20 18:54:25.281607', `modified_by`='m5-clerk@example.com', `docstatus`='1', `idx`=0, `title`='O-7', `party`='Administrator', `amount`=6, `amended_from`=NULL WHERE `name`='O-7'",
+    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-7' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('pislnpnpnf','pisr4n7gbj')",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:54:25.270893', `modified`='2026-12-20 18:54:25.281607', `modified_by`='m5-clerk@example.com', `docstatus`='1', `idx`=1, `item`='a', `qty`=1, `parent`='O-7', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pislnpnpnf'",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:54:25.270893', `modified`='2026-12-20 18:54:25.281607', `modified_by`='m5-clerk@example.com', `docstatus`='1', `idx`=2, `item`='b', `qty`=2, `parent`='O-7', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pisr4n7gbj'",
     "commit"
    ]
   },
@@ -5888,10 +5888,10 @@
     "SELECT * FROM `tabM5 Order Item`\n\t\t\tWHERE `parent`= 'O-7'\n\t\t\t\tAND `parenttype`= 'M5 Order'\n\t\t\t\tAND `parentfield`= 'items'\n\t\t\tORDER BY `idx` ASC",
     "SELECT * FROM `tabM5 Order` WHERE `name` = 'O-7' FOR UPDATE",
     "SELECT * FROM `tabM5 Order Item`\n\t\t\tWHERE `parent`= 'O-7'\n\t\t\t\tAND `parenttype`= 'M5 Order'\n\t\t\t\tAND `parentfield`= 'items'\n\t\t\tORDER BY `idx` ASC FOR UPDATE",
-    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:51:28.995661', `modified`='2026-12-20 18:51:29.012643', `modified_by`='m5-clerk@example.com', `docstatus`='2', `idx`=0, `title`='O-7', `party`='Administrator', `amount`=6, `amended_from`=NULL WHERE `name`='O-7'",
-    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-7' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('nrpd55pber','nrpibaff5d')",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:51:28.995661', `modified`='2026-12-20 18:51:29.012643', `modified_by`='m5-clerk@example.com', `docstatus`='2', `idx`=1, `item`='a', `qty`=1, `parent`='O-7', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrpd55pber'",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:51:28.995661', `modified`='2026-12-20 18:51:29.012643', `modified_by`='m5-clerk@example.com', `docstatus`='2', `idx`=2, `item`='b', `qty`=2, `parent`='O-7', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrpibaff5d'",
+    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:54:25.270893', `modified`='2026-12-20 18:54:25.287672', `modified_by`='m5-clerk@example.com', `docstatus`='2', `idx`=0, `title`='O-7', `party`='Administrator', `amount`=6, `amended_from`=NULL WHERE `name`='O-7'",
+    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-7' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('pislnpnpnf','pisr4n7gbj')",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:54:25.270893', `modified`='2026-12-20 18:54:25.287672', `modified_by`='m5-clerk@example.com', `docstatus`='2', `idx`=1, `item`='a', `qty`=1, `parent`='O-7', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pislnpnpnf'",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:54:25.270893', `modified`='2026-12-20 18:54:25.287672', `modified_by`='m5-clerk@example.com', `docstatus`='2', `idx`=2, `item`='b', `qty`=2, `parent`='O-7', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pisr4n7gbj'",
     "SELECT `name`,`docstatus` FROM `tabM5 Note` WHERE `order`='O-7'",
     "commit",
     "START TRANSACTION"
@@ -5929,10 +5929,10 @@
    "compared_sql": [
     "SELECT * FROM `tabM5 Order` WHERE `name` = 'O-7' FOR UPDATE",
     "SELECT * FROM `tabM5 Order Item`\n\t\t\tWHERE `parent`= 'O-7'\n\t\t\t\tAND `parenttype`= 'M5 Order'\n\t\t\t\tAND `parentfield`= 'items'\n\t\t\tORDER BY `idx` ASC FOR UPDATE",
-    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:51:28.995661', `modified`='2026-12-20 18:51:29.012643', `modified_by`='m5-clerk@example.com', `docstatus`='2', `idx`=0, `title`='O-7', `party`='Administrator', `amount`=6, `amended_from`=NULL WHERE `name`='O-7'",
-    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-7' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('nrpd55pber','nrpibaff5d')",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:51:28.995661', `modified`='2026-12-20 18:51:29.012643', `modified_by`='m5-clerk@example.com', `docstatus`='2', `idx`=1, `item`='a', `qty`=1, `parent`='O-7', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrpd55pber'",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:51:28.995661', `modified`='2026-12-20 18:51:29.012643', `modified_by`='m5-clerk@example.com', `docstatus`='2', `idx`=2, `item`='b', `qty`=2, `parent`='O-7', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrpibaff5d'",
+    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:54:25.270893', `modified`='2026-12-20 18:54:25.287672', `modified_by`='m5-clerk@example.com', `docstatus`='2', `idx`=0, `title`='O-7', `party`='Administrator', `amount`=6, `amended_from`=NULL WHERE `name`='O-7'",
+    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-7' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('pislnpnpnf','pisr4n7gbj')",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:54:25.270893', `modified`='2026-12-20 18:54:25.287672', `modified_by`='m5-clerk@example.com', `docstatus`='2', `idx`=1, `item`='a', `qty`=1, `parent`='O-7', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pislnpnpnf'",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='m5-clerk@example.com', `creation`='2026-12-20 18:54:25.270893', `modified`='2026-12-20 18:54:25.287672', `modified_by`='m5-clerk@example.com', `docstatus`='2', `idx`=2, `item`='b', `qty`=2, `parent`='O-7', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pisr4n7gbj'",
     "commit"
    ]
   },
@@ -6033,7 +6033,7 @@
     "DELETE FROM `__Auth` WHERE `doctype`='M5 Order' AND `name`='O-7'",
     "DELETE FROM `__global_search` WHERE `doctype`='M5 Order' AND `name`='O-7'",
     "DELETE FROM `tabTag Link` WHERE `document_type`='M5 Order' AND `document_name`='O-7'",
-    "INSERT INTO `tabDeleted Document` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `deleted_name`, `deleted_doctype`, `restored`, `new_name`, `data`)\n\t\t\t\t\tVALUES ('nrqdm13vdm', 'm5-clerk@example.com', '2026-12-20 18:51:29.018334', '2026-12-20 18:51:29.018334', 'm5-clerk@example.com', '0', 0, 'O-7', 'M5 Order', 0, NULL, '{\\n \\\"amended_from\\\": null,\\n \\\"amount\\\": 6,\\n \\\"creation\\\": \\\"2026-12-20 18:51:28.995661\\\",\\n \\\"docstatus\\\": 2,\\n \\\"doctype\\\": \\\"M5 Order\\\",\\n \\\"idx\\\": 0,\\n \\\"items\\\": [\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:51:28.995661\\\",\\n   \\\"docstatus\\\": 2,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 1,\\n   \\\"item\\\": \\\"a\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:51:29.012643\\\",\\n   \\\"modified_by\\\": \\\"m5-clerk@example.com\\\",\\n   \\\"name\\\": \\\"nrpd55pber\\\",\\n   \\\"owner\\\": \\\"m5-clerk@example.com\\\",\\n   \\\"parent\\\": \\\"O-7\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 1\\n  },\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:51:28.995661\\\",\\n   \\\"docstatus\\\": 2,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 2,\\n   \\\"item\\\": \\\"b\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:51:29.012643\\\",\\n   \\\"modified_by\\\": \\\"m5-clerk@example.com\\\",\\n   \\\"name\\\": \\\"nrpibaff5d\\\",\\n   \\\"owner\\\": \\\"m5-clerk@example.com\\\",\\n   \\\"parent\\\": \\\"O-7\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 2\\n  }\\n ],\\n \\\"modified\\\": \\\"2026-12-20 18:51:29.012643\\\",\\n \\\"modified_by\\\": \\\"m5-clerk@example.com\\\",\\n \\\"name\\\": \\\"O-7\\\",\\n \\\"owner\\\": \\\"m5-clerk@example.com\\\",\\n \\\"party\\\": \\\"Administrator\\\",\\n \\\"title\\\": \\\"O-7\\\"\\n}')",
+    "INSERT INTO `tabDeleted Document` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `deleted_name`, `deleted_doctype`, `restored`, `new_name`, `data`)\n\t\t\t\t\tVALUES ('pis85s9qmq', 'm5-clerk@example.com', '2026-12-20 18:54:25.295845', '2026-12-20 18:54:25.295845', 'm5-clerk@example.com', '0', 0, 'O-7', 'M5 Order', 0, NULL, '{\\n \\\"amended_from\\\": null,\\n \\\"amount\\\": 6,\\n \\\"creation\\\": \\\"2026-12-20 18:54:25.270893\\\",\\n \\\"docstatus\\\": 2,\\n \\\"doctype\\\": \\\"M5 Order\\\",\\n \\\"idx\\\": 0,\\n \\\"items\\\": [\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:54:25.270893\\\",\\n   \\\"docstatus\\\": 2,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 1,\\n   \\\"item\\\": \\\"a\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:54:25.287672\\\",\\n   \\\"modified_by\\\": \\\"m5-clerk@example.com\\\",\\n   \\\"name\\\": \\\"pislnpnpnf\\\",\\n   \\\"owner\\\": \\\"m5-clerk@example.com\\\",\\n   \\\"parent\\\": \\\"O-7\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 1\\n  },\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:54:25.270893\\\",\\n   \\\"docstatus\\\": 2,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 2,\\n   \\\"item\\\": \\\"b\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:54:25.287672\\\",\\n   \\\"modified_by\\\": \\\"m5-clerk@example.com\\\",\\n   \\\"name\\\": \\\"pisr4n7gbj\\\",\\n   \\\"owner\\\": \\\"m5-clerk@example.com\\\",\\n   \\\"parent\\\": \\\"O-7\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 2\\n  }\\n ],\\n \\\"modified\\\": \\\"2026-12-20 18:54:25.287672\\\",\\n \\\"modified_by\\\": \\\"m5-clerk@example.com\\\",\\n \\\"name\\\": \\\"O-7\\\",\\n \\\"owner\\\": \\\"m5-clerk@example.com\\\",\\n \\\"party\\\": \\\"Administrator\\\",\\n \\\"title\\\": \\\"O-7\\\"\\n}')",
     "SELECT `name` FROM `tabM5 Order` WHERE `name`='O-7' LIMIT 1",
     "commit",
     "START TRANSACTION"
@@ -6079,7 +6079,7 @@
     "DELETE FROM `__Auth` WHERE `doctype`='M5 Order' AND `name`='O-7'",
     "DELETE FROM `__global_search` WHERE `doctype`='M5 Order' AND `name`='O-7'",
     "DELETE FROM `tabTag Link` WHERE `document_type`='M5 Order' AND `document_name`='O-7'",
-    "INSERT INTO `tabDeleted Document` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `deleted_name`, `deleted_doctype`, `restored`, `new_name`, `data`)\n\t\t\t\t\tVALUES ('nrqdm13vdm', 'm5-clerk@example.com', '2026-12-20 18:51:29.018334', '2026-12-20 18:51:29.018334', 'm5-clerk@example.com', '0', 0, 'O-7', 'M5 Order', 0, NULL, '{\\n \\\"amended_from\\\": null,\\n \\\"amount\\\": 6,\\n \\\"creation\\\": \\\"2026-12-20 18:51:28.995661\\\",\\n \\\"docstatus\\\": 2,\\n \\\"doctype\\\": \\\"M5 Order\\\",\\n \\\"idx\\\": 0,\\n \\\"items\\\": [\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:51:28.995661\\\",\\n   \\\"docstatus\\\": 2,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 1,\\n   \\\"item\\\": \\\"a\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:51:29.012643\\\",\\n   \\\"modified_by\\\": \\\"m5-clerk@example.com\\\",\\n   \\\"name\\\": \\\"nrpd55pber\\\",\\n   \\\"owner\\\": \\\"m5-clerk@example.com\\\",\\n   \\\"parent\\\": \\\"O-7\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 1\\n  },\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:51:28.995661\\\",\\n   \\\"docstatus\\\": 2,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 2,\\n   \\\"item\\\": \\\"b\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:51:29.012643\\\",\\n   \\\"modified_by\\\": \\\"m5-clerk@example.com\\\",\\n   \\\"name\\\": \\\"nrpibaff5d\\\",\\n   \\\"owner\\\": \\\"m5-clerk@example.com\\\",\\n   \\\"parent\\\": \\\"O-7\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 2\\n  }\\n ],\\n \\\"modified\\\": \\\"2026-12-20 18:51:29.012643\\\",\\n \\\"modified_by\\\": \\\"m5-clerk@example.com\\\",\\n \\\"name\\\": \\\"O-7\\\",\\n \\\"owner\\\": \\\"m5-clerk@example.com\\\",\\n \\\"party\\\": \\\"Administrator\\\",\\n \\\"title\\\": \\\"O-7\\\"\\n}')",
+    "INSERT INTO `tabDeleted Document` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `deleted_name`, `deleted_doctype`, `restored`, `new_name`, `data`)\n\t\t\t\t\tVALUES ('pis85s9qmq', 'm5-clerk@example.com', '2026-12-20 18:54:25.295845', '2026-12-20 18:54:25.295845', 'm5-clerk@example.com', '0', 0, 'O-7', 'M5 Order', 0, NULL, '{\\n \\\"amended_from\\\": null,\\n \\\"amount\\\": 6,\\n \\\"creation\\\": \\\"2026-12-20 18:54:25.270893\\\",\\n \\\"docstatus\\\": 2,\\n \\\"doctype\\\": \\\"M5 Order\\\",\\n \\\"idx\\\": 0,\\n \\\"items\\\": [\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:54:25.270893\\\",\\n   \\\"docstatus\\\": 2,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 1,\\n   \\\"item\\\": \\\"a\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:54:25.287672\\\",\\n   \\\"modified_by\\\": \\\"m5-clerk@example.com\\\",\\n   \\\"name\\\": \\\"pislnpnpnf\\\",\\n   \\\"owner\\\": \\\"m5-clerk@example.com\\\",\\n   \\\"parent\\\": \\\"O-7\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 1\\n  },\\n  {\\n   \\\"creation\\\": \\\"2026-12-20 18:54:25.270893\\\",\\n   \\\"docstatus\\\": 2,\\n   \\\"doctype\\\": \\\"M5 Order Item\\\",\\n   \\\"idx\\\": 2,\\n   \\\"item\\\": \\\"b\\\",\\n   \\\"modified\\\": \\\"2026-12-20 18:54:25.287672\\\",\\n   \\\"modified_by\\\": \\\"m5-clerk@example.com\\\",\\n   \\\"name\\\": \\\"pisr4n7gbj\\\",\\n   \\\"owner\\\": \\\"m5-clerk@example.com\\\",\\n   \\\"parent\\\": \\\"O-7\\\",\\n   \\\"parentfield\\\": \\\"items\\\",\\n   \\\"parenttype\\\": \\\"M5 Order\\\",\\n   \\\"qty\\\": 2\\n  }\\n ],\\n \\\"modified\\\": \\\"2026-12-20 18:54:25.287672\\\",\\n \\\"modified_by\\\": \\\"m5-clerk@example.com\\\",\\n \\\"name\\\": \\\"O-7\\\",\\n \\\"owner\\\": \\\"m5-clerk@example.com\\\",\\n \\\"party\\\": \\\"Administrator\\\",\\n \\\"title\\\": \\\"O-7\\\"\\n}')",
     "commit"
    ]
   },
@@ -6420,9 +6420,9 @@
    "statements": [
     "select connection_id()",
     "SELECT `name` FROM `tabUser` WHERE `name`='Administrator' LIMIT 1",
-    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-10', 'm5-clerk@example.com', '2026-12-20 18:51:29.023105', '2026-12-20 18:51:29.023105', 'm5-clerk@example.com', '0', 0, 'O-10', 'Administrator', 5, NULL)",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrqvfpj42i', 'm5-clerk@example.com', '2026-12-20 18:51:29.023105', '2026-12-20 18:51:29.023105', 'm5-clerk@example.com', '0', 1, 'a', 1, 'O-10', 'items', 'M5 Order')",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrq4sbqoli', 'm5-clerk@example.com', '2026-12-20 18:51:29.023105', '2026-12-20 18:51:29.023105', 'm5-clerk@example.com', '0', 2, 'b', 2, 'O-10', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-10', 'm5-clerk@example.com', '2026-12-20 18:54:25.302156', '2026-12-20 18:54:25.302156', 'm5-clerk@example.com', '0', 0, 'O-10', 'Administrator', 5, NULL)",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pitt86nmqa', 'm5-clerk@example.com', '2026-12-20 18:54:25.302156', '2026-12-20 18:54:25.302156', 'm5-clerk@example.com', '0', 1, 'a', 1, 'O-10', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pithbvc8h3', 'm5-clerk@example.com', '2026-12-20 18:54:25.302156', '2026-12-20 18:54:25.302156', 'm5-clerk@example.com', '0', 2, 'b', 2, 'O-10', 'items', 'M5 Order')",
     "select connection_id()",
     "select amount from `tabM5 Order` where name='O-10'",
     "commit",
@@ -6447,9 +6447,9 @@
     ]
    ],
    "compared_sql": [
-    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-10', 'm5-clerk@example.com', '2026-12-20 18:51:29.023105', '2026-12-20 18:51:29.023105', 'm5-clerk@example.com', '0', 0, 'O-10', 'Administrator', 5, NULL)",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrqvfpj42i', 'm5-clerk@example.com', '2026-12-20 18:51:29.023105', '2026-12-20 18:51:29.023105', 'm5-clerk@example.com', '0', 1, 'a', 1, 'O-10', 'items', 'M5 Order')",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrq4sbqoli', 'm5-clerk@example.com', '2026-12-20 18:51:29.023105', '2026-12-20 18:51:29.023105', 'm5-clerk@example.com', '0', 2, 'b', 2, 'O-10', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-10', 'm5-clerk@example.com', '2026-12-20 18:54:25.302156', '2026-12-20 18:54:25.302156', 'm5-clerk@example.com', '0', 0, 'O-10', 'Administrator', 5, NULL)",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pitt86nmqa', 'm5-clerk@example.com', '2026-12-20 18:54:25.302156', '2026-12-20 18:54:25.302156', 'm5-clerk@example.com', '0', 1, 'a', 1, 'O-10', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pithbvc8h3', 'm5-clerk@example.com', '2026-12-20 18:54:25.302156', '2026-12-20 18:54:25.302156', 'm5-clerk@example.com', '0', 2, 'b', 2, 'O-10', 'items', 'M5 Order')",
     "commit"
    ]
   },
@@ -6764,9 +6764,9 @@
    },
    "statements": [
     "SELECT `name` FROM `tabUser` WHERE `name`='Administrator' LIMIT 1",
-    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-9', 'Administrator', '2026-12-20 18:51:29.026104', '2026-12-20 18:51:29.026104', 'Administrator', '0', 0, 'O-9', 'Administrator', 11, NULL)",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrq122gt7f', 'Administrator', '2026-12-20 18:51:29.026104', '2026-12-20 18:51:29.026104', 'Administrator', '0', 1, 'a', 1, 'O-9', 'items', 'M5 Order')",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrqjproqi0', 'Administrator', '2026-12-20 18:51:29.026104', '2026-12-20 18:51:29.026104', 'Administrator', '0', 2, 'b', 2, 'O-9', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-9', 'Administrator', '2026-12-20 18:54:25.305874', '2026-12-20 18:54:25.305874', 'Administrator', '0', 0, 'O-9', 'Administrator', 11, NULL)",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pitfqrb55t', 'Administrator', '2026-12-20 18:54:25.305874', '2026-12-20 18:54:25.305874', 'Administrator', '0', 1, 'a', 1, 'O-9', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pitar4s2fo', 'Administrator', '2026-12-20 18:54:25.305874', '2026-12-20 18:54:25.305874', 'Administrator', '0', 2, 'b', 2, 'O-9', 'items', 'M5 Order')",
     "commit",
     "START TRANSACTION"
    ],
@@ -6789,9 +6789,9 @@
     ]
    ],
    "compared_sql": [
-    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-9', 'Administrator', '2026-12-20 18:51:29.026104', '2026-12-20 18:51:29.026104', 'Administrator', '0', 0, 'O-9', 'Administrator', 11, NULL)",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrq122gt7f', 'Administrator', '2026-12-20 18:51:29.026104', '2026-12-20 18:51:29.026104', 'Administrator', '0', 1, 'a', 1, 'O-9', 'items', 'M5 Order')",
-    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('nrqjproqi0', 'Administrator', '2026-12-20 18:51:29.026104', '2026-12-20 18:51:29.026104', 'Administrator', '0', 2, 'b', 2, 'O-9', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `title`, `party`, `amount`, `amended_from`)\n\t\t\t\t\tVALUES ('O-9', 'Administrator', '2026-12-20 18:54:25.305874', '2026-12-20 18:54:25.305874', 'Administrator', '0', 0, 'O-9', 'Administrator', 11, NULL)",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pitfqrb55t', 'Administrator', '2026-12-20 18:54:25.305874', '2026-12-20 18:54:25.305874', 'Administrator', '0', 1, 'a', 1, 'O-9', 'items', 'M5 Order')",
+    "INSERT INTO `tabM5 Order Item` (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`, `item`, `qty`, `parent`, `parentfield`, `parenttype`)\n\t\t\t\t\tVALUES ('pitar4s2fo', 'Administrator', '2026-12-20 18:54:25.305874', '2026-12-20 18:54:25.305874', 'Administrator', '0', 2, 'b', 2, 'O-9', 'items', 'M5 Order')",
     "commit"
    ]
   },
@@ -7026,10 +7026,10 @@
     "SELECT * FROM `tabM5 Order` WHERE `name` = 'O-9' FOR UPDATE",
     "SELECT * FROM `tabM5 Order Item`\n\t\t\tWHERE `parent`= 'O-9'\n\t\t\t\tAND `parenttype`= 'M5 Order'\n\t\t\t\tAND `parentfield`= 'items'\n\t\t\tORDER BY `idx` ASC FOR UPDATE",
     "SELECT `name` FROM `tabUser` WHERE `name`='Administrator' LIMIT 1",
-    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:29.026104', `modified`='2026-12-20 18:51:29.028866', `modified_by`='Administrator', `docstatus`='0', `idx`=0, `title`='O-9', `party`='Administrator', `amount`=12, `amended_from`=NULL WHERE `name`='O-9'",
-    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-9' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('nrq122gt7f','nrqjproqi0')",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:29.026104', `modified`='2026-12-20 18:51:29.028866', `modified_by`='Administrator', `docstatus`='0', `idx`=1, `item`='a', `qty`=1, `parent`='O-9', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrq122gt7f'",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:29.026104', `modified`='2026-12-20 18:51:29.028866', `modified_by`='Administrator', `docstatus`='0', `idx`=2, `item`='b', `qty`=2, `parent`='O-9', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrqjproqi0'",
+    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.305874', `modified`='2026-12-20 18:54:25.309133', `modified_by`='Administrator', `docstatus`='0', `idx`=0, `title`='O-9', `party`='Administrator', `amount`=12, `amended_from`=NULL WHERE `name`='O-9'",
+    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-9' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('pitfqrb55t','pitar4s2fo')",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.305874', `modified`='2026-12-20 18:54:25.309133', `modified_by`='Administrator', `docstatus`='0', `idx`=1, `item`='a', `qty`=1, `parent`='O-9', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pitfqrb55t'",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.305874', `modified`='2026-12-20 18:54:25.309133', `modified_by`='Administrator', `docstatus`='0', `idx`=2, `item`='b', `qty`=2, `parent`='O-9', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pitar4s2fo'",
     "commit",
     "START TRANSACTION"
    ],
@@ -7066,10 +7066,10 @@
    "compared_sql": [
     "SELECT * FROM `tabM5 Order` WHERE `name` = 'O-9' FOR UPDATE",
     "SELECT * FROM `tabM5 Order Item`\n\t\t\tWHERE `parent`= 'O-9'\n\t\t\t\tAND `parenttype`= 'M5 Order'\n\t\t\t\tAND `parentfield`= 'items'\n\t\t\tORDER BY `idx` ASC FOR UPDATE",
-    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:29.026104', `modified`='2026-12-20 18:51:29.028866', `modified_by`='Administrator', `docstatus`='0', `idx`=0, `title`='O-9', `party`='Administrator', `amount`=12, `amended_from`=NULL WHERE `name`='O-9'",
-    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-9' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('nrq122gt7f','nrqjproqi0')",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:29.026104', `modified`='2026-12-20 18:51:29.028866', `modified_by`='Administrator', `docstatus`='0', `idx`=1, `item`='a', `qty`=1, `parent`='O-9', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrq122gt7f'",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:29.026104', `modified`='2026-12-20 18:51:29.028866', `modified_by`='Administrator', `docstatus`='0', `idx`=2, `item`='b', `qty`=2, `parent`='O-9', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrqjproqi0'",
+    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.305874', `modified`='2026-12-20 18:54:25.309133', `modified_by`='Administrator', `docstatus`='0', `idx`=0, `title`='O-9', `party`='Administrator', `amount`=12, `amended_from`=NULL WHERE `name`='O-9'",
+    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-9' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('pitfqrb55t','pitar4s2fo')",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.305874', `modified`='2026-12-20 18:54:25.309133', `modified_by`='Administrator', `docstatus`='0', `idx`=1, `item`='a', `qty`=1, `parent`='O-9', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pitfqrb55t'",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.305874', `modified`='2026-12-20 18:54:25.309133', `modified_by`='Administrator', `docstatus`='0', `idx`=2, `item`='b', `qty`=2, `parent`='O-9', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pitar4s2fo'",
     "commit"
    ]
   },
@@ -7332,10 +7332,10 @@
     "SELECT * FROM `tabM5 Order` WHERE `name` = 'O-9' FOR UPDATE",
     "SELECT * FROM `tabM5 Order Item`\n\t\t\tWHERE `parent`= 'O-9'\n\t\t\t\tAND `parenttype`= 'M5 Order'\n\t\t\t\tAND `parentfield`= 'items'\n\t\t\tORDER BY `idx` ASC FOR UPDATE",
     "SELECT `name` FROM `tabUser` WHERE `name`='Administrator' LIMIT 1",
-    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:29.026104', `modified`='2026-12-20 18:51:29.031832', `modified_by`='Administrator', `docstatus`='1', `idx`=0, `title`='O-9', `party`='Administrator', `amount`=12, `amended_from`=NULL WHERE `name`='O-9'",
-    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-9' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('nrq122gt7f','nrqjproqi0')",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:29.026104', `modified`='2026-12-20 18:51:29.031832', `modified_by`='Administrator', `docstatus`='1', `idx`=1, `item`='a', `qty`=1, `parent`='O-9', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrq122gt7f'",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:29.026104', `modified`='2026-12-20 18:51:29.031832', `modified_by`='Administrator', `docstatus`='1', `idx`=2, `item`='b', `qty`=2, `parent`='O-9', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrqjproqi0'",
+    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.305874', `modified`='2026-12-20 18:54:25.312477', `modified_by`='Administrator', `docstatus`='1', `idx`=0, `title`='O-9', `party`='Administrator', `amount`=12, `amended_from`=NULL WHERE `name`='O-9'",
+    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-9' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('pitfqrb55t','pitar4s2fo')",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.305874', `modified`='2026-12-20 18:54:25.312477', `modified_by`='Administrator', `docstatus`='1', `idx`=1, `item`='a', `qty`=1, `parent`='O-9', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pitfqrb55t'",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.305874', `modified`='2026-12-20 18:54:25.312477', `modified_by`='Administrator', `docstatus`='1', `idx`=2, `item`='b', `qty`=2, `parent`='O-9', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pitar4s2fo'",
     "commit",
     "START TRANSACTION"
    ],
@@ -7372,10 +7372,10 @@
    "compared_sql": [
     "SELECT * FROM `tabM5 Order` WHERE `name` = 'O-9' FOR UPDATE",
     "SELECT * FROM `tabM5 Order Item`\n\t\t\tWHERE `parent`= 'O-9'\n\t\t\t\tAND `parenttype`= 'M5 Order'\n\t\t\t\tAND `parentfield`= 'items'\n\t\t\tORDER BY `idx` ASC FOR UPDATE",
-    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:29.026104', `modified`='2026-12-20 18:51:29.031832', `modified_by`='Administrator', `docstatus`='1', `idx`=0, `title`='O-9', `party`='Administrator', `amount`=12, `amended_from`=NULL WHERE `name`='O-9'",
-    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-9' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('nrq122gt7f','nrqjproqi0')",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:29.026104', `modified`='2026-12-20 18:51:29.031832', `modified_by`='Administrator', `docstatus`='1', `idx`=1, `item`='a', `qty`=1, `parent`='O-9', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrq122gt7f'",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:29.026104', `modified`='2026-12-20 18:51:29.031832', `modified_by`='Administrator', `docstatus`='1', `idx`=2, `item`='b', `qty`=2, `parent`='O-9', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrqjproqi0'",
+    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.305874', `modified`='2026-12-20 18:54:25.312477', `modified_by`='Administrator', `docstatus`='1', `idx`=0, `title`='O-9', `party`='Administrator', `amount`=12, `amended_from`=NULL WHERE `name`='O-9'",
+    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-9' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('pitfqrb55t','pitar4s2fo')",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.305874', `modified`='2026-12-20 18:54:25.312477', `modified_by`='Administrator', `docstatus`='1', `idx`=1, `item`='a', `qty`=1, `parent`='O-9', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pitfqrb55t'",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.305874', `modified`='2026-12-20 18:54:25.312477', `modified_by`='Administrator', `docstatus`='1', `idx`=2, `item`='b', `qty`=2, `parent`='O-9', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pitar4s2fo'",
     "commit"
    ]
   },
@@ -7574,10 +7574,10 @@
     "SELECT * FROM `tabM5 Order Item`\n\t\t\tWHERE `parent`= 'O-9'\n\t\t\t\tAND `parenttype`= 'M5 Order'\n\t\t\t\tAND `parentfield`= 'items'\n\t\t\tORDER BY `idx` ASC",
     "SELECT * FROM `tabM5 Order` WHERE `name` = 'O-9' FOR UPDATE",
     "SELECT * FROM `tabM5 Order Item`\n\t\t\tWHERE `parent`= 'O-9'\n\t\t\t\tAND `parenttype`= 'M5 Order'\n\t\t\t\tAND `parentfield`= 'items'\n\t\t\tORDER BY `idx` ASC FOR UPDATE",
-    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:29.026104', `modified`='2026-12-20 18:51:29.034764', `modified_by`='Administrator', `docstatus`='2', `idx`=0, `title`='O-9', `party`='Administrator', `amount`=12, `amended_from`=NULL WHERE `name`='O-9'",
-    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-9' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('nrq122gt7f','nrqjproqi0')",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:29.026104', `modified`='2026-12-20 18:51:29.034764', `modified_by`='Administrator', `docstatus`='2', `idx`=1, `item`='a', `qty`=1, `parent`='O-9', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrq122gt7f'",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:29.026104', `modified`='2026-12-20 18:51:29.034764', `modified_by`='Administrator', `docstatus`='2', `idx`=2, `item`='b', `qty`=2, `parent`='O-9', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrqjproqi0'",
+    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.305874', `modified`='2026-12-20 18:54:25.315513', `modified_by`='Administrator', `docstatus`='2', `idx`=0, `title`='O-9', `party`='Administrator', `amount`=12, `amended_from`=NULL WHERE `name`='O-9'",
+    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-9' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('pitfqrb55t','pitar4s2fo')",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.305874', `modified`='2026-12-20 18:54:25.315513', `modified_by`='Administrator', `docstatus`='2', `idx`=1, `item`='a', `qty`=1, `parent`='O-9', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pitfqrb55t'",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.305874', `modified`='2026-12-20 18:54:25.315513', `modified_by`='Administrator', `docstatus`='2', `idx`=2, `item`='b', `qty`=2, `parent`='O-9', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pitar4s2fo'",
     "SELECT `name`,`docstatus` FROM `tabM5 Note` WHERE `order`='O-9'",
     "commit",
     "START TRANSACTION"
@@ -7615,10 +7615,10 @@
    "compared_sql": [
     "SELECT * FROM `tabM5 Order` WHERE `name` = 'O-9' FOR UPDATE",
     "SELECT * FROM `tabM5 Order Item`\n\t\t\tWHERE `parent`= 'O-9'\n\t\t\t\tAND `parenttype`= 'M5 Order'\n\t\t\t\tAND `parentfield`= 'items'\n\t\t\tORDER BY `idx` ASC FOR UPDATE",
-    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:29.026104', `modified`='2026-12-20 18:51:29.034764', `modified_by`='Administrator', `docstatus`='2', `idx`=0, `title`='O-9', `party`='Administrator', `amount`=12, `amended_from`=NULL WHERE `name`='O-9'",
-    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-9' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('nrq122gt7f','nrqjproqi0')",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:29.026104', `modified`='2026-12-20 18:51:29.034764', `modified_by`='Administrator', `docstatus`='2', `idx`=1, `item`='a', `qty`=1, `parent`='O-9', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrq122gt7f'",
-    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:51:29.026104', `modified`='2026-12-20 18:51:29.034764', `modified_by`='Administrator', `docstatus`='2', `idx`=2, `item`='b', `qty`=2, `parent`='O-9', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='nrqjproqi0'",
+    "UPDATE `tabM5 Order`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.305874', `modified`='2026-12-20 18:54:25.315513', `modified_by`='Administrator', `docstatus`='2', `idx`=0, `title`='O-9', `party`='Administrator', `amount`=12, `amended_from`=NULL WHERE `name`='O-9'",
+    "DELETE FROM `tabM5 Order Item` WHERE `parent`='O-9' AND `parenttype`='M5 Order' AND `parentfield`='items' AND `name` NOT IN ('pitfqrb55t','pitar4s2fo')",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.305874', `modified`='2026-12-20 18:54:25.315513', `modified_by`='Administrator', `docstatus`='2', `idx`=1, `item`='a', `qty`=1, `parent`='O-9', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pitfqrb55t'",
+    "UPDATE `tabM5 Order Item`\n\t\t\t\tSET `owner`='Administrator', `creation`='2026-12-20 18:54:25.305874', `modified`='2026-12-20 18:54:25.315513', `modified_by`='Administrator', `docstatus`='2', `idx`=2, `item`='b', `qty`=2, `parent`='O-9', `parentfield`='items', `parenttype`='M5 Order' WHERE `name`='pitar4s2fo'",
     "commit"
    ]
   }
@@ -7841,5 +7841,5 @@
    }
   }
  ],
- "connection_id": 25415
+ "connection_id": 25691
 }

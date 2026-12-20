@@ -1,37 +1,34 @@
 {
  "actor": "Claude (agent) in the dev container, for the owner",
- "artifacts": "https://github.com/ahmad18189/rfrappe/tree/main/evidence/p3",
- "case": "T-P3-requests-jobs",
- "diff": "run.txt",
- "ended": "2026-12-20T13:21:28+00:00",
+ "artifacts": "https://github.com/ahmad18189/rfrappe/tree/main/evidence/m5-r3",
+ "case": "T-ARC-01,T-ARC-04,T-ARC-05",
+ "diff": "summary.txt",
+ "ended": "2026-12-20T13:24:26+00:00",
  "exit_status": 0,
- "fixture": "/benches/m5/b: m5a.localhost + m5c.localhost (stock), m5b.localhost + m5d.localhost (RFrappe), qa_m5 from tests/apps/qa_m5, role M5 Clerk, user m5-clerk@example.com, API keys in /benches/m5/.api-keys.json (not recorded) (tools/m5-fixture, tools/p3_keys.py)",
+ "fixture": "/benches/m5/b: m5a.localhost (stock) and m5b.localhost (RFrappe), qa_m5 from tests/apps/qa_m5, role M5 Clerk, user m5-clerk@example.com (tools/m5-fixture); scenario tools/m5-lifecycle + tools/m5_probe.py",
  "invocation": {
   "argv": [
    "/benches/m5/b/env/bin/python",
-   "tools/p3-serve",
+   "tools/m5-lifecycle",
+   "--bench",
+   "/benches/m5/b",
+   "--stock-python",
+   "/benches/m5/b/env/bin/python",
+   "--rfrappe-python",
+   "/target/rfrappe/venv/bin/python",
    "--out",
-   "/rfrappe/evidence/p3"
+   "/rfrappe/evidence/m5-r3"
   ],
   "cwd": "/rfrappe"
  },
  "outputs": {
-  "arc01-control-set.txt": "6a3133955c4d2f76428ee1fb56a35d9721b95de7cb96c8217d7e3a05ef500b62",
-  "arc01-control-unset.txt": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
-  "arc01-job-rfrappe.txt": "c1e8d3efb73a163c9f0564c30fd95257fc61023d448de99c56f629fbf5dedc13",
-  "arc01-request-rfrappe.txt": "8f1b0562c0262510f0e4333dcf65bb9281a70a59032471e2925f67f1b2720ae5",
-  "gunicorn-rfrappe.log": "90753cfc10ab4b46ecb17ee19feab9bbfa808b6fd112d2b1c8614ff8ffb9f1a2",
-  "gunicorn-stock.log": "46924bad84c1327fdaecf46121d82513be497b8f37492e4716cabf99d819f2c4",
-  "p3.json": "f6221366668947e71dc576d8e0f8027d1c7164a9b8c38bfe6f3355b8999c70f4",
-  "worker-cross-rfrappe.log": "55bc5cc1eac4a8fc1b05dffd8717c0ec0a7d4f260d3d063aa5513a26fabfcb40",
-  "worker-cross-stock.log": "245dfe101fb9ddb6400707c0d278fb1125ad01b0e59102aba8e51e4452a39e15",
-  "worker-default-rfrappe.log": "b9c8e2fd65df90829fd1ddcff0bd55401cfa5444617c5b0d6c7567e5ed82c2b1",
-  "worker-default-stock.log": "04119d0851ad4395d635fd9f913381984f16bed621532c9375e811f47093e471",
-  "worker-rfrappe.log": "a1ecb549b0e7cf8852984b53e7ec228e7733cfae5d87fdfdd140739b2fef69da",
-  "worker-stock.log": "feea56d5031c3f919332c8c6be70c14cb7dadc4fd4168c47b4154b3562820cff"
+  "rfrappe.json": "8d7b919e6633ff8c166f1c1f2062d87cd888e016d9e55bbf3cc024c8768fea4c",
+  "run.txt": "d42a88cf16b70d334e63c2deb8a0bab09f1089b0af94a6e9ed8a4eef843a2a67",
+  "stock.json": "b29f77dc1686f197de3265f678b8fd483c6d0d7791b7386fa4b5922af7ddbf1e",
+  "summary.txt": "d42a88cf16b70d334e63c2deb8a0bab09f1089b0af94a6e9ed8a4eef843a2a67"
  },
  "pair": "C: stock-built sites (bench new-site, install-app), RFrappe framework against stock Frappe 16.66.0",
- "reference": "frappe 16.66.0 in /benches/upd/b/env on m5a and m5c, same scenario: Frappe gunicorn fork 54b59ca -w 2 --preload, rq 2.6.1 burst workers, MariaDB general log, Redis",
+ "reference": "frappe 16.66.0 in /benches/upd/b/env on m5a.localhost, same scenario, MariaDB general log",
  "release": {
   "baseline": {
    "profile": {
@@ -142,11 +139,11 @@
    "sha256": "9a81dd92924dbbd639e3f76036dada37d2d7b76f4c451924bac236a817186207",
    "version": "rbench 0.1.1\ncompatibility target: bench 5.31.1"
   },
-  "rfrappe_commit": "8366de742110488fad29dde229c49284e625f709",
-  "rfrappe_tree": "https://github.com/ahmad18189/rfrappe/tree/8366de742110488fad29dde229c49284e625f709"
+  "rfrappe_commit": "9ece733fd730db2d19a420322a8990ac2b4e1908",
+  "rfrappe_tree": "https://github.com/ahmad18189/rfrappe/tree/9ece733fd730db2d19a420322a8990ac2b4e1908"
  },
- "requirement": "ARC-01,ARC-03,ARC-04,ARC-05",
+ "requirement": "ARC-01,ARC-04,ARC-05",
  "reviewer": "the owner: not yet signed",
- "started": "2026-12-20T13:21:08+00:00",
+ "started": "2026-12-20T13:24:24+00:00",
  "status": "candidate"
 }
