@@ -72,6 +72,44 @@ pub(crate) fn get_value<'py>(py: Python<'py>, key: &str) -> PyResult<Option<Boun
     Ok(Some(value))
 }
 
+/// `hget(name, key)` (redis_wrapper.py:242-266) without a generator: `frappe.local.cache`, then
+/// Redis. A connection error reads as a miss, as in stock.
+pub(crate) fn hget<'py>(
+    py: Python<'py>,
+    name: &str,
+    key: &str,
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    let full = PyBytes::new(py, &make_key(py, name)?);
+    let local = local_cache(py)?;
+    if let Some(slot) = local.get_item(&full)? {
+        if let Some(v) = slot.cast::<PyDict>()?.get_item(key)? {
+            return Ok(Some(v));
+        }
+    }
+    let Some(client) = shared_client(py)? else {
+        return Ok(None);
+    };
+    let raw = match client.call_method1("hget", (&full, key)) {
+        Ok(v) => v,
+        Err(e) if connection_error(py, &e) => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    if raw.is_none() {
+        return Ok(None);
+    }
+    let value = py.import("pickle")?.call_method1("loads", (raw,))?;
+    let slot = match local.get_item(&full)? {
+        Some(d) => d,
+        None => {
+            let d = PyDict::new(py).into_any();
+            local.set_item(&full, &d)?;
+            d
+        }
+    };
+    slot.set_item(key, &value)?;
+    Ok(Some(value))
+}
+
 /// `hset(name, key, value)` (redis_wrapper.py:220-240).
 pub(crate) fn hset(
     py: Python<'_>,
@@ -132,12 +170,16 @@ pub(crate) fn get_shared<'py>(py: Python<'py>, key: &str) -> PyResult<Option<Bou
     Ok(Some(py.import("pickle")?.call_method1("loads", (raw,))?))
 }
 
-/// Whether `value` is made only of builtin types a stock process unpickles without importing
-/// anything: exact `dict`, `list`, `tuple`, `str`, `int`, `float`, `bool`, `None` (decision 0005).
+/// Whether `value` is plain data a stock process unpickles as stock wrote it: exact `dict`,
+/// `list`, `tuple`, `str`, `int`, `float`, `bool`, `None` (decision 0005), and `frappe._dict`,
+/// which both implementations define as `frappe.types.frappedict._dict`, a `dict` with
+/// `__slots__ = ()` and `__getstate__`/`__setstate__` of the dict itself
+/// (frappe:frappe/types/frappedict.py:14-28), so it pickles to the same bytes in both.
 fn plain(py: Python<'_>, value: &Bound<'_, PyAny>) -> PyResult<bool> {
     let builtins = py.import("builtins")?;
     let ty = value.get_type();
     let is = |name: &str| -> PyResult<bool> { Ok(ty.is(&builtins.getattr(name)?)) };
+    let frappe_dict = py.import("frappe.types.frappedict")?.getattr("_dict")?;
     if value.is_none() || is("str")? || is("int")? || is("float")? || is("bool")? {
         return Ok(true);
     }
@@ -149,7 +191,7 @@ fn plain(py: Python<'_>, value: &Bound<'_, PyAny>) -> PyResult<bool> {
         }
         return Ok(true);
     }
-    if is("dict")? {
+    if is("dict")? || ty.is(&frappe_dict) {
         for item in value.call_method0("items")?.try_iter()? {
             let item = item?;
             if !plain(py, &item.get_item(0)?)? || !plain(py, &item.get_item(1)?)? {
@@ -307,6 +349,21 @@ pub(crate) fn clear_document_cache(
     doctype: &str,
     name: Option<String>,
 ) -> PyResult<()> {
+    // `frappe.db.value_cache.pop(doctype, None)` (frappe:frappe/model/document.py:4063).
+    if let Some(db) = crate::current_db_opt(py)? {
+        let cache = db
+            .into_any()
+            .getattr("value_cache")?
+            .cast_into::<PyDict>()?;
+        let stale: Vec<Bound<'_, PyAny>> = cache
+            .keys()
+            .iter()
+            .filter(|k| k.get_item(0).and_then(|d| d.eq(doctype)).unwrap_or(false))
+            .collect();
+        for k in stale {
+            cache.del_item(k)?;
+        }
+    }
     clear_document_in_redis(py, doctype, name.as_deref())?;
     if let Some(db) = crate::current_db_opt(py)? {
         let (dt, n) = (doctype.to_string(), name.clone());
@@ -324,6 +381,22 @@ pub(crate) fn clear_document_cache(
             .call_method1("add", (&again,))?;
     }
     let local = py.import("frappe")?.getattr("local")?;
+    if let Some(rows) = local.getattr_opt(crate::utils::DOC_ROWS)? {
+        let rows = rows.cast_into::<PyDict>()?;
+        let stale: Vec<Bound<'_, PyAny>> = rows
+            .keys()
+            .iter()
+            .filter(|k| {
+                k.get_item(0).and_then(|d| d.eq(doctype)).unwrap_or(false)
+                    && name
+                        .as_ref()
+                        .is_none_or(|n| k.get_item(1).and_then(|v| v.eq(n)).unwrap_or(false))
+            })
+            .collect();
+        for k in stale {
+            rows.del_item(k)?;
+        }
+    }
     for (dt, attr) in [
         ("System Settings", "system_settings"),
         ("Website Settings", "website_settings"),

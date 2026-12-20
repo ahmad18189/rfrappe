@@ -1,5 +1,5 @@
-"""The parts of `frappe.utils` that site context needs (BOT-05). The rest of stock's module is
-not here yet; an import of a missing name fails visibly."""
+"""`frappe.utils` (frappe:frappe/utils/__init__.py): site context (BOT-05) and the helpers of BOT-03
+batch 1a. The rest of stock's module is not here yet; an import of a missing name fails visibly."""
 
 import functools
 
@@ -27,206 +27,88 @@ def get_site_name(hostname):
 	return _core.request_site(None, None, hostname)
 
 
-# -- data helpers M5 needs (frappe:frappe/utils/data.py) ----------------------------------------
+# -- frappe:frappe/utils/__init__.py:36-38: the helpers of frappe.utils.data, and two of html_utils
+from frappe.utils.data import *  # noqa: E402, F403
+from frappe.utils.html_utils import sanitize_html  # noqa: E402, F401
 
-import datetime  # noqa: E402
-from urllib.parse import quote, urljoin  # noqa: E402
-
-DATE_FORMAT = "%Y-%m-%d"
-TIME_FORMAT = "%H:%M:%S.%f"
-DATETIME_FORMAT = f"{DATE_FORMAT} {TIME_FORMAT}"
+_u = _core.utils
 
 
-def get_system_timezone():
-	"""frappe:frappe/utils/data.py:389-391."""
-	return frappe.get_system_settings("time_zone") or "Asia/Kolkata"
+def get_fullname(user=None):
+	"""frappe:frappe/utils/__init__.py:62-79."""
+	return _u.get_fullname(user)
 
 
-def now_datetime():
-	"""frappe:frappe/utils/data.py:372-374."""
-	from zoneinfo import ZoneInfo
-
-	return datetime.datetime.now(ZoneInfo(get_system_timezone())).replace(tzinfo=None)
+def get_formatted_email(user, mail=None):
+	"""frappe:frappe/utils/__init__.py:146-163."""
+	return _u.get_formatted_email(user, mail)
 
 
-def now():
-	"""frappe:frappe/utils/data.py:416-425."""
-	if frappe.flags.current_date:
-		return getdate(frappe.flags.current_date).strftime(DATE_FORMAT) + " " + now_datetime().strftime(TIME_FORMAT)
-	return now_datetime().strftime(DATETIME_FORMAT)
+def validate_phone_number(phone_number, throw=False):
+	"""frappe:frappe/utils/__init__.py:218-234."""
+	return _u.validate_phone_number(phone_number, throw)
 
 
-def nowdate():
-	return now_datetime().strftime(DATE_FORMAT)
+def validate_email_address(email_str, throw=False):
+	"""frappe:frappe/utils/__init__.py:257-296."""
+	return _u.validate_email_address(email_str, throw)
 
 
-today = nowdate
+def split_emails(txt):
+	"""frappe:frappe/utils/__init__.py:299-310."""
+	return _u.split_emails(txt)
 
 
-def nowtime():
-	return now_datetime().strftime(TIME_FORMAT)
+def random_string(length):
+	"""frappe:frappe/utils/__init__.py:377-383."""
+	return _u.random_string(length)
 
 
-def is_invalid_date_string(date_string):
-	return not isinstance(date_string, str) or (
-		(not date_string) or (date_string or "").startswith(("0001-01-01", "0000-00-00"))
-	)
+def strip_html_tags(text):
+	"""frappe:frappe/utils/__init__.py:550-552."""
+	return _u.strip_html_tags(text)
 
 
-def getdate(string_date=None, parse_day_first=False):
-	"""frappe:frappe/utils/data.py:119-148 for ISO strings; other formats fail visibly."""
-	if not string_date:
-		return now_datetime().date()
-	if isinstance(string_date, datetime.datetime):
-		return string_date.date()
-	if isinstance(string_date, datetime.date):
-		return string_date
-	if is_invalid_date_string(string_date):
-		return None
-	try:
-		return datetime.date.fromisoformat(string_date[:10])
-	except ValueError:
-		raise NotImplementedError(f"parsing the date {string_date!r} is not built in RFrappe yet") from None
+def get_files_path(*path, **kwargs):
+	"""frappe:frappe/utils/__init__.py:652-653."""
+	return _u.get_files_path(path, kwargs.get("is_private"))
 
 
-def get_datetime(datetime_str=None):
-	"""frappe:frappe/utils/data.py:151-186 for ISO strings; other formats fail visibly."""
-	if datetime_str is None:
-		return now_datetime()
-	if isinstance(datetime_str, datetime.datetime | datetime.timedelta):
-		return datetime_str
-	if isinstance(datetime_str, list | tuple):
-		return datetime.datetime(datetime_str)
-	if isinstance(datetime_str, datetime.date):
-		return datetime.datetime.combine(datetime_str, datetime.time())
-	if is_invalid_date_string(datetime_str):
-		return None
-	try:
-		return datetime.datetime.fromisoformat(datetime_str)
-	except ValueError:
-		raise NotImplementedError(f"parsing the datetime {datetime_str!r} is not built in RFrappe yet") from None
+def get_request_session(max_retries=5, max_redirects=5, adapter=None):
+	"""frappe:frappe/utils/__init__.py:837-849."""
+	return _u.get_request_session(max_retries, max_redirects, adapter)
 
 
-def flt(s, precision=None, rounding_method=None):
-	"""frappe:frappe/utils/data.py:1123-1163; rounding to a precision is not built yet."""
-	if s is None:
-		return 0.0
-	if isinstance(s, str):
-		s = s.replace(",", "")
-	if precision is not None:
-		raise NotImplementedError("flt(precision=...) is not built in RFrappe yet")
-	try:
-		return float(s)
-	except Exception:
-		return 0.0
+def parse_addr(email_string):
+	"""frappe:frappe/utils/__init__.py:877-893."""
+	return _u.parse_addr(email_string)
 
 
-def cint(s, default=0):
-	"""frappe:frappe/utils/data.py:1166-1190."""
-	if s is None:
-		return default
-	try:
-		return int(s)
-	except Exception:
-		try:
-			return int(float(s))
-		except Exception:
-			return default
+def create_batch(iterable, size):
+	"""frappe:frappe/utils/__init__.py:1037-1049: a generator, as stock's."""
+	total_count = len(iterable)
+	for i in range(0, total_count, size):
+		yield iterable[i : min(i + size, total_count)]
 
 
-def cstr(s, encoding="utf-8"):
-	"""frappe:frappe/utils/data.py:1213-1215 via `as_unicode`."""
-	if isinstance(s, str):
-		return s
-	if s is None:
-		return ""
-	if isinstance(s, bytes):
-		return str(s, encoding, "ignore")
-	return str(s)
+def set_request(**kwargs):
+	"""frappe:frappe/utils/__init__.py:1052-1057."""
+	return _u.set_request(**kwargs)
 
 
-def cast_fieldtype(fieldtype, value, show_warning=True):
-	"""frappe:frappe/utils/data.py:1022-1059 (the warning is not printed)."""
-	if fieldtype in ("Currency", "Float", "Percent"):
-		return flt(value)
-	if fieldtype in ("Int", "Check"):
-		return cint(value)
-	if fieldtype in ("Data", "Text", "Small Text", "Long Text", "Text Editor", "Select", "Link", "Dynamic Link"):
-		return cstr(value)
-	if fieldtype == "Date":
-		return getdate(value)
-	if fieldtype == "Datetime":
-		return get_datetime(value)
-	if fieldtype == "Time":
-		raise NotImplementedError("cast_fieldtype for Time is not built in RFrappe yet")
-	return value
+def get_build_version():
+	"""frappe:frappe/utils/__init__.py:1084-1090."""
+	return _u.get_build_version()
 
 
-def get_url(uri=None, full_address=False, allow_header_override=True):
-	"""frappe:frappe/utils/data.py:1967-2030 outside a request."""
-	host_name = frappe.local.conf.host_name or frappe.local.conf.hostname
-	if uri and (uri.startswith("http://") or uri.startswith("https://")):
-		return uri
-	if not host_name:
-		if getattr(frappe.local, "request", None):
-			raise NotImplementedError("get_url inside a request is not built in RFrappe yet")
-		if frappe.local.site:
-			protocol = "http://"
-			if frappe.local.conf.ssl_certificate:
-				protocol = "https://"
-			elif frappe.local.conf.wildcard:
-				domain = frappe.local.conf.wildcard.get("domain")
-				if domain and frappe.local.site.endswith(domain) and frappe.local.conf.wildcard.get("ssl_certificate"):
-					protocol = "https://"
-			host_name = protocol + frappe.local.site
-		else:
-			raise NotImplementedError("get_url without a site is not built in RFrappe yet")
-	if host_name and not host_name.startswith("http://") and not host_name.startswith("https://"):
-		host_name = "http://" + host_name
-	if not uri and full_address:
-		raise NotImplementedError("get_url(full_address=True) is not built in RFrappe yet")
-	port = frappe.conf.http_port
-	if not port and frappe.conf.developer_mode:
-		port = frappe.conf.webserver_port
-	if (
-		not frappe.conf.restart_supervisor_on_update
-		and not frappe.conf.restart_systemd_on_update
-		and host_name
-		and not _url_contains_port(host_name)
-		and port
-	):
-		host_name = host_name + ":" + str(port)
-	return urljoin(host_name, uri) if uri else host_name
+def get_table_name(table_name, wrap_in_backticks=False):
+	"""frappe:frappe/utils/__init__.py:1165-1171."""
+	return _u.get_table_name(table_name, wrap_in_backticks)
 
 
-def _url_contains_port(url):
-	parts = url.split(":")
-	return len(parts) > 2
-
-
-def _quoted(url):
-	return cstr(quote(cstr(url).encode("utf-8"), safe=b"~@#$&()*!+=:;,.?/'"))
-
-
-def get_url_to_form(doctype, name=None):
-	"""frappe:frappe/utils/data.py:2141-2152."""
-	slug = doctype.lower().replace(" ", "-")
-	if not name:
-		uri = f"/desk/{_quoted(slug)}"
-	else:
-		uri = f"/desk/{_quoted(slug)}/{quote(cstr(name), safe='')}"
-	return get_url(uri=uri)
-
-
-def get_link_to_form(doctype, name=None, label=None):
-	"""frappe:frappe/utils/data.py:2062-2073."""
-	if not label:
-		label = name or frappe._(doctype)
-	return f"""<a href="{get_url_to_form(doctype, name)}">{label}</a>"""
-
-
-def bold(text):
-	return f"<strong>{text}</strong>"
+def safe_json_loads(*args):
+	"""frappe:frappe/utils/__init__.py:1181-1192."""
+	return _u.safe_json_loads(*args)
 
 
 # `CallbackManager` (frappe:frappe/utils/__init__.py:1246-1300): Rust's, so `frappe.db.after_commit`

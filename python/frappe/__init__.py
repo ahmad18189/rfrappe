@@ -775,14 +775,13 @@ def generate_hash(txt=None, length=56):
 
 
 def _(msg, lang=None, context=None):
-	"""frappe:frappe/utils/translations.py:4-40, for English: the message itself. Translations
-	are not built yet, so another language fails visibly."""
-	if not msg or not isinstance(msg, str):
-		return msg
-	language = lang or getattr(local, "lang", None) or "en"
-	if language != "en":
-		raise NotImplementedError(f"translations ({language}) are not built in RFrappe yet")
-	return msg
+	"""frappe:frappe/utils/translations.py:4-40; the lookup is Rust's (`frappe._core.translate`)."""
+	return _core.translate(msg, lang, context)
+
+
+def unscrub(txt):
+	"""frappe:frappe/__init__.py:866-868."""
+	return txt.replace("_", " ").replace("-", " ").title()
 
 
 def bold(text):
@@ -805,8 +804,8 @@ def msgprint(
 	realtime=False,
 	allow_dangerous_html=False,
 ):
-	"""frappe:frappe/utils/messages.py:11-131. The message is sanitised by Rust's `clean_html`,
-	which fails visibly on HTML it does not build; realtime publishing is not built."""
+	"""frappe:frappe/utils/messages.py:11-131. The message is sanitised by `clean_html` (nh3, as
+	stock); realtime publishing is not built."""
 	import inspect
 	from collections.abc import Sequence
 
@@ -875,10 +874,10 @@ def msgprint(
 
 
 def _clean_html(html):
-	"""frappe:frappe/utils/html_utils.py:30-32: only strings are sanitised."""
-	if not isinstance(html, str):
-		return html
-	return _core.clean_html(html)
+	"""frappe:frappe/utils/html_utils.py:30-57, nh3 with stock's allow-list."""
+	from frappe.utils.html_utils import clean_html
+
+	return clean_html(html)
 
 
 def _strip_html_tags(text):
@@ -938,15 +937,26 @@ def clear_cache(user=None, doctype=None):
 	local.new_doc_templates = {}
 	for fn in get_hooks("clear_cache"):
 		get_attr(fn)()
+	# frappe:frappe/cache_manager.py:328-329. RFrappe keeps no client_cache local tier
+	# (decision 0005), so only the site_cache store is cleared here.
+	import frappe.utils.caching
+
+	frappe.utils.caching._SITE_CACHE.clear()
 	_core.clear_cache()
 	controllers.pop(getattr(local, "site", None), None)
 	local.doc_events_hooks = None
 	local.role_permissions = {}
 	if hasattr(local, "request_cache"):
 		local.request_cache.clear()
-	for attr in ("system_settings", "website_settings"):
+	# RFrappe's per-request copy of document rows stands in for stock's document cache.
+	for attr in ("system_settings", "website_settings", "rfrappe_doc_rows"):
 		if hasattr(local, attr):
 			delattr(local, attr)
+
+
+def clear_document_cache(doctype, name=None):
+	"""frappe:frappe/model/document.py:4062-4079; the work is Rust's."""
+	_core.clear_document_cache(doctype, name)
 
 
 def get_system_settings(key):
@@ -957,6 +967,10 @@ def get_system_settings(key):
 
 import frappe  # noqa: E402
 import frappe.utils  # noqa: E402
+
+# The same objects as frappe.utils.data's, as stock imports them (frappe:frappe/__init__.py:43,1631).
+from frappe.utils.data import as_unicode, bold, cint, cstr, sbool  # noqa: E402, F811
+from frappe.utils import parse_json  # noqa: E402, F811
 
 
 # ---- piece 3: requests and jobs ------------------------------------------------------------------
@@ -1012,15 +1026,6 @@ def errprint(msg):
 def throw_permission_error():
 	"""frappe:frappe/utils/messages.py:174-175."""
 	throw(_("Not permitted"), PermissionError)  # noqa: F405
-
-
-def parse_json(val):
-	"""frappe:frappe/utils/data.py:2771-2779 (json in place of orjson)."""
-	if isinstance(val, str):
-		val = json.loads(val)
-	if isinstance(val, dict):
-		val = _dict(val)
-	return val
 
 
 def safe_decode(param, encoding="utf-8", fallback_map=None):

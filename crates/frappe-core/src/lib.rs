@@ -22,6 +22,7 @@ pub mod serve;
 pub mod site;
 pub mod trace;
 pub mod txn;
+pub mod utils;
 pub mod validate;
 pub mod value;
 

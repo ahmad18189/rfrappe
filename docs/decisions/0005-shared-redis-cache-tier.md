@@ -82,3 +82,15 @@ A stock change to the value shape of these keys; a profile showing the per-reque
 matters for NFR-02 or NFR-03 (then add tracking); evidence that apps read
 `frappe.local.system_settings` as a Document rather than through `.get`; or a project choice that
 stock and RFrappe never share a site's Redis.
+
+## Amendment, 2026-12-20 (BOT-03 batch 1a)
+
+The plain-data rule of item 1 also admits `frappe._dict`: both implementations define it as
+`frappe.types.frappedict._dict`, a `dict` subclass with no state of its own, so its pickle names
+the same class path and carries only the dict items (type check in crates/frappe-py/src/cache.rs).
+On that basis RFrappe shares three more of stock's plain-data entries: `defaults::{parent}`, the
+`user_permissions` hash and the `merged_translations` hash, plus stock's per-connection
+`value_cache` for `frappe.db.get_value(cache=True)`. The same rules apply: stock's key and value
+format, and RFrappe deletes them wherever stock does. Documents stay unshared: the Language and
+User records are cached per request on `frappe.local`, which costs one select each per request
+(recorded differences).

@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""BOT-03 batch 1a: the frappe.utils names, differential against stock Frappe.
+
+Usage (dev container):
+  tools/utils-diff --bench /benches/m5/b --stock-python /benches/m5/b/env/bin/python \
+      --rfrappe-python /target/rfrappe/venv/bin/python [--names docs/catalog/batch-1a.txt] --out DIR
+
+Runs tools/utils_diff_worker.py with stock Frappe on m5a.localhost and with RFrappe on
+m5b.localhost (both built by stock; settings equal). The corpus is tools/utils_corpus.py
+(edge cases and stock's tests) plus tools/utils_corpus_apps.py (call shapes of ERPNext, CRM and
+HRMS). Each call is compared by the result's type and repr, or by the property the corpus names,
+or by exception class and message, and by the message log it leaves. The clock is frozen (see the
+worker). Import check: every listed name resolves in both, and names bound to one object in stock
+(re-exports) are one object in RFrappe.
+
+Per name it prints calls, same, differ and NotImplementedError hits; then the differences, then
+totals. Exit status 1 on any difference, NotImplementedError hit or import failure.
+"""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+WORKER = os.path.join(HERE, "utils_diff_worker.py")
+
+
+def run(python, site, bench, names, out_file, extra_env):
+	env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "VIRTUAL_ENV")} | extra_env
+	proc = subprocess.run(
+		[python, WORKER, site, names, out_file], cwd=os.path.join(bench, "sites"), env=env,
+		capture_output=True, text=True,
+	)
+	if proc.returncode:
+		sys.exit(f"utils-diff: the worker failed on {site} with {python}:\n{proc.stderr[-4000:]}")
+	with open(out_file) as f:
+		return json.load(f)
+
+
+def outcome(r):
+	return {k: r.get(k) for k in ("result", "error", "after", "messages", "stdout", "queries")}
+
+
+def main():
+	p = argparse.ArgumentParser()
+	p.add_argument("--bench", required=True)
+	p.add_argument("--stock-python", required=True)
+	p.add_argument("--rfrappe-python", required=True)
+	p.add_argument("--names", default=os.path.join(HERE, "..", "docs", "catalog", "batch-1a.txt"))
+	p.add_argument("--out", required=True)
+	a = p.parse_args()
+	os.makedirs(a.out, exist_ok=True)
+	names = os.path.abspath(a.names)
+	qa = os.path.join(a.bench, "apps", "qa_m5")
+	stock = run(a.stock_python, "m5a.localhost", a.bench, names, os.path.join(a.out, "stock.json"), {})
+	rf = run(a.rfrappe_python, "m5b.localhost", a.bench, names, os.path.join(a.out, "rfrappe.json"), {"PYTHONPATH": qa})
+	print(f"stock:   {stock['frappe']}")
+	print(f"rfrappe: {rf['frappe']}")
+
+	failures = 0
+	print("\nimports")
+	sys.path.insert(0, HERE)
+	from utils_corpus import DEFERRED
+
+	bad_imports, deferred = [], []
+	for name, s in stock["imports"].items():
+		r = rf["imports"].get(name, {"error": "not checked"})
+		if name in DEFERRED and "error" in r:
+			deferred.append(f"  {name}: deferred, {DEFERRED[name]}")
+		elif "error" in s:
+			bad_imports.append(f"  {name}: stock does not resolve it ({s['error']})")
+		elif "error" in r:
+			bad_imports.append(f"  {name}: {r['error']}")
+		elif s["same_as"] != r["same_as"]:
+			bad_imports.append(f"  {name}: stock binds it to {s['same_as']}, RFrappe to {r['same_as']}")
+		elif s["kind"] != r["kind"]:
+			bad_imports.append(f"  {name}: kind {s['kind']} in stock, {r['kind']} in RFrappe")
+	checked = len(stock["imports"]) - len(deferred)
+	print(f"  {checked} names checked, {checked - len(bad_imports)} resolve with stock's identity; {len(deferred)} deferred")
+	for line in bad_imports + deferred:
+		print(line)
+	failures += len(bad_imports)
+
+	if len(stock["records"]) != len(rf["records"]):
+		sys.exit("utils-diff: the two runs made different calls")
+	per, per_ctx, queries = {}, {}, {}
+	diffs = []
+	for s, r in zip(stock["records"], rf["records"]):
+		assert (s["name"], s["args"], s["context"]) == (r["name"], r["args"], r["context"])
+		row = per.setdefault(s["name"], [0, 0, 0, 0])
+		crow = per_ctx.setdefault(s["context"], [0, 0, 0, 0])
+		q = queries.setdefault(s["name"], [0, 0, 0])
+		if "queries" in s:
+			q[0] += 1
+			q[1] += s["queries"]
+			q[2] += r.get("queries", 0)
+		nie_class = "builtins.NotImplementedError"
+		nie = (r.get("error") or {}).get("class") == nie_class and (s.get("error") or {}).get("class") != nie_class
+		for counts in (row, crow):
+			counts[0] += 1
+			if outcome(s) == outcome(r):
+				counts[1] += 1
+			else:
+				counts[2] += 1
+				if nie:
+					counts[3] += 1
+		if outcome(s) != outcome(r):
+			diffs.append((s, r))
+	print(f"\n{'name':40} {'calls':>6} {'same':>6} {'differ':>6} {'NIE':>4}")
+	for name, (calls, same, differ, nie) in per.items():
+		print(f"{name:40} {calls:6} {same:6} {differ:6} {nie:4}")
+	print(f"\n{'context':40} {'calls':>6} {'same':>6} {'differ':>6} {'NIE':>4}")
+	for ctx, (calls, same, differ, nie) in per_ctx.items():
+		print(f"{ctx:40} {calls:6} {same:6} {differ:6} {nie:4}")
+	print(f"\nstatements per warm call (after a warm-up call), summed over the corpus")
+	print(f"{'name':40} {'calls':>6} {'stock':>6} {'rfrappe':>7}")
+	for name, (n, sq, rq) in queries.items():
+		if sq or rq:
+			print(f"{name:40} {n:6} {sq:6} {rq:7}")
+	print(f"{'(all others)':40} {sum(v[0] for k, v in queries.items() if not (v[1] or v[2])):6} {0:6} {0:7}")
+	print("\nstatements of a first call in a fresh request (reported, not compared)")
+	print(f"{'call':60} {'stock':>6} {'rfrappe':>7}")
+	for fs, fr in zip(stock["fresh"], rf["fresh"]):
+		print(f"{fs['name'] + '(' + fs['args'] + ')':60} {fs['queries']:6} {fr['queries']:7}")
+	totals = [sum(v[i] for v in per.values()) for i in range(4)]
+	if diffs:
+		print("\ndifferences")
+		for s, r in diffs:
+			print(f"- {s['name']}({s['args']}) [{s['context']}]")
+			print(f"    stock:   {json.dumps(outcome(s), ensure_ascii=False)}")
+			print(f"    rfrappe: {json.dumps(outcome(r), ensure_ascii=False)}")
+	print(f"\ntotal: {len(per)} functions, {totals[0]} calls, {totals[1]} same, {totals[2]} differ, {totals[3]} NotImplementedError; {len(bad_imports)} import failures")
+	with open(os.path.join(a.out, "summary.json"), "w") as f:
+		json.dump({"per_name": per, "per_context": per_ctx, "queries": queries, "fresh": [stock["fresh"], rf["fresh"]], "totals": totals, "import_failures": bad_imports, "deferred": deferred}, f, indent=1)
+	failures += totals[2]
+	sys.exit(1 if failures else 0)
+
+
+main()

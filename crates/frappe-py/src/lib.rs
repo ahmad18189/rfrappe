@@ -15,6 +15,7 @@ use pyo3::create_exception;
 use pyo3::exceptions::{PyNotImplementedError, PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PyTuple};
+use pyo3::IntoPyObjectExt;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -28,6 +29,9 @@ mod query;
 mod serve;
 mod site;
 mod trace;
+mod translate;
+mod utils;
+mod utils_date;
 
 /// `TRANSACTION_DISABLED_MSG` (frappe:frappe/database/database.py:81-83).
 const TRANSACTION_DISABLED_MSG: &str =
@@ -105,6 +109,10 @@ pub(crate) struct Database {
     /// `before_commit`, `after_commit`, `before_rollback`, `after_rollback`
     /// (frappe:frappe/database/database.py:131-134): app callbacks, run by `commit`/`rollback`.
     callbacks: [Py<serve::CallbackManager>; 4],
+    /// `value_cache` (frappe:frappe/database/database.py:127): `get_value(..., cache=True)`
+    /// results of this transaction, keyed by (doctype, name, fieldname, as_dict); emptied by
+    /// commit and rollback (:1244, 1265, 1274, 1279).
+    value_cache: Py<PyDict>,
 }
 
 /// `select connection_id()` on a raw driver connection, outside the transaction rules.
@@ -377,7 +385,14 @@ impl Database {
                 Py::new(py, serve::CallbackManager::new())?,
                 Py::new(py, serve::CallbackManager::new())?,
             ],
+            value_cache: PyDict::new(py).unbind(),
         })
+    }
+
+    /// `value_cache` (database.py:127).
+    #[getter]
+    fn value_cache(&self, py: Python<'_>) -> Py<PyDict> {
+        self.value_cache.clone_ref(py)
     }
 
     /// Whether a connection has been opened yet.
@@ -416,6 +431,7 @@ impl Database {
         } else {
             self.commit_now(py)?;
         }
+        self.value_cache.bind(py).clear();
         self.run_after_transaction_callbacks(py, 1)
     }
 
@@ -468,6 +484,7 @@ impl Database {
             Some(name) => {
                 check_savepoint(name)?;
                 self.execute(py, &format!("rollback to savepoint {name}"), None, false)?;
+                self.value_cache.bind(py).clear();
             }
             None if self.txn_control_raised() => {
                 self.note(|| {
@@ -485,6 +502,7 @@ impl Database {
                     self.execute(py, "rollback", None, false)?;
                     self.execute(py, "start transaction", None, false)?;
                 }
+                self.value_cache.bind(py).clear();
                 self.run_after_transaction_callbacks(py, 3)?;
             }
         }
@@ -554,14 +572,36 @@ impl Database {
         skip_locked: bool,
         wait: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let _ = (ignore, debug, cache);
+        let _ = (ignore, debug);
         if !run || pluck || distinct || skip_locked || !wait {
             return Err(PyNotImplementedError::new_err(
                 "frappe.db.get_value with run, pluck, distinct, skip_locked or wait is not built in RFrappe yet",
             ));
         }
+        // The value cache (database.py:660-661, 726-727): a name given as a string only.
+        let key = match &filters {
+            Some(f) if cache && f.is_instance_of::<pyo3::types::PyString>() => {
+                let field = fieldname
+                    .clone()
+                    .unwrap_or_else(|| "name".into_bound_py_any(py).expect("str"));
+                let key = PyTuple::new(
+                    py,
+                    [
+                        doctype.into_bound_py_any(py)?,
+                        f.clone(),
+                        field,
+                        as_dict.into_bound_py_any(py)?,
+                    ],
+                )?;
+                if let Some(hit) = self.value_cache.bind(py).get_item(&key)? {
+                    return Ok(hit);
+                }
+                Some(key)
+            }
+            _ => None,
+        };
         let ctx = site::Ctx::new(py)?;
-        query::get_value(
+        let out = query::get_value(
             &ctx,
             doctype,
             filters.as_ref(),
@@ -569,7 +609,11 @@ impl Database {
             as_dict,
             for_update,
             order_by.as_deref(),
-        )
+        )?;
+        if let Some(key) = key {
+            self.value_cache.bind(py).set_item(key, &out)?;
+        }
+        Ok(out)
     }
 
     /// `frappe.db.table_exists(doctype)` (database.py:1270-1280).
@@ -726,5 +770,10 @@ fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     jobs::register(module)?;
     trace::register(module)?;
     cache::register(module)?;
+    let utils = PyModule::new(py, "utils")?;
+    utils::register_utils(&utils)?;
+    utils_date::register_dates(&utils)?;
+    module.add_submodule(&utils)?;
+    translate::register(module)?;
     Ok(())
 }
