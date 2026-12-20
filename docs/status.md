@@ -54,7 +54,7 @@ Rust Bench CLI, on 2026-12-19, with its history.
     request cycle and job execution in Rust ([contracts/p3-requests-jobs.md](contracts/p3-requests-jobs.md),
     decision 0005 for the shared Redis cache). `tools/p3-serve` compares two stock and two RFrappe
     tenants with 0 differences ([evidence/p3-r2](../evidence/p3-r2/run.txt)). ARC-01, ARC-03,
-    ARC-04 and ARC-05 are recorded and await sign-off.
+    ARC-04 and ARC-05 passed, signed off by the owner on 2026-12-20 (pair C).
   - ARC-06 (independence) needs the runtime. What RFrappe does not
     build yet on the lifecycle path raises NotImplementedError where stock would act.
   - Pair C, stock `bench new-site` creating a replacement site, needs `frappe.commands` in
