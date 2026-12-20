@@ -1,0 +1,11 @@
+[2026-12-20 13:21:11 +0000] [76572] [INFO] Starting gunicorn 23.0.0
+[2026-12-20 13:21:11 +0000] [76572] [INFO] Listening at: http://127.0.0.1:8131 (76572)
+[2026-12-20 13:21:11 +0000] [76572] [INFO] Using worker: sync
+[2026-12-20 13:21:11 +0000] [76573] [INFO] Booting worker with pid: 76573
+[2026-12-20 13:21:11 +0000] [76574] [INFO] Booting worker with pid: 76574
+[2026-12-20 13:21:14 +0000] [76572] [ERROR] Worker (pid:76574) was sent SIGKILL! Perhaps out of memory?
+[2026-12-20 13:21:14 +0000] [76578] [INFO] Booting worker with pid: 76578
+[2026-12-20 13:21:18 +0000] [76572] [INFO] Handling signal: term
+[2026-12-20 13:21:18 +0000] [76573] [INFO] Worker exiting (pid: 76573)
+[2026-12-20 13:21:18 +0000] [76578] [INFO] Worker exiting (pid: 76578)
+[2026-12-20 13:21:18 +0000] [76572] [INFO] Shutting down: Master

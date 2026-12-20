@@ -1,0 +1,6 @@
+[site] rust:serve::init_request Host="m5b.localhost" X-Frappe-Site-Name=None fixed=None -> site=m5b.localhost by frappe_core::context::request_site; no Python callback (stock frappe:frappe/app.py:191 has no app hook)
+[site] rust:serve::init_request -> py:frappe.init(m5b.localhost, is_request=True): fills frappe.local (stock frappe:frappe/app.py:193, frappe:frappe/__init__.py:144-226)
+[site] rust:serve::init_request -> py:frappe.connect(set_admin_as_user=False): a Database for db qa_m5b that connects on first query (stock frappe:frappe/app.py:202)
+[site] rust:serve::http_request session resumed for user=Guest (sid Guest); no Python callback (stock frappe:frappe/sessions.py:249-283, frappe:frappe/auth.py:126-150)
+[txn] rust:serve::sync_database GET flags.commit=false: the request's terminal commit or rollback; no Python callback besides the Database's before_commit/after_commit managers (stock frappe:frappe/app.py:441-455)
+[txn] rust:Database::execute rollback and chain: ends the transaction, 0 write(s) discarded
