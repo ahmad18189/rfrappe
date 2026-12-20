@@ -60,6 +60,15 @@ impl fmt::Display for TxnError {
 
 impl std::error::Error for TxnError {}
 
+/// Whether `commit`/`rollback` are ignored with stock's warning: `_disable_transaction_control`
+/// is truthy (frappe:frappe/database/database.py:1229-1231), which `Document.hook` raises by one
+/// around each `doc_events` handler and lowers again (frappe:frappe/model/document.py:1970-1977).
+/// Any non-zero depth disables, as Python's truthiness does, so nested handlers stay disabled
+/// until the outermost one returns.
+pub fn transaction_control_disabled(depth: i64) -> bool {
+    depth != 0
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TxnState {
     writes: u64,
@@ -139,6 +148,16 @@ impl TxnState {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn arc04_commit_is_ignored_while_any_doc_events_handler_runs() {
+        assert!(!transaction_control_disabled(0));
+        // a handler, and a handler called from inside another handler
+        assert!(transaction_control_disabled(1));
+        assert!(transaction_control_disabled(2));
+        // stock tests truthiness, so a depth an app drove below zero also disables
+        assert!(transaction_control_disabled(-1));
+    }
+
     use super::*;
 
     #[test]

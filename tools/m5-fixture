@@ -1,0 +1,26 @@
+#!/bin/sh
+# M5 fixture: two stock sites with qa_m5, a role "M5 Clerk" and a user who has it.
+# Usage (dev container): tools/m5-fixture [BENCH]   (default /benches/m5/b)
+# The bench shares /benches/upd/b's frappe checkout and environment. The admin password is read
+# from /benches/.admin-pw and the root password from $DB_ROOT_PASSWORD; neither is printed.
+set -eu
+BENCH=${1:-/benches/m5/b}
+BENCHCLI=/benches/.bench-cli/bin/bench
+HERE=$(cd "$(dirname "$0")/.." && pwd)
+cd "$BENCH"
+rm -rf apps/qa_m5 && cp -r "$HERE/tests/apps/qa_m5" apps/qa_m5
+env/bin/python -m pip install -q --disable-pip-version-check -e apps/qa_m5
+grep -qx qa_m5 sites/apps.txt || printf 'qa_m5\n' >> sites/apps.txt
+for site in m5a.localhost m5b.localhost; do
+	if [ ! -d "sites/$site" ]; then
+		"$BENCHCLI" new-site "$site" --db-root-username root --db-root-password "$DB_ROOT_PASSWORD" \
+			--admin-password "$(cat /benches/.admin-pw)" --db-name "qa_${site%%.*}" > "logs/new-site-$site.log" 2>&1
+	fi
+	"$BENCHCLI" --site "$site" execute frappe.client.insert --kwargs \
+		'{"doc": {"doctype": "Role", "role_name": "M5 Clerk", "desk_access": 1}}' > /dev/null 2>&1 || true
+	"$BENCHCLI" --site "$site" install-app qa_m5 > "logs/install-$site.log" 2>&1 || { tail -20 "logs/install-$site.log"; exit 1; }
+	"$BENCHCLI" --site "$site" execute frappe.client.insert --kwargs \
+		'{"doc": {"doctype": "User", "email": "m5-clerk@example.com", "first_name": "M5 Clerk", "send_welcome_email": 0, "roles": [{"role": "M5 Clerk"}]}}' > /dev/null 2>&1 || true
+	"$BENCHCLI" --site "$site" execute frappe.db.commit > /dev/null 2>&1 || true
+	echo "$site ready"
+done

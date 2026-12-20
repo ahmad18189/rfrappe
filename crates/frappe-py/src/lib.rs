@@ -1,9 +1,8 @@
-//! `frappe._core`: prototype of the Rust core inside a CPython worker.
+//! `frappe._core`: the Rust core inside a CPython worker.
 //!
-//! Scope is the G1 proof (SRS p.31) under decision 0001: a `Database` object
-//! that owns one connection's lease and transaction state, and a document
-//! insert sequenced in Rust that calls Python controller hooks which may
-//! re-enter `frappe` (ARC-01, ARC-04, DBQ-01).
+//! A `Database` object that owns one connection's lease and transaction state (decision 0001,
+//! ARC-01, ARC-04, DBQ-01), and the document lifecycle (decision 0002, M5) in `doc`, `delete`
+//! and `site`.
 //!
 //! Rules this module keeps:
 //! - Importing it does nothing but register types: no socket, thread or runtime.
@@ -11,14 +10,37 @@
 //!   sections that end before any call into the driver or a controller.
 //! - The transitional Python driver does the wire I/O; Rust decides what may be sent.
 
-use frappe_core::txn::{classify, TxnError, TxnState};
+use frappe_core::txn::{classify, QueryKind, TxnError, TxnState};
 use pyo3::create_exception;
-use pyo3::exceptions::{PyRuntimeError, PyValueError};
+use pyo3::exceptions::{PyNotImplementedError, PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PyTuple};
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 
 mod context;
+mod delete;
+mod doc;
+mod pyval;
+mod query;
+mod site;
+
+/// `TRANSACTION_DISABLED_MSG` (frappe:frappe/database/database.py:81-83).
+const TRANSACTION_DISABLED_MSG: &str =
+    "Commit/rollback are disabled during certain events. This command will
+be ignored. Commit/Rollback from here WILL CAUSE very hard to debug problems with atomicity and
+concurrent data update bugs.";
+
+/// Work queued to run after the transaction commits (`frappe.db.after_commit`,
+/// frappe:frappe/database/database.py:132,1245).
+pub(crate) enum AfterCommit {
+    /// `delete_dynamic_links(doctype, name)`: stock enqueues it as a job after the commit
+    /// (frappe:frappe/model/delete_doc.py:209-224). RFrappe has no job queue yet and runs the
+    /// same statements in-process, then commits as the job would
+    /// (frappe:frappe/utils/background_jobs.py:393). The known difference of M5.
+    DeleteDynamicLinks { doctype: String, name: String },
+}
 
 create_exception!(
     _core,
@@ -35,7 +57,7 @@ create_exception!(
 
 /// Raise an exception class that lives in `frappe.exceptions`, so app code
 /// catches the same class object it imported.
-fn frappe_exception<'py, A>(py: Python<'py>, name: &str, args: A) -> PyErr
+pub(crate) fn frappe_exception<'py, A>(py: Python<'py>, name: &str, args: A) -> PyErr
 where
     A: pyo3::call::PyCallArgs<'py>,
 {
@@ -49,7 +71,7 @@ where
     }
 }
 
-fn quote_identifier(name: &str) -> PyResult<String> {
+pub(crate) fn quote_identifier(name: &str) -> PyResult<String> {
     if name.is_empty() || name.contains(['`', '\0']) {
         return Err(PyValueError::new_err(format!(
             "invalid identifier {name:?}"
@@ -79,11 +101,17 @@ struct Link {
 /// Made from a connector, it opens no socket until the first query, as stock's `Database`
 /// connects on first use (frappe:frappe/database/database.py:106-154, :267).
 #[pyclass(frozen, module = "frappe._core")]
-struct Database {
+pub(crate) struct Database {
     link: Mutex<Option<Arc<Link>>>,
     connector: Option<Py<PyAny>>,
     state: Mutex<TxnState>,
     trace: Mutex<Vec<String>>,
+    trace_on: AtomicBool,
+    /// `_disable_transaction_control` (frappe:frappe/database/database.py:138): raised around
+    /// doc_events handlers; while above 0, commit and rollback are refused with a warning.
+    txn_control: AtomicI64,
+    after_commit: Mutex<VecDeque<AfterCommit>>,
+    after_commit_errors: Mutex<Vec<String>>,
 }
 
 /// `select connection_id()` on a raw driver connection, outside the transaction rules.
@@ -145,16 +173,68 @@ impl Database {
         Ok(link)
     }
 
-    fn note(&self, event: String) {
-        self.trace
+    /// Record one step of the ARC-01 trace, when tracing is on.
+    pub(crate) fn note(&self, event: impl FnOnce() -> String) {
+        if self.trace_on.load(Ordering::Relaxed) {
+            let event = event();
+            self.trace
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner())
+                .push(event);
+        }
+    }
+
+    pub(crate) fn add_after_commit(&self, work: AfterCommit) {
+        self.after_commit
             .lock()
             .unwrap_or_else(|poison| poison.into_inner())
-            .push(event);
+            .push_back(work);
+    }
+
+    fn next_after_commit(&self) -> Option<AfterCommit> {
+        self.after_commit
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .pop_front()
+    }
+
+    pub(crate) fn raise_txn_control(&self) {
+        let before = self.txn_control.fetch_add(1, Ordering::SeqCst);
+        self.note(|| {
+            format!(
+                "[txn] rust:Database::raise_txn_control depth {before} -> {}: commit/rollback ignored",
+                before + 1
+            )
+        });
+    }
+
+    pub(crate) fn lower_txn_control(&self) {
+        let before = self.txn_control.fetch_sub(1, Ordering::SeqCst);
+        self.note(|| {
+            format!(
+                "[txn] rust:Database::lower_txn_control depth {before} -> {}",
+                before - 1
+            )
+        });
+    }
+
+    fn txn_control_raised(&self) -> bool {
+        frappe_core::txn::transaction_control_disabled(self.txn_control.load(Ordering::SeqCst))
+    }
+
+    fn warn_disabled(py: Python<'_>) -> PyResult<()> {
+        let category = py.get_type::<pyo3::exceptions::PyUserWarning>();
+        PyErr::warn(
+            py,
+            &category,
+            &std::ffi::CString::new(TRANSACTION_DISABLED_MSG)?,
+            2,
+        )
     }
 
     /// The only path to the wire. Checks process identity and transaction
     /// state first; an error from either means nothing was sent.
-    fn execute<'py>(
+    pub(crate) fn execute<'py>(
         &self,
         py: Python<'py>,
         query: &str,
@@ -171,7 +251,36 @@ impl Database {
                 link.id, link.pid
             )));
         }
-        self.with_state(|state| state.before_query(classify(query)))
+        let kind = classify(query);
+        if !matches!(kind, QueryKind::Other) {
+            let pending = self.with_state(|state| state.writes());
+            self.note(|| {
+                let head: String = query
+                    .split_whitespace()
+                    .take(4)
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                let state = match kind {
+                    QueryKind::Write if pending == 0 => {
+                        "first write: the transaction now has pending writes".to_string()
+                    }
+                    QueryKind::Write => format!("write {} of the transaction", pending + 1),
+                    QueryKind::Commit => format!("ends the transaction, {pending} write(s) kept"),
+                    QueryKind::Rollback if head.to_ascii_lowercase().starts_with("rollback to") => {
+                        "partial rollback to a savepoint".to_string()
+                    }
+                    QueryKind::Rollback => {
+                        format!("ends the transaction, {pending} write(s) discarded")
+                    }
+                    _ if head.to_ascii_lowercase().starts_with("start transaction") => {
+                        "begins the next transaction".to_string()
+                    }
+                    _ => "implicit-commit statement".to_string(),
+                };
+                format!("[txn] rust:Database::execute {head}: {state}")
+            });
+        }
+        self.with_state(|state| state.before_query(kind))
             .map_err(|err| match err {
                 TxnError::ImplicitCommit => {
                     frappe_exception(py, "ImplicitCommitError", (err.to_string(), query))
@@ -188,6 +297,41 @@ impl Database {
         let rows = result?;
         closed?;
         Ok(rows)
+    }
+
+    fn commit_now(&self, py: Python<'_>) -> PyResult<()> {
+        self.execute(py, "commit", None, false)?;
+        self.execute(py, "start transaction", None, false)?;
+        Ok(())
+    }
+
+    /// A failed after-commit job does not fail the caller's commit, which has already happened.
+    /// Stock runs the job in a worker: on failure it rolls back, writes an Error Log and marks
+    /// the job failed (frappe:frappe/utils/background_jobs.py:338-378), and retries a deadlock
+    /// or lock timeout up to five times. RFrappe rolls the job's transaction back, logs the
+    /// error with its traceback on the `frappe` Python logger at ERROR, and keeps it in
+    /// `Database.after_commit_errors`. It writes no Error Log and does not retry.
+    fn contain_after_commit_error(
+        &self,
+        py: Python<'_>,
+        doctype: &str,
+        name: &str,
+        err: PyErr,
+    ) -> PyResult<()> {
+        self.execute(py, "rollback", None, false)?;
+        self.execute(py, "start transaction", None, false)?;
+        let message = format!("after-commit delete_dynamic_links for {doctype} {name} failed");
+        self.note(|| format!("[txn] rust:Database::contain_after_commit_error {message}: {err}"));
+        let kwargs = pyo3::types::PyDict::new(py);
+        kwargs.set_item("exc_info", err.value(py))?;
+        py.import("logging")?
+            .call_method1("getLogger", ("frappe",))?
+            .call_method("error", (message.as_str(),), Some(&kwargs))?;
+        self.after_commit_errors
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .push(format!("{message}: {}", err.value(py).repr()?));
+        Ok(())
     }
 }
 
@@ -250,6 +394,10 @@ impl Database {
             connector,
             state: Mutex::new(TxnState::default()),
             trace: Mutex::new(Vec::new()),
+            trace_on: AtomicBool::new(false),
+            txn_control: AtomicI64::new(0),
+            after_commit: Mutex::new(VecDeque::new()),
+            after_commit_errors: Mutex::new(Vec::new()),
         })
     }
 
@@ -270,26 +418,163 @@ impl Database {
         self.execute(py, query, values, as_dict)
     }
 
-    /// `COMMIT`, then open the next transaction (database.py:1225-1245, non-chained form).
-    fn commit(&self, py: Python<'_>) -> PyResult<()> {
-        self.execute(py, "commit", None, false)?;
-        self.execute(py, "start transaction", None, false)?;
+    /// `COMMIT`, open the next transaction, then run the work queued for after the commit
+    /// (database.py:1225-1245, non-chained form). Refused with stock's warning while the
+    /// transaction-control depth is raised (:1229-1231).
+    pub(crate) fn commit(&self, py: Python<'_>) -> PyResult<()> {
+        if self.txn_control_raised() {
+            self.note(|| {
+                "[txn] rust:Database::commit ignored: transaction control is disabled".into()
+            });
+            return Self::warn_disabled(py);
+        }
+        self.commit_now(py)?;
+        // The work queued for after the commit, one item at a time with no lock held while it
+        // runs (ARC-04), each in a transaction of its own as stock's job is.
+        while let Some(work) = self.next_after_commit() {
+            match work {
+                AfterCommit::DeleteDynamicLinks { doctype, name } => {
+                    self.note(|| {
+                        format!("[txn] rust:Database::commit runs after_commit delete_dynamic_links {doctype} {name}")
+                    });
+                    let done = delete::delete_dynamic_links(py, self, &doctype, &name)
+                        .and_then(|()| self.commit_now(py));
+                    if let Err(err) = done {
+                        self.contain_after_commit_error(py, &doctype, &name, err)?;
+                    }
+                }
+            }
+        }
         Ok(())
     }
 
+    /// The after-commit work that failed since this connection was made (see
+    /// `contain_after_commit_error`).
+    #[getter]
+    fn after_commit_errors(&self) -> Vec<String> {
+        self.after_commit_errors
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .clone()
+    }
+
     #[pyo3(signature = (*, save_point=None))]
-    fn rollback(&self, py: Python<'_>, save_point: Option<&str>) -> PyResult<()> {
+    pub(crate) fn rollback(&self, py: Python<'_>, save_point: Option<&str>) -> PyResult<()> {
         match save_point {
             Some(name) => {
                 check_savepoint(name)?;
                 self.execute(py, &format!("rollback to savepoint {name}"), None, false)?;
             }
+            None if self.txn_control_raised() => {
+                self.note(|| {
+                    "[txn] rust:Database::rollback ignored: transaction control is disabled".into()
+                });
+                return Self::warn_disabled(py);
+            }
             None => {
+                self.after_commit
+                    .lock()
+                    .unwrap_or_else(|poison| poison.into_inner())
+                    .clear();
                 self.execute(py, "rollback", None, false)?;
                 self.execute(py, "start transaction", None, false)?;
             }
         }
         Ok(())
+    }
+
+    #[getter(_disable_transaction_control)]
+    fn get_txn_control(&self) -> i64 {
+        self.txn_control.load(Ordering::SeqCst)
+    }
+
+    #[setter(_disable_transaction_control)]
+    fn set_txn_control(&self, value: i64) {
+        self.txn_control.store(value, Ordering::SeqCst);
+    }
+
+    /// `frappe.db.exists(doctype, name_or_filters)` (database.py:1180-1210): the name, or None.
+    #[pyo3(signature = (doctype, dn=None, cache=false))]
+    fn exists<'py>(
+        &self,
+        py: Python<'py>,
+        doctype: &str,
+        dn: Option<Bound<'py, PyAny>>,
+        cache: bool,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let _ = cache;
+        let ctx = site::Ctx::new(py)?;
+        let filters = match dn {
+            Some(f) => f,
+            None => {
+                return Err(PyNotImplementedError::new_err(
+                    "frappe.db.exists for a Single DocType",
+                ))
+            }
+        };
+        let name = pyo3::types::PyString::new(py, "name").into_any();
+        query::get_value(
+            &ctx,
+            doctype,
+            Some(&filters),
+            Some(&name),
+            false,
+            false,
+            None,
+        )
+    }
+
+    /// `frappe.db.get_value` for plain tables (database.py:465-560).
+    #[pyo3(signature = (doctype, filters=None, fieldname=None, ignore=None, as_dict=false, debug=false,
+        order_by=None, cache=false, for_update=false, *, run=true, pluck=false, distinct=false, skip_locked=false, wait=true))]
+    #[allow(clippy::too_many_arguments)]
+    fn get_value<'py>(
+        &self,
+        py: Python<'py>,
+        doctype: &str,
+        filters: Option<Bound<'py, PyAny>>,
+        fieldname: Option<Bound<'py, PyAny>>,
+        ignore: Option<Bound<'py, PyAny>>,
+        as_dict: bool,
+        debug: bool,
+        order_by: Option<String>,
+        cache: bool,
+        for_update: bool,
+        run: bool,
+        pluck: bool,
+        distinct: bool,
+        skip_locked: bool,
+        wait: bool,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let _ = (ignore, debug, cache);
+        if !run || pluck || distinct || skip_locked || !wait {
+            return Err(PyNotImplementedError::new_err(
+                "frappe.db.get_value with run, pluck, distinct, skip_locked or wait is not built in RFrappe yet",
+            ));
+        }
+        let ctx = site::Ctx::new(py)?;
+        query::get_value(
+            &ctx,
+            doctype,
+            filters.as_ref(),
+            fieldname.as_ref(),
+            as_dict,
+            for_update,
+            order_by.as_deref(),
+        )
+    }
+
+    /// `frappe.db.table_exists(doctype)` (database.py:1270-1280).
+    #[pyo3(signature = (doctype, cached=true))]
+    fn table_exists(&self, py: Python<'_>, doctype: &str, cached: bool) -> PyResult<bool> {
+        let _ = cached;
+        let ctx = site::Ctx::new(py)?;
+        let table = if doctype.starts_with("__") {
+            doctype.to_string()
+        } else {
+            format!("tab{doctype}")
+        };
+        ctx.table_exists(&table)
     }
 
     fn savepoint(&self, py: Python<'_>, save_point: &str) -> PyResult<()> {
@@ -362,10 +647,15 @@ impl Database {
             .unwrap_or_else(|poison| poison.into_inner())
             .clear();
     }
+
+    /// Turn the ARC-01 trace on or off; it starts off, so a long run does not grow it.
+    fn set_trace(&self, on: bool) {
+        self.trace_on.store(on, Ordering::Relaxed);
+    }
 }
 
 /// The `Database` bound to the current Python context (`frappe.local.db`).
-fn current_db<'py>(py: Python<'py>) -> PyResult<Bound<'py, Database>> {
+pub(crate) fn current_db<'py>(py: Python<'py>) -> PyResult<Bound<'py, Database>> {
     let not_connected =
         || PyRuntimeError::new_err("no database in this context; call frappe.connect() first");
     py.import("frappe")?
@@ -376,93 +666,37 @@ fn current_db<'py>(py: Python<'py>) -> PyResult<Bound<'py, Database>> {
         .map_err(|_| not_connected())
 }
 
-fn run_hook(db: &Database, doc: &Bound<'_, PyAny>, doctype: &str, hook: &str) -> PyResult<()> {
-    if doc.hasattr(hook)? {
-        db.note(format!("py:{doctype}.{hook}"));
-        doc.call_method0(hook)?;
-    }
-    Ok(())
-}
-
-/// Whether `err` is MariaDB's duplicate-key error (ER_DUP_ENTRY, 1062) from either driver.
+/// Whether `err` is MariaDB's error `code` from either driver.
 ///
-/// mysqlclient and PyMySQL both expose their `IntegrityError` on the connection (the DB-API
+/// mysqlclient and PyMySQL both expose their error classes on the connection (the DB-API
 /// optional extension), so the class is read from the connection in use rather than from a
 /// named driver.
-fn is_duplicate_entry(py: Python<'_>, db: &Database, err: &PyErr) -> bool {
+pub(crate) fn is_db_error(
+    py: Python<'_>,
+    db: &Database,
+    err: &PyErr,
+    class: &str,
+    code: i64,
+) -> bool {
     let Some(link) = db.current_link() else {
         return false;
     };
-    let integrity = link.handle.bind(py).getattr("IntegrityError");
-    let Ok(integrity) = integrity else {
+    let Ok(cls) = link.handle.bind(py).getattr(class) else {
         return false;
     };
-    err.is_instance(py, &integrity)
+    err.is_instance(py, &cls)
         && err
             .value(py)
             .getattr("args")
             .and_then(|args| args.get_item(0))
-            .and_then(|code| code.extract::<i64>())
-            .is_ok_and(|code| code == 1062)
-}
-
-fn db_insert(py: Python<'_>, db: &Database, doc: &Bound<'_, PyAny>, doctype: &str) -> PyResult<()> {
-    let fields = doc
-        .call_method0("as_dict")?
-        .cast_into::<PyDict>()
-        .map_err(|_| PyValueError::new_err("as_dict() must return a dict"))?;
-    let mut columns = Vec::new();
-    let mut values = Vec::new();
-    for (key, value) in fields.iter() {
-        let key: String = key.extract()?;
-        if key == "doctype" {
-            continue;
-        }
-        columns.push(quote_identifier(&key)?);
-        values.push(value);
-    }
-    let placeholders = vec!["%s"; columns.len()].join(", ");
-    let query = format!(
-        "insert into {} ({}) values ({})",
-        quote_identifier(&format!("tab{doctype}"))?,
-        columns.join(", "),
-        placeholders
-    );
-    let params = PyTuple::new(py, values)?;
-    match db.execute(py, &query, Some(params.as_any()), false) {
-        Ok(_) => Ok(()),
-        Err(err) if is_duplicate_entry(py, db, &err) => {
-            let name = doc.getattr("name")?;
-            Err(frappe_exception(py, "DuplicateEntryError", (doctype, name)))
-        }
-        Err(err) => Err(err),
-    }
-}
-
-/// Insert a document: Rust owns the order of steps, Python owns the hooks.
-/// A hook may call back into `frappe`, including another insert; it sees the
-/// same context and the same open transaction.
-#[pyfunction]
-fn insert_document(py: Python<'_>, doc: &Bound<'_, PyAny>) -> PyResult<()> {
-    let database = current_db(py)?;
-    let db = database.get();
-    let doctype: String = doc.getattr("doctype")?.extract()?;
-
-    db.note(format!("rust:insert_document {doctype}"));
-    run_hook(db, doc, &doctype, "before_insert")?;
-    run_hook(db, doc, &doctype, "validate")?;
-    db.note(format!("rust:db_insert {doctype}"));
-    db_insert(py, db, doc, &doctype)?;
-    run_hook(db, doc, &doctype, "after_insert")?;
-    db.note(format!("rust:insert_document:done {doctype}"));
-    Ok(())
+            .and_then(|c| c.extract::<i64>())
+            .is_ok_and(|c| c == code)
 }
 
 #[pymodule]
 fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     let py = module.py();
     module.add_class::<Database>()?;
-    module.add_function(wrap_pyfunction!(insert_document, module)?)?;
     module.add(
         "InheritedConnectionError",
         py.get_type::<InheritedConnectionError>(),
@@ -476,5 +710,9 @@ fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
         frappe_core::IMPLEMENTATION_VERSION,
     )?;
     context::register(module)?;
+    doc::register(module)?;
+    site::register(module)?;
+    delete::register(module)?;
+    query::register(module)?;
     Ok(())
 }

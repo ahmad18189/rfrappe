@@ -26,7 +26,14 @@ def parent(name="P-1", title="  first  "):
 
 
 def child(name, parent_name, note="n"):
-	return frappe.get_doc({"doctype": "Probe Child", "name": name, "parent": parent_name, "note": note})
+	return frappe.get_doc(
+		{"doctype": "Probe Child", "name": name, "parent": parent_name, "parenttype": "Probe Parent", "note": note}
+	)
+
+
+def use_controller(cls):
+	"""Make `cls` the controller of Probe Parent, where stock keeps controllers: per site."""
+	frappe.controllers.setdefault(frappe.local.site, {})["Probe Parent"] = cls
 
 
 def test_reentrant_save_runs_in_one_transaction(ctx, observer):
@@ -43,7 +50,7 @@ def test_reentrant_save_runs_in_one_transaction(ctx, observer):
 			seen["site"] = frappe.local.site
 			child(self.name + "-child", self.name).insert()
 
-	frappe.controllers["Probe Parent"] = ProbeParent
+	use_controller(ProbeParent)
 	outer_connection = frappe.db.connection_id
 
 	parent().insert()
@@ -69,20 +76,23 @@ def test_save_trace_names_each_owner(ctx):
 		def after_insert(self):
 			child(self.name + "-child", self.name).insert()
 
-	frappe.controllers["Probe Parent"] = ProbeParent
+	use_controller(ProbeParent)
 	frappe.db.clear_trace()
+	frappe.db.set_trace(True)
 	parent().insert()
+	frappe.db.set_trace(False)
+	trace = frappe.db.trace()
 
-	assert frappe.db.trace() == [
-		"rust:insert_document Probe Parent",
-		"py:Probe Parent.validate",
-		"rust:db_insert Probe Parent",
-		"py:Probe Parent.after_insert",
-		"rust:insert_document Probe Child",
-		"rust:db_insert Probe Child",
-		"rust:insert_document:done Probe Child",
-		"rust:insert_document:done Probe Parent",
+	assert min(i for i, line in enumerate(trace) if line.startswith(f"[site] rust:site::Ctx::new site={ctx.name} ")) < min(
+		i for i, line in enumerate(trace) if line.startswith("[sequence]")
+	)
+	assert [line for line in trace if "(controller)" in line or line.startswith("[sequence] rust:doc::db_insert")] == [
+		"[sequence] rust:doc::run_method -> py:Probe Parent.validate (controller)",
+		"[sequence] rust:doc::db_insert Probe Parent",
+		"[sequence] rust:doc::run_method -> py:Probe Parent.after_insert (controller)",
+		"[sequence] rust:doc::db_insert Probe Child",
 	]
+	assert {line.split("]")[0] + "]" for line in trace} == {"[site]", "[meta]", "[sequence]", "[txn]", "[perm]"}
 
 
 def test_python_and_rust_paths_share_one_connection(ctx, observer):
@@ -103,7 +113,7 @@ def test_hook_failure_keeps_exception_class_and_leaves_nothing_visible(ctx, obse
 			child(self.name + "-child", self.name).insert()
 			raise HookFailed("after child write")
 
-	frappe.controllers["Probe Parent"] = ProbeParent
+	use_controller(ProbeParent)
 
 	with pytest.raises(HookFailed):
 		parent().insert()
@@ -122,8 +132,10 @@ def test_duplicate_insert_raises_catchable_exception_and_connection_survives(ctx
 	with pytest.raises(frappe.DuplicateEntryError) as raised:
 		parent().insert()
 
-	assert raised.value.args == ("Probe Parent", "P-1")
-	assert isinstance(raised.value, NameError)
+	doctype, name, cause = raised.value.args
+	assert (doctype, name) == ("Probe Parent", "P-1")
+	assert cause.args[0] == 1062
+	assert isinstance(raised.value, frappe.NameError)  # frappe's own, not the builtin
 	assert frappe.db.sql("select 1") == ((1,),)
 
 
@@ -257,3 +269,42 @@ def test_connection_is_not_used_across_fork(ctx):
 	assert verdict == b"refused"
 	assert frappe.db.sql("select count(*) from `tabProbe Parent`") == ((1,),)
 	assert frappe.db.transaction_writes == 1
+
+
+def test_after_commit_job_failure_does_not_fail_the_commit(ctx, observer, caplog):
+	"""ARC-05 / known difference: delete_dynamic_links runs after the commit, in its own
+	transaction; when it fails, the caller's commit stands, the job's writes are rolled back and
+	the error is logged (stock: a failed RQ job, frappe:frappe/utils/background_jobs.py:338-378)."""
+
+	class ProbeParent(Document):
+		no_feed_on_delete = True  # the delete feed (a Comment insert) is not built
+
+	use_controller(ProbeParent)
+	parent("to-delete").insert()
+	frappe.db.commit()
+	frappe.delete_doc("Probe Parent", "to-delete")
+	observer.query("rename table `tabToDo` to `tabToDo_away`")
+	try:
+		with caplog.at_level("ERROR", logger="frappe"):
+			frappe.db.commit()
+	finally:
+		observer.query("rename table `tabToDo_away` to `tabToDo`")
+
+	assert observer.count("tabProbe Parent") == 0
+	assert observer.query("select deleted_name from `tabDeleted Document`") == (("to-delete",),)
+	assert len(frappe.db.after_commit_errors) == 1
+	assert "delete_dynamic_links for Probe Parent to-delete failed" in frappe.db.after_commit_errors[0]
+	assert "delete_dynamic_links for Probe Parent to-delete failed" in caplog.text
+	assert frappe.db.transaction_writes == 0
+	observer.query("delete from `tabDeleted Document`")
+
+
+def test_lifecycle_refuses_a_context_without_a_site(ctx):
+	"""ARC-01 site binding: no silent fallback to an empty site."""
+	site = frappe.local.site
+	frappe.local.site = None
+	try:
+		with pytest.raises(RuntimeError, match="frappe.local.site is not set"):
+			parent().insert()
+	finally:
+		frappe.local.site = site

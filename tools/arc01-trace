@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""ARC-01: the owner of each step of one save, as RFrappe's Database trace records it.
+
+Usage (dev container, after tools/m5-fixture, with RFrappe's interpreter):
+  cd /benches/m5/b/sites && PYTHONPATH=/benches/m5/b/apps/qa_m5 \
+      /target/rfrappe/venv/bin/python /rfrappe/tools/arc01-trace [--site m5b.localhost]
+
+As the clerk (m5-clerk@example.com) it inserts and commits an M5 Order, turns the trace on,
+saves the order with a changed amount (a transaction of its own) and rolls the save back with
+the trace still on, then prints it. The committed order is removed afterwards with plain SQL. Each line is tagged with the
+responsibility it belongs to: [site] site binding, [meta] metadata lookup, [sequence] operation
+sequencing, [txn] transaction state, [perm] permission decisions; `rust:` names the owning Rust
+function and `py:` the Python callback it made. This shows RFrappe's own ownership; it is not a
+comparison with stock (SRS QA-04). Exit 1 if a responsibility has no line.
+"""
+
+import argparse
+import sys
+
+import frappe
+
+RESPONSIBILITIES = ("site", "meta", "sequence", "txn", "perm")
+CLERK = "m5-clerk@example.com"
+
+
+def main():
+	p = argparse.ArgumentParser()
+	p.add_argument("--site", default="m5b.localhost")
+	a = p.parse_args()
+	frappe.init(a.site, sites_path=".")
+	frappe.connect()
+	try:
+		frappe.set_user(CLERK)
+		doc = frappe.get_doc(
+			{
+				"doctype": "M5 Order",
+				"title": "ARC-01 trace",
+				"party": "Administrator",
+				"amount": 5,
+				"items": [{"item": "a", "qty": 1}],
+			}
+		).insert()
+		frappe.db.commit()
+		doc.amount = 6
+		frappe.db.clear_trace()
+		frappe.db.set_trace(True)
+		doc.save()
+	finally:
+		frappe.db.rollback()
+		frappe.db.set_trace(False)
+		trace = frappe.db.trace()
+		frappe.db.sql("delete from `tabM5 Order Item` where parent=%s", ("ARC-01 trace",))
+		frappe.db.sql("delete from `tabM5 Order` where name=%s", ("ARC-01 trace",))
+		frappe.db.commit()
+		frappe.destroy()
+	print(f"ARC-01 trace: one save of M5 Order as {CLERK} on {a.site} (rolled back)\n")
+	print("\n".join(trace))
+	missing = [r for r in RESPONSIBILITIES if not any(line.startswith(f"[{r}]") for line in trace)]
+	print()
+	for r in RESPONSIBILITIES:
+		print(f"{r:9} {sum(1 for line in trace if line.startswith(f'[{r}]')):3} lines")
+	if missing:
+		print("missing: " + ", ".join(missing))
+	sys.exit(1 if missing else 0)
+
+
+if __name__ == "__main__":
+	main()

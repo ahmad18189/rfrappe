@@ -1,0 +1,451 @@
+//! A DocType's metadata built from its stored rows (ARC-01 metadata lookup, M5).
+//!
+//! Stock builds `Meta` from `tabDocType` and its child tables, DocFields ordered by `idx`
+//! (`frappe:frappe/model/meta.py:68-89,145-181`). The PyO3 layer reads the rows; this module turns
+//! them into the field lists the lifecycle needs. Custom Fields and Property Setters are not
+//! applied here: the loader refuses a DocType that has any (fail visibly), and Custom DocPerm
+//! rows replace DocPerm rows when there are any (`frappe:frappe/model/meta.py:638-650`).
+
+use crate::schema::type_map;
+use crate::value::Val;
+use serde_json::{Map, Value};
+use std::collections::BTreeMap;
+
+/// `frappe:frappe/model/__init__.py:4-41`.
+pub const DATA_FIELDTYPES: &[&str] = &[
+    "Currency",
+    "Int",
+    "Long Int",
+    "Float",
+    "Percent",
+    "Check",
+    "Small Text",
+    "Long Text",
+    "Code",
+    "Text Editor",
+    "Markdown Editor",
+    "HTML Editor",
+    "Date",
+    "Datetime",
+    "Time",
+    "Text",
+    "Data",
+    "Link",
+    "Dynamic Link",
+    "Password",
+    "Select",
+    "Rating",
+    "Read Only",
+    "Attach",
+    "Attach Image",
+    "Signature",
+    "Color",
+    "Barcode",
+    "Geolocation",
+    "Duration",
+    "Icon",
+    "Phone",
+    "Autocomplete",
+    "JSON",
+];
+/// `Meta.default_fields = list(default_fields)[1:]` (`frappe:frappe/model/meta.py:128`).
+pub const DEFAULT_FIELDS: &[&str] = &[
+    "name",
+    "owner",
+    "creation",
+    "modified",
+    "modified_by",
+    "docstatus",
+    "idx",
+];
+pub const CHILD_TABLE_FIELDS: &[&str] = &["parent", "parentfield", "parenttype"];
+/// `frappe:frappe/model/__init__.py` `optional_fields`.
+pub const OPTIONAL_FIELDS: &[&str] = &["_user_tags", "_assign", "_liked_by", "_seen"];
+pub const TABLE_FIELDTYPES: &[&str] = &["Table", "Table MultiSelect"];
+pub const FLOAT_LIKE: &[&str] = &["Float", "Currency", "Percent"];
+pub const DATETIME_FIELDS: &[&str] = &["Datetime", "Date", "Time"];
+pub const NO_VALUE_FIELDS: &[&str] = &crate::schema::NO_VALUE_FIELDS;
+
+fn text(row: &Map<String, Value>, key: &str) -> Option<String> {
+    match row.get(key)? {
+        Value::Null => None,
+        Value::String(s) if s.is_empty() => None,
+        Value::String(s) => Some(s.clone()),
+        Value::Number(n) => Some(n.to_string()),
+        Value::Bool(b) => Some((*b as i64).to_string()),
+        other => Some(other.to_string()),
+    }
+}
+
+fn int(row: &Map<String, Value>, key: &str) -> i64 {
+    crate::schema::cint(row.get(key))
+}
+
+/// One DocField, with the properties the lifecycle reads.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DocField {
+    pub fieldname: String,
+    pub fieldtype: String,
+    pub label: Option<String>,
+    pub options: Option<String>,
+    pub default: Option<String>,
+    pub reqd: bool,
+    pub unique: bool,
+    pub non_negative: bool,
+    pub not_nullable: bool,
+    pub length: i64,
+    pub allow_on_submit: bool,
+    pub set_only_once: bool,
+    pub permlevel: i64,
+    pub is_virtual: bool,
+    pub fetch_from: Option<String>,
+    pub in_global_search: bool,
+    pub ignore_xss_filter: bool,
+    pub oldfieldtype: Option<String>,
+    pub mask: bool,
+}
+
+impl DocField {
+    pub fn from_row(row: &Map<String, Value>) -> Self {
+        DocField {
+            fieldname: text(row, "fieldname").unwrap_or_default(),
+            fieldtype: text(row, "fieldtype").unwrap_or_else(|| "Data".into()),
+            label: text(row, "label"),
+            options: text(row, "options"),
+            default: text(row, "default"),
+            reqd: int(row, "reqd") != 0,
+            unique: int(row, "unique") != 0,
+            non_negative: int(row, "non_negative") != 0,
+            not_nullable: int(row, "not_nullable") != 0,
+            length: int(row, "length"),
+            allow_on_submit: int(row, "allow_on_submit") != 0,
+            set_only_once: int(row, "set_only_once") != 0,
+            permlevel: int(row, "permlevel"),
+            is_virtual: int(row, "is_virtual") != 0,
+            fetch_from: text(row, "fetch_from"),
+            in_global_search: int(row, "in_global_search") != 0,
+            ignore_xss_filter: int(row, "ignore_xss_filter") != 0,
+            oldfieldtype: text(row, "oldfieldtype"),
+            mask: int(row, "mask") != 0,
+        }
+    }
+
+    /// `_(df.label, context=df.parent)`; translation is the identity for English.
+    pub fn label(&self) -> &str {
+        self.label.as_deref().unwrap_or("")
+    }
+
+    pub fn is_table(&self) -> bool {
+        TABLE_FIELDTYPES.contains(&self.fieldtype.as_str())
+    }
+
+    pub fn is_data(&self) -> bool {
+        DATA_FIELDTYPES.contains(&self.fieldtype.as_str())
+    }
+}
+
+/// One DocPerm (or Custom DocPerm) row.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DocPerm {
+    pub role: String,
+    pub permlevel: i64,
+    pub if_owner: bool,
+    /// Every right column of the row (`read`, `write`, ...), as stored.
+    pub rights: BTreeMap<String, bool>,
+}
+
+impl DocPerm {
+    pub fn from_row(row: &Map<String, Value>) -> Self {
+        let rights = crate::perm::STD_RIGHTS
+            .iter()
+            .map(|r| (r.to_string(), int(row, r) != 0))
+            .collect();
+        DocPerm {
+            role: text(row, "role").unwrap_or_default(),
+            permlevel: int(row, "permlevel"),
+            if_owner: int(row, "if_owner") != 0,
+            rights,
+        }
+    }
+
+    pub fn has(&self, right: &str) -> bool {
+        self.rights.get(right).copied().unwrap_or(false)
+    }
+}
+
+/// A DocType's metadata.
+#[derive(Clone, Debug, Default)]
+pub struct DocMeta {
+    pub name: String,
+    pub module: String,
+    pub custom: bool,
+    pub istable: bool,
+    pub issingle: bool,
+    pub is_virtual: bool,
+    pub is_submittable: bool,
+    pub is_tree: bool,
+    pub allow_import: bool,
+    pub autoname: String,
+    pub track_changes: bool,
+    pub track_seen: bool,
+    pub title_field: Option<String>,
+    pub show_name_in_global_search: bool,
+    pub enable_upload_first_workflow: bool,
+    pub fields: Vec<DocField>,
+    pub permissions: Vec<DocPerm>,
+    /// The `tabDocType` row as stored, for `frappe.get_meta(...).get(key)`.
+    pub row: Map<String, Value>,
+}
+
+impl DocMeta {
+    /// Build from the DocType row, its DocField rows in `idx` order and its permission rows.
+    pub fn from_rows(
+        doctype: &Map<String, Value>,
+        fields: &[Map<String, Value>],
+        permissions: &[Map<String, Value>],
+    ) -> Self {
+        DocMeta {
+            name: text(doctype, "name").unwrap_or_default(),
+            module: text(doctype, "module").unwrap_or_default(),
+            custom: int(doctype, "custom") != 0,
+            istable: int(doctype, "istable") != 0,
+            issingle: int(doctype, "issingle") != 0,
+            is_virtual: int(doctype, "is_virtual") != 0,
+            is_submittable: int(doctype, "is_submittable") != 0,
+            is_tree: int(doctype, "is_tree") != 0,
+            allow_import: int(doctype, "allow_import") != 0,
+            autoname: text(doctype, "autoname").unwrap_or_default(),
+            track_changes: int(doctype, "track_changes") != 0,
+            track_seen: int(doctype, "track_seen") != 0,
+            title_field: text(doctype, "title_field"),
+            show_name_in_global_search: int(doctype, "show_name_in_global_search") != 0,
+            enable_upload_first_workflow: int(doctype, "enable_upload_first_workflow") != 0,
+            fields: fields.iter().map(DocField::from_row).collect(),
+            permissions: permissions.iter().map(DocPerm::from_row).collect(),
+            row: doctype.clone(),
+        }
+    }
+
+    pub fn field(&self, fieldname: &str) -> Option<&DocField> {
+        self.fields.iter().find(|f| f.fieldname == fieldname)
+    }
+
+    fn of_type<'a>(&'a self, types: &'a [&str]) -> impl Iterator<Item = &'a DocField> + 'a {
+        self.fields
+            .iter()
+            .filter(move |f| types.contains(&f.fieldtype.as_str()))
+    }
+
+    /// `Meta._valid_fields` (`frappe:frappe/model/meta.py:278-289`).
+    pub fn valid_fields(&self) -> Vec<String> {
+        let mut out: Vec<String> = DEFAULT_FIELDS.iter().map(|s| s.to_string()).collect();
+        out.extend(
+            self.fields
+                .iter()
+                .filter(|f| f.is_data())
+                .map(|f| f.fieldname.clone()),
+        );
+        if self.istable {
+            out.extend(CHILD_TABLE_FIELDS.iter().map(|s| s.to_string()));
+        }
+        out
+    }
+
+    /// `get_table_fields(include_computed)` (`frappe:frappe/model/meta.py:244-245,519-530`).
+    pub fn table_fields(&self, include_computed: bool) -> Vec<&DocField> {
+        self.of_type(TABLE_FIELDTYPES)
+            .filter(|f| include_computed || !f.is_virtual)
+            .collect()
+    }
+
+    /// `_link_fields_to_validate`: Link fields whose options are not `[Select]`, then Dynamic
+    /// Links (`frappe:frappe/model/meta.py:183-184,217-218,361-362`).
+    pub fn link_fields_to_validate(&self) -> Vec<&DocField> {
+        let mut out: Vec<&DocField> = self
+            .of_type(&["Link"])
+            .filter(|f| f.options.as_deref() != Some("[Select]"))
+            .collect();
+        out.extend(self.of_type(&["Dynamic Link"]));
+        out
+    }
+
+    /// Fields whose value is fetched through a link (`fetch_from` set).
+    pub fn fetch_from_fields(&self) -> Vec<&DocField> {
+        self.fields
+            .iter()
+            .filter(|f| f.fetch_from.is_some())
+            .collect()
+    }
+
+    /// `high_permlevel_fields` (`frappe:frappe/model/meta.py:684-686`).
+    pub fn high_permlevel_fields(&self) -> Vec<&DocField> {
+        self.fields.iter().filter(|f| f.permlevel > 0).collect()
+    }
+
+    /// `get_global_search_fields` (`frappe:frappe/model/meta.py:247-253`): whether there is any.
+    pub fn has_global_search_fields(&self) -> bool {
+        self.show_name_in_global_search
+            || self
+                .fields
+                .iter()
+                .any(|f| f.in_global_search && !NO_VALUE_FIELDS.contains(&f.fieldtype.as_str()))
+    }
+
+    pub fn attach_fields(&self) -> Vec<&DocField> {
+        self.of_type(&["Attach", "Attach Image"]).collect()
+    }
+
+    pub fn fields_of_type(&self, fieldtype: &str) -> Vec<&DocField> {
+        self.fields
+            .iter()
+            .filter(|f| f.fieldtype == fieldtype)
+            .collect()
+    }
+
+    /// `get_set_only_once_fields`: the DocType's own, then `creation` and `owner`
+    /// (`frappe:frappe/model/meta.py:140-143,229-241`).
+    pub fn set_only_once_fields(&self) -> Vec<DocField> {
+        let mut out: Vec<DocField> = self
+            .fields
+            .iter()
+            .filter(|f| f.set_only_once)
+            .cloned()
+            .collect();
+        for (fieldname, fieldtype) in [("creation", "Datetime"), ("owner", "Data")] {
+            if !out.iter().any(|f| f.fieldname == fieldname) {
+                out.push(DocField {
+                    fieldname: fieldname.into(),
+                    fieldtype: fieldtype.into(),
+                    ..Default::default()
+                });
+            }
+        }
+        out
+    }
+
+    /// `get_label` (`frappe:frappe/model/meta.py:301-309`).
+    pub fn label(&self, fieldname: &str) -> String {
+        if let Some(df) = self.field(fieldname) {
+            return df.label.clone().unwrap_or_default();
+        }
+        match fieldname {
+            "name" => "ID",
+            "owner" => "Created By",
+            "creation" => "Created On",
+            "modified" => "Last Updated On",
+            "modified_by" => "Last Updated By",
+            "idx" => "Index",
+            "docstatus" => "Document Status",
+            _ => "No Label",
+        }
+        .into()
+    }
+
+    /// The column type and length `_validate_length` checks against
+    /// (`frappe:frappe/model/document.py:3332-3365`).
+    pub fn column_type(fieldtype: &str) -> Option<(&'static str, &'static str)> {
+        type_map(fieldtype)
+    }
+}
+
+/// Values of one document as the kernels read them: `get(fieldname)`.
+pub trait Values {
+    fn get(&self, fieldname: &str) -> Val;
+}
+
+impl Values for BTreeMap<String, Val> {
+    fn get(&self, fieldname: &str) -> Val {
+        BTreeMap::get(self, fieldname).cloned().unwrap_or(Val::Null)
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use serde_json::json;
+
+    pub fn m5_order() -> DocMeta {
+        let dt = json!({"name": "M5 Order", "module": "QA M5", "autoname": "field:title",
+            "is_submittable": 1});
+        let fields = [
+            json!({"fieldname": "title", "fieldtype": "Data", "label": "Title", "reqd": 1, "unique": 1}),
+            json!({"fieldname": "party", "fieldtype": "Link", "label": "Party", "options": "User"}),
+            json!({"fieldname": "amount", "fieldtype": "Int", "label": "Amount", "non_negative": 1}),
+            json!({"fieldname": "items", "fieldtype": "Table", "label": "Items", "options": "M5 Order Item"}),
+            json!({"fieldname": "amended_from", "fieldtype": "Link", "label": "Amended From",
+                "options": "M5 Order", "no_copy": 1, "read_only": 1}),
+        ];
+        let perms = [
+            json!({"role": "M5 Clerk", "read": 1, "write": 1, "create": 1, "submit": 1,
+            "cancel": 1, "delete": 1}),
+        ];
+        let obj = |v: &Value| v.as_object().unwrap().clone();
+        DocMeta::from_rows(
+            &obj(&dt),
+            &fields.iter().map(obj).collect::<Vec<_>>(),
+            &perms.iter().map(obj).collect::<Vec<_>>(),
+        )
+    }
+
+    pub fn m5_item() -> DocMeta {
+        let dt =
+            json!({"name": "M5 Order Item", "module": "QA M5", "autoname": "hash", "istable": 1});
+        let fields = [
+            json!({"fieldname": "item", "fieldtype": "Data", "label": "Item", "reqd": 1}),
+            json!({"fieldname": "qty", "fieldtype": "Int", "label": "Qty"}),
+        ];
+        let obj = |v: &Value| v.as_object().unwrap().clone();
+        DocMeta::from_rows(&obj(&dt), &fields.iter().map(obj).collect::<Vec<_>>(), &[])
+    }
+
+    #[test]
+    fn doc_valid_fields_are_default_then_data_then_parent_links() {
+        assert_eq!(
+            m5_order().valid_fields(),
+            [
+                "name",
+                "owner",
+                "creation",
+                "modified",
+                "modified_by",
+                "docstatus",
+                "idx",
+                "title",
+                "party",
+                "amount",
+                "amended_from"
+            ]
+        );
+        let item = m5_item().valid_fields();
+        assert_eq!(
+            &item[7..],
+            ["item", "qty", "parent", "parentfield", "parenttype"]
+        );
+    }
+
+    #[test]
+    fn doc_meta_field_lists() {
+        let meta = m5_order();
+        assert_eq!(
+            meta.table_fields(false)[0].options.as_deref(),
+            Some("M5 Order Item")
+        );
+        let links: Vec<_> = meta
+            .link_fields_to_validate()
+            .iter()
+            .map(|f| f.fieldname.clone())
+            .collect();
+        assert_eq!(links, ["party", "amended_from"]);
+        assert!(meta.high_permlevel_fields().is_empty());
+        assert!(!meta.has_global_search_fields());
+        assert_eq!(meta.label("amount"), "Amount");
+        assert_eq!(meta.label("owner"), "Created By");
+        let once: Vec<_> = meta
+            .set_only_once_fields()
+            .into_iter()
+            .map(|f| f.fieldname)
+            .collect();
+        assert_eq!(once, ["creation", "owner"]);
+        assert!(meta.permissions[0].has("submit"));
+    }
+}

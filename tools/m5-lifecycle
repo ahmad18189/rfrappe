@@ -1,0 +1,284 @@
+#!/usr/bin/env python3
+"""M5: one DocType's lifecycle under stock Frappe and RFrappe, compared (ARC-01, ARC-04, ARC-05).
+
+Usage (dev container, after tools/m5-fixture):
+  tools/m5-lifecycle --bench /benches/m5/b --stock-python /benches/m5/b/env/bin/python \
+      --rfrappe-python /target/rfrappe/venv/bin/python --out DIR
+
+Runs tools/m5_probe.py on m5a.localhost with stock Frappe and on m5b.localhost with RFrappe
+(both sites built by stock `bench new-site` and `install-app qa_m5`). MariaDB's general log is
+on while each runs; the statements of the probe's connection are cut into steps at its markers.
+Per step it compares: the hooks and step overrides called, in order; the exception class, its
+bases and its message; the message log; the warnings; the result; the rows of the qa_m5 tables;
+and the database writes, locking reads and transaction control, by kind and table, in order.
+Deleted Document rows are compared whole, `data` included. Reads without a lock are not
+compared: stock makes cache reads RFrappe does not. Timestamps, hash names, msgprint's random
+exception ids and the site's name are normalised by the probe; nothing else is.
+
+Provider identity (QA-04): the stock run must have imported Frappe from /benches/upd/b/apps/frappe
+with no `frappe._core`, the RFrappe run RFrappe (`build_info()["implementation"] == "RFrappe"`);
+both are printed.
+
+Statement order: mysql.general_log has no id column. With log_output=TABLE it is a CSV table, whose
+rows are read back in the order they were written, so the statements are read without ORDER BY
+(file order); the tool checks the engine is CSV and that event_time never decreases in that
+order, and stops otherwise.
+
+One difference is known and checked rather than compared: stock enqueues `delete_dynamic_links`
+as a background job after the commit of a delete (frappe:frappe/model/delete_doc.py:209-224);
+RFrappe runs the same statements in-process right after that commit. For a step whose stock
+statements end in a commit, RFrappe's statements after it are listed apart and must be exactly
+one block of the `delete_dynamic_links` statements (frappe:frappe/model/delete_doc.py:542-558)
+plus a commit for each Deleted Document the step inserted.
+
+Writes DIR/stock.json, DIR/rfrappe.json (each with its statements) and DIR/summary.txt. Exit 0
+when every step is the same.
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PROBE = os.path.join(HERE, "m5_probe.py")
+
+
+def root_connection():
+	import pymysql
+
+	return pymysql.connect(
+		host=os.environ.get("DB_HOST", "mariadb"), user="root", password=os.environ["DB_ROOT_PASSWORD"], autocommit=True
+	)
+
+
+TABLE = re.compile(r"(?:into|update|from)\s+(`[^`]+`|[A-Za-z0-9_]+)", re.I)
+
+
+def classify(sql):
+	"""(kind, table) for the statements compared; None for the rest."""
+	s = " ".join(sql.split())
+	low = s.lower()
+	if low in ("commit", "rollback") or low.startswith(("savepoint", "release savepoint", "rollback to")):
+		return (low.split()[0] if not low.startswith("rollback to") else "rollback to savepoint", "")
+	if low.startswith("start transaction") or low.startswith("begin"):
+		return None
+	m = TABLE.search(s)
+	table = m.group(1).strip("`") if m else "?"
+	if low.startswith("insert"):
+		return ("insert", table)
+	if low.startswith("update"):
+		return ("update", table)
+	if low.startswith("delete"):
+		return ("delete", table)
+	if low.startswith("select") and re.search(r"\bfor update\b", low):
+		return ("select for update", table)
+	return None
+
+
+def statements(root, thread_id):
+	cur = root.cursor()
+	cur.execute("select engine from information_schema.tables where table_schema='mysql' and table_name='general_log'")
+	engine = cur.fetchone()[0]
+	if engine != "CSV":
+		sys.exit(f"m5-lifecycle: mysql.general_log is {engine}, not CSV; its read order is not the write order")
+	cur.execute(
+		"select event_time, argument from mysql.general_log where thread_id=%s and command_type='Query'",
+		(thread_id,),
+	)
+	out, last = [], None
+	for when, arg in cur.fetchall():
+		if last is not None and when < last:
+			sys.exit("m5-lifecycle: general_log file order is not event_time order; statement order unreliable")
+		last = when
+		out.append(arg.decode("utf-8", "replace") if isinstance(arg, (bytes, bytearray)) else arg)
+	return out
+
+
+def by_step(sqls):
+	steps, current, active = {}, [], None
+	for sql in sqls:
+		m = re.search(r"qa-m5-step:([0-9]+)(:end)?", sql)
+		if m:
+			if m.group(2):
+				steps[int(m.group(1))] = current
+				active, current = None, []
+			else:
+				active, current = int(m.group(1)), []
+			continue
+		if active is not None:
+			current.append(sql)
+	return steps
+
+
+def run(root, python, site, bench, out_file, extra_env):
+	cur = root.cursor()
+	cur.execute("set global general_log = 0")
+	cur.execute("truncate table mysql.general_log")
+	cur.execute("set global log_output = 'TABLE'")
+	cur.execute("set global general_log = 1")
+	try:
+		env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "VIRTUAL_ENV")} | extra_env
+		proc = subprocess.run(
+			[python, PROBE, site, out_file], cwd=os.path.join(bench, "sites"), env=env,
+			capture_output=True, text=True,
+		)
+	finally:
+		cur.execute("set global general_log = 0")
+	if proc.returncode:
+		sys.exit(f"m5-lifecycle: the probe failed on {site} with {python}:\n{proc.stderr[-4000:]}")
+	with open(out_file) as f:
+		data = json.load(f)
+	cut = by_step(statements(root, data["connection_id"]))
+	for i, s in enumerate(data["steps"], 1):
+		sqls = cut.get(i, [])
+		kept = [(sql, c) for sql, c in zip(sqls, map(classify, sqls)) if c]
+		s["statements"] = sqls
+		s["compared_statements"] = [list(c) for _, c in kept]
+		s["compared_sql"] = [sql for sql, _ in kept]
+	with open(out_file, "w") as f:
+		json.dump(data, f, indent=1, default=str)
+	return data
+
+
+def differences(a, b, path=""):
+	if type(a) is not type(b):
+		return [f"{path}: {json.dumps(a, default=str)[:200]} != {json.dumps(b, default=str)[:200]}"]
+	if isinstance(a, dict):
+		out = []
+		for k in sorted(set(a) | set(b), key=str):
+			if k not in a or k not in b:
+				out.append(f"{path}.{k}: {'missing' if k not in a else json.dumps(a[k], default=str)[:160]} != {'missing' if k not in b else json.dumps(b[k], default=str)[:160]}")
+			else:
+				out += differences(a[k], b[k], f"{path}.{k}")
+		return out
+	if isinstance(a, list):
+		if len(a) != len(b):
+			first = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+			return [f"{path}: {len(a)} items != {len(b)} items, first difference at {first}: "
+				f"{json.dumps(a[first:first + 3], default=str)[:300]} != {json.dumps(b[first:first + 3], default=str)[:300]}"]
+		out = []
+		for i, (x, y) in enumerate(zip(a, b)):
+			out += differences(x, y, f"{path}[{i}]")
+		return out
+	return [] if a == b else [f"{path}: {json.dumps(a, default=str)[:200]} != {json.dumps(b, default=str)[:200]}"]
+
+
+COMPARED = ("events", "error", "messages", "warnings", "result", "finish", "rows", "compared_statements")
+
+# frappe:frappe/model/delete_doc.py:542-558, in order, then the commit that ends the job.
+DELETE_DYNAMIC_LINKS = [
+	["delete", "tabSubmission Queue"],
+	["delete", "tabToDo"],
+	["delete", "tabEmail Unsubscribe"],
+	["delete", "tabDocShare"],
+	["delete", "tabVersion"],
+	["delete", "tabComment"],
+	["delete", "tabView Log"],
+	["delete", "tabDocument Follow"],
+	["delete", "tabNotification Log"],
+	["delete", "tabCommunication Link"],
+	["update", "tabCommunication"],
+	["update", "tabActivity Log"],
+	["update", "tabActivity Log"],
+	["commit", ""],
+]
+
+
+AUTH_DELETE = re.compile(r"delete from `__Auth` where `doctype`\s*=\s*'((?:[^'\\]|\\.)*)' and `name`\s*=\s*'((?:[^'\\]|\\.)*)'", re.I)
+
+
+def known_after_commit(stock_step, rfrappe_step):
+	"""Split off RFrappe's in-process `delete_dynamic_links` after a delete's commit.
+
+	The documents deleted, in order, are read from each run's own statements (one `__Auth`
+	delete per document, frappe:frappe/model/delete_doc.py:227; hash names differ between runs)
+	and must be the same doctypes in the same order. Each block must be the 13 statements in
+	order, every one of them naming that document's doctype and name, then a commit.
+	Returns (statements compared with stock, statements listed apart, problem or None)."""
+	s = stock_step.get("compared_statements") or []
+	r = rfrappe_step.get("compared_statements") or []
+	stock_deleted = [m.groups() for m in map(AUTH_DELETE.search, stock_step.get("compared_sql") or []) if m]
+	deleted = [m.groups() for m in map(AUTH_DELETE.search, rfrappe_step.get("compared_sql") or []) if m]
+	if [d for d, _ in stock_deleted] != [d for d, _ in deleted]:
+		return r, [], "the runs deleted different doctypes"
+	if not deleted or not s or s[-1] != ["commit", ""] or len(r) <= len(s) or r[: len(s)] != s:
+		return r, [], None
+	extra, extra_sql = r[len(s):], (rfrappe_step.get("compared_sql") or [])[len(s):]
+	if extra != DELETE_DYNAMIC_LINKS * len(deleted):
+		return r, [], f"statements after the commit are not {len(deleted)} delete_dynamic_links block(s)"
+	size = len(DELETE_DYNAMIC_LINKS)
+	for k, (doctype, name) in enumerate(deleted):
+		for sql in extra_sql[k * size : (k + 1) * size - 1]:
+			if f"'{doctype}'" not in sql or f"'{name}'" not in sql:
+				return r, [], f"after-commit statement does not name {doctype} {name}: {sql[:160]}"
+	return r[: len(s)], extra, None
+
+
+def provider_problems(stock, rfrappe):
+	problems = []
+	sp, rp = stock.get("provider") or {}, rfrappe.get("provider") or {}
+	if not (sp.get("frappe_file") or "").startswith("/benches/upd/b/apps/frappe/") or sp.get("core_file"):
+		problems.append(f"stock run did not import stock Frappe from /benches/upd/b/apps/frappe: {sp}")
+	if (rp.get("build_info") or {}).get("implementation") != "RFrappe" or not rp.get("core_file"):
+		problems.append(f"RFrappe run did not import RFrappe: {rp}")
+	return problems
+
+
+def main():
+	p = argparse.ArgumentParser()
+	p.add_argument("--bench", default="/benches/m5/b")
+	p.add_argument("--stock-python", required=True)
+	p.add_argument("--rfrappe-python", required=True)
+	p.add_argument("--out", required=True)
+	a = p.parse_args()
+	os.makedirs(a.out, exist_ok=True)
+	root = root_connection()
+	qa = os.path.join(a.bench, "apps", "qa_m5")
+	stock = run(root, a.stock_python, "m5a.localhost", a.bench, os.path.join(a.out, "stock.json"), {})
+	rfrappe = run(root, a.rfrappe_python, "m5b.localhost", a.bench, os.path.join(a.out, "rfrappe.json"), {"PYTHONPATH": qa})
+
+	lines = ["M5 lifecycle: M5 Order (qa_m5) under stock Frappe 16.66.0 (m5a) and RFrappe (m5b)", ""]
+	lines.append(f"stock   imported {stock['provider']['frappe_file']} (frappe._core: {stock['provider']['core_file']})")
+	info = rfrappe["provider"]["build_info"] or {}
+	lines.append(
+		f"rfrappe imported {rfrappe['provider']['frappe_file']} (frappe._core: {rfrappe['provider']['core_file']};"
+		f" {info.get('implementation')} {info.get('build')}, target {info.get('compatibility_target')})"
+	)
+	problems = provider_problems(stock, rfrappe)
+	lines += [f"PROVIDER WRONG: {p}" for p in problems] + [""]
+	same = 0
+	if len(stock["steps"]) != len(rfrappe["steps"]):
+		lines.append(f"DIFFERENT number of steps: {len(stock['steps'])} != {len(rfrappe['steps'])}")
+	for i, (s, r) in enumerate(zip(stock["steps"], rfrappe["steps"]), 1):
+		compared, apart, problem = known_after_commit(s, r)
+		r = dict(r, compared_statements=compared)
+		diff = differences({k: s.get(k) for k in COMPARED}, {k: r.get(k) for k in COMPARED})
+		if problem:
+			diff.append(problem)
+		if diff:
+			lines.append(f"{i:2} DIFFERENT {s['step']}")
+			lines += [f"     stock != rfrappe {d}" for d in diff[:12]]
+		else:
+			same += 1
+			lines.append(f"{i:2} same      {s['step']}")
+		if apart:
+			blocks = len(apart) // len(DELETE_DYNAMIC_LINKS)
+			lines.append(
+				f"     known difference: {len(apart)} statements after the commit, {blocks} delete_dynamic_links"
+				" block(s) run in-process (stock: an RQ job after commit)"
+			)
+	dd = differences(stock["deleted_documents"], rfrappe["deleted_documents"], "deleted_documents")
+	lines += ["", "Deleted Document rows: " + ("same" if not dd else "DIFFERENT")] + [f"     {d}" for d in dd]
+	lines += ["", f"{same} of {len(stock['steps'])} steps the same"]
+	with open(os.path.join(a.out, "summary.txt"), "w") as f:
+		f.write("\n".join(lines) + "\n")
+	print("\n".join(lines))
+	ok = same == len(stock["steps"]) == len(rfrappe["steps"]) and not dd and not problems
+	sys.exit(0 if ok else 1)
+
+
+if __name__ == "__main__":
+	main()

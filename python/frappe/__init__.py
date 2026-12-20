@@ -25,6 +25,7 @@ del _cwd
 
 from werkzeug.datastructures import Headers  # noqa: E402
 
+import frappe.deprecation_dumpster  # noqa: E402  (stock has it, and its warning filters, after `import frappe`)
 from frappe.exceptions import *  # noqa: E402, F403
 from frappe.exceptions import (  # noqa: E402
 	DuplicateEntryError,
@@ -549,10 +550,366 @@ def get_conf(site=None):
 	return _get_conf(site)
 
 
-def get_doc(data):
-	from frappe.model.document import Document
+# -- documents, metadata and hooks over the Rust core (M5) -----------------------------------
 
-	return controllers.get(data["doctype"], Document)(data)
+
+def get_doc(*args, **kwargs):
+	"""`frappe.get_doc` (frappe:frappe/model/document.py:322-377)."""
+	from frappe.model.document import get_doc as _get_doc
+
+	return _get_doc(*args, **kwargs)
+
+
+def new_doc(doctype, *, parent_doc=None, parentfield=None, as_dict=False, **kwargs):
+	"""frappe:frappe/model/document.py:3996-4017."""
+	from frappe.model.document import new_doc as _new_doc
+
+	return _new_doc(doctype, parent_doc=parent_doc, parentfield=parentfield, as_dict=as_dict, **kwargs)
+
+
+def delete_doc(
+	doctype=None,
+	name=None,
+	force=False,
+	ignore_doctypes=None,
+	for_reload=False,
+	ignore_permissions=False,
+	flags=None,
+	ignore_on_trash=False,
+	ignore_missing=True,
+	delete_permanently=False,
+):
+	"""frappe:frappe/__init__.py:756-791; the deletion is Rust's (frappe:frappe/model/delete_doc.py)."""
+	return _core.delete_doc(
+		doctype,
+		name,
+		force,
+		ignore_doctypes,
+		for_reload,
+		ignore_permissions,
+		flags,
+		ignore_on_trash,
+		ignore_missing,
+		delete_permanently,
+	)
+
+
+def get_meta(doctype, cached=True):
+	from frappe.model.meta import Meta
+
+	return Meta(doctype)
+
+
+def get_all(doctype, *args, **kwargs):
+	"""frappe:frappe/__init__.py:1405-1427 over the arguments of `DatabaseQuery.execute`
+	(frappe:frappe/model/qb_query.py:113-146) that RFrappe builds; any other fails visibly."""
+	names = ("fields", "filters")
+	for key, value in zip(names, args, strict=False):
+		kwargs[key] = value
+	if len(args) > len(names):
+		raise NotImplementedError("frappe.get_all with more than two positional arguments is not built in RFrappe yet")
+	known = {"fields", "filters", "pluck", "order_by", "limit", "limit_page_length", "ignore_permissions"}
+	if unknown := set(kwargs) - known:
+		raise NotImplementedError(f"frappe.get_all arguments {sorted(unknown)} are not built in RFrappe yet")
+	kwargs.pop("ignore_permissions", None)
+	if isinstance(kwargs.get("fields"), dict | str) and isinstance(kwargs.get("filters"), list | tuple):
+		kwargs["fields"], kwargs["filters"] = kwargs["filters"], kwargs["fields"]
+	if not kwargs.get("limit_page_length"):
+		kwargs.pop("limit_page_length", None)
+	return _core.get_all(doctype, **kwargs)
+
+
+def get_list(doctype, *args, **kwargs):
+	raise NotImplementedError("frappe.get_list (permission-filtered queries) is not built in RFrappe yet")
+
+
+def get_value(*args, **kwargs):
+	return local.db.get_value(*args, **kwargs)
+
+
+def _evaluate_app_hooks(app):
+	"""One app's `hooks` members as `_load_app_hooks` takes them (frappe:frappe/__init__.py:
+	983-1009); Rust merges and keeps them (decision 0003)."""
+	import inspect
+	import types
+
+	module = get_module(f"{app}.hooks")
+
+	def _is_valid_hook(obj):
+		return not isinstance(obj, types.ModuleType | types.FunctionType | type)
+
+	return [(k, v) for k, v in inspect.getmembers(module, predicate=_is_valid_hook) if not k.startswith("_")]
+
+
+def get_hooks(hook=None, default="_KEEP_DEFAULT_LIST", app_name=None):
+	"""frappe:frappe/__init__.py:1014-1036; the merge is Rust's."""
+	return _core.get_hooks(hook, [] if default == "_KEEP_DEFAULT_LIST" else default, app_name)
+
+
+_original_get_hooks = get_hooks
+
+
+def get_doc_hooks():
+	"""frappe:frappe/__init__.py:966-980."""
+	if not getattr(local, "doc_events_hooks", None):
+		hooks = get_hooks("doc_events", {})
+		out = {}
+		for key, value in hooks.items():
+			for doctype in key if isinstance(key, tuple) else (key,):
+				append_hook(out, doctype, value)
+		local.doc_events_hooks = out
+	return local.doc_events_hooks
+
+
+def append_hook(target, key, value):
+	"""frappe:frappe/__init__.py:1039-1057."""
+	if isinstance(value, dict):
+		target.setdefault(key, {})
+		for inkey in value:
+			append_hook(target[key], inkey, value[inkey])
+	else:
+		target.setdefault(key, [])
+		if not isinstance(value, list):
+			value = [value]
+		target[key].extend(value)
+
+
+def get_roles(username=None):
+	"""frappe:frappe/__init__.py:405-411."""
+	if not local.session or not local.session.user:
+		return ["Guest"]
+	return _core.get_roles(username or local.session.user)
+
+
+def has_permission(
+	doctype=None,
+	ptype="read",
+	doc=None,
+	user=None,
+	throw=False,
+	*,
+	parent_doctype=None,
+	debug=False,
+	ignore_share_permissions=False,
+):
+	"""frappe:frappe/__init__.py:621-664; the decision is Rust's (frappe:frappe/permissions.py)."""
+	if parent_doctype:
+		raise NotImplementedError("has_permission with parent_doctype is not built in RFrappe yet")
+	if not doctype and doc:
+		doctype = doc.doctype
+	return _core.has_permission(doctype, ptype, doc, user, throw, debug, ignore_share_permissions)
+
+
+def get_attr(method_string):
+	"""frappe:frappe/__init__.py:1151-1159."""
+	app_name = method_string.split(".", 1)[0]
+	if not local.flags.in_uninstall and not local.flags.in_install and app_name not in get_installed_apps():
+		throw(_("App {0} is not installed").format(app_name), AppNotInstalledError)  # noqa: F405
+	modulename = ".".join(method_string.split(".")[:-1])
+	methodname = method_string.split(".")[-1]
+	return getattr(get_module(modulename), methodname)
+
+
+def call(fn, *args, **kwargs):
+	"""frappe:frappe/__init__.py:1162-1169."""
+	if isinstance(fn, str):
+		fn = get_attr(fn)
+	return fn(*args, **get_newargs(fn, kwargs))
+
+
+def get_newargs(fn, kwargs):
+	"""frappe:frappe/__init__.py:1190-1213."""
+	import inspect
+
+	parameters = inspect.signature(fn).parameters
+	variable_kwargs_exist = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in parameters.values())
+	newargs = kwargs.copy() if variable_kwargs_exist else {k: v for k, v in kwargs.items() if k in parameters}
+	newargs.pop("ignore_permissions", None)
+	newargs.pop("flags", None)
+	return newargs
+
+
+def as_json(obj, indent=1, separators=None, ensure_ascii=True):
+	"""frappe:frappe/__init__.py:1445-1470."""
+	from frappe.utils.response import json_handler
+
+	if separators is None:
+		separators = (",", ": ")
+	try:
+		return json.dumps(
+			obj, indent=indent, sort_keys=True, default=json_handler, separators=separators, ensure_ascii=ensure_ascii
+		)
+	except TypeError:
+		sorted_obj = dict(sorted(obj.items(), key=lambda kv: str(kv[0])))
+		return json.dumps(sorted_obj, indent=indent, default=json_handler, separators=separators, ensure_ascii=ensure_ascii)
+
+
+def generate_hash(txt=None, length=56):
+	"""frappe:frappe/__init__.py:728-740."""
+	import math
+	import secrets
+
+	if txt:
+		raise NotImplementedError("generate_hash(txt) is deprecated and not built in RFrappe")
+	return secrets.token_hex(math.ceil(length / 2))[:length]
+
+
+def _(msg, lang=None, context=None):
+	"""frappe:frappe/utils/translations.py:4-40, for English: the message itself. Translations
+	are not built yet, so another language fails visibly."""
+	if not msg or not isinstance(msg, str):
+		return msg
+	language = lang or getattr(local, "lang", None) or "en"
+	if language != "en":
+		raise NotImplementedError(f"translations ({language}) are not built in RFrappe yet")
+	return msg
+
+
+def bold(text):
+	"""frappe:frappe/utils/data.py:2922-2924."""
+	return f"<strong>{text}</strong>"
+
+
+def msgprint(
+	msg,
+	title=None,
+	raise_exception=False,
+	as_table=False,
+	as_list=False,
+	indicator=None,
+	alert=False,
+	primary_action=None,
+	is_minimizable=False,
+	wide=False,
+	*,
+	realtime=False,
+	allow_dangerous_html=False,
+):
+	"""frappe:frappe/utils/messages.py:11-131. The message is sanitised by Rust's `clean_html`,
+	which fails visibly on HTML it does not build; realtime publishing is not built."""
+	import inspect
+	from collections.abc import Sequence
+
+	if isinstance(msg, bytes):
+		msg = msg.decode("utf-8")
+	out = _dict(message=msg)
+
+	def _raise_exception():
+		if raise_exception:
+			if inspect.isclass(raise_exception) and issubclass(raise_exception, Exception):
+				exc = raise_exception(msg)
+			elif isinstance(raise_exception, Exception):
+				exc = raise_exception
+				exc.args = (msg,)
+			else:
+				exc = ValidationError(msg)
+			if out.__frappe_exc_id:
+				exc.__frappe_exc_id = out.__frappe_exc_id
+			raise exc
+
+	if flags.mute_messages:
+		_raise_exception()
+		return
+	if isinstance(msg, Sequence):
+		if as_list:
+			out.as_list = as_list
+		else:
+			out.as_table = as_table
+	if not allow_dangerous_html:
+		if out.as_list:
+			out.message = [_clean_html(cell) for cell in msg]
+		elif out.as_table:
+			out.message = [[_clean_html(cell) for cell in row] for row in msg]
+		else:
+			out.message = _clean_html(msg)
+	if flags.print_messages and out.message:
+		terminal_msg = msg
+		if sys.stdin and sys.stdin.isatty():
+			if out.as_list:
+				terminal_msg = [_strip_html_tags(cell) for cell in msg]
+			elif out.as_table:
+				terminal_msg = [[_strip_html_tags(cell) for cell in row] for row in msg]
+			else:
+				terminal_msg = _strip_html_tags(msg)
+		print(f"Message: {terminal_msg}")
+	if realtime:
+		raise NotImplementedError("msgprint(realtime=True) is not built in RFrappe yet")
+	out.title = title or _("Message", context="Default title of the message dialog")
+	if not indicator and raise_exception:
+		indicator = "red"
+	if indicator:
+		out.indicator = indicator
+	if is_minimizable:
+		out.is_minimizable = is_minimizable
+	if alert:
+		out.alert = 1
+	if raise_exception:
+		out.raise_exception = 1
+		out.__frappe_exc_id = generate_hash()
+	if primary_action:
+		out.primary_action = primary_action
+	if wide:
+		out.wide = wide
+	local.message_log.append(out)
+	_raise_exception()
+
+
+def _clean_html(html):
+	"""frappe:frappe/utils/html_utils.py:30-32: only strings are sanitised."""
+	if not isinstance(html, str):
+		return html
+	return _core.clean_html(html)
+
+
+def _strip_html_tags(text):
+	"""frappe:frappe/utils/__init__.py:46,550-552."""
+	import re
+
+	return re.sub(r"\<[^>]*\>", "", text)
+
+
+def throw(
+	msg,
+	exc=ValidationError,
+	title=None,
+	is_minimizable=False,
+	wide=False,
+	as_list=False,
+	primary_action=None,
+	*,
+	allow_dangerous_html=False,
+):
+	"""frappe:frappe/utils/messages.py:139-171."""
+	msgprint(
+		msg,
+		raise_exception=exc,
+		title=title,
+		indicator="red",
+		is_minimizable=is_minimizable,
+		wide=wide,
+		as_list=as_list,
+		primary_action=primary_action,
+		allow_dangerous_html=allow_dangerous_html,
+	)
+	raise AssertionError("unreachable")
+
+
+def clear_messages():
+	local.message_log = []
+
+
+def clear_last_message():
+	if len(local.message_log) > 0:
+		local.message_log = local.message_log[:-1]
+
+
+def clear_cache(user=None, doctype=None):
+	"""What of stock's `clear_cache` RFrappe keeps: its metadata and hook caches, the
+	controllers and new-document templates. There is no Redis to clear."""
+	_core.clear_cache()
+	controllers.pop(getattr(local, "site", None), None)
+	local.new_doc_templates = {}
+	local.doc_events_hooks = None
 
 
 import frappe  # noqa: E402

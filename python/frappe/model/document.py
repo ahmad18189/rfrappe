@@ -1,15 +1,525 @@
+"""`frappe.model.document` over the Rust lifecycle (decision 0002, M5).
+
+`Document` stays a plain Python class: fields live in `__dict__`, `BaseDocument` is `Document`,
+and a controller overrides any method by name. The data accessors below (`get`, `set`, `append`,
+`update`, ...) are stock's (frappe:frappe/model/document.py, cited per method). Every lifecycle
+step stock calls through `self` keeps its name here, with a body that hands the work to the Rust
+kernel; Rust owns the order of the steps (`_core.run_action`).
+"""
+
+import functools
+import inspect
+import weakref
+from functools import cached_property
+from types import MappingProxyType
+
+import frappe
 from frappe import _core
+from frappe.model.docstatus import DocStatus
+
+TABLE_DOCTYPES_FOR_CHILD_TABLES = MappingProxyType({})
+DOCTYPES_FOR_DOCTYPE = {"DocType", "DocField", "DocPerm", "DocType Action", "DocType Link", "DocType State"}
+_POSITIONAL_PARAM_KINDS = frozenset((inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD))
+
+
+@functools.cache
+def _accepts_method_argument(f) -> bool:
+	"""Whether a doc event handler expects the `method` argument (document.py:271-282)."""
+	signature = inspect.signature(f)
+	kinds = [p.kind for p in signature.parameters.values()]
+	if any(kind == inspect.Parameter.VAR_POSITIONAL for kind in kinds):
+		return True
+	return sum(1 for kind in kinds if kind in _POSITIONAL_PARAM_KINDS) > 1
+
+
+def get_controller(doctype):
+	"""The class of a DocType's documents (document.py:112-170), cached per site. Rust resolves
+	the module path from the DocType's module (modules.txt) and refuses class overrides."""
+	site_controllers = frappe.controllers.setdefault(frappe.local.site, {})
+	if doctype not in site_controllers:
+		spec = _core.controller_spec(doctype, frappe.local.module_app or {})
+		if spec is None:
+			class_ = Document
+		else:
+			module_path, classname = spec
+			module = frappe.get_module(module_path)
+			class_ = getattr(module, classname, None)
+			if not (isinstance(class_, type) and issubclass(class_, Document)):
+				raise ImportError(f"{doctype}: {classname} does not exist in module {module_path}")
+		site_controllers[doctype] = class_
+	return site_controllers[doctype]
+
+
+def get_doc(*args, **kwargs):
+	"""`frappe.get_doc` (document.py:322-377)."""
+	if args and isinstance(args[0], Document):
+		return args[0]
+	if args and isinstance(args[0], str):
+		doctype = args[0]
+		name = args[1] if len(args) > 1 else None
+		controller = get_controller(doctype)
+		doc = controller(doctype, name, **{k: v for k, v in kwargs.items() if k == "for_update"})
+		return _permission_check(doc, kwargs.get("check_permission"))
+	if args and isinstance(args[0], MappingProxyType):
+		args = (dict(args[0]), *args[1:])
+	if args and isinstance(args[0], dict):
+		data = args[0]
+	elif not args and kwargs:
+		data = kwargs
+		kwargs = {}
+	else:
+		raise ValueError("First non keyword argument must be a string or dict")
+	if "doctype" not in data:
+		raise ValueError('"doctype" is a required key')
+	doc = get_controller(data["doctype"])(**data)
+	return _permission_check(doc, kwargs.get("check_permission"))
+
+
+def _permission_check(doc, check_permission=None):
+	if check_permission:
+		doc.check_permission(check_permission if isinstance(check_permission, str) else "read")
+	return doc
+
+
+def new_doc(doctype, *, parent_doc=None, parentfield=None, as_dict=False, **kwargs):
+	"""`frappe.new_doc` (document.py:3996-4017); the defaults are Rust's (create_new.py)."""
+	new = _core.new_doc_template(doctype, parent_doc, parentfield)
+	if not as_dict:
+		new = frappe.get_doc(new)
+	return new.update(kwargs)
+
+
+def _kernel(name):
+	def method(self, *args, **kwargs):
+		return _core.kernel(name, self, *args, **kwargs)
+
+	method.__name__ = name
+	method.__qualname__ = f"Document.{name}"
+	return method
 
 
 class Document:
-	"""Base controller. The save sequence is owned by Rust; subclasses supply hooks."""
+	"""All controllers inherit from `Document`."""
 
-	def __init__(self, data):
-		self.__dict__.update(data)
+	def __init__(self, *args, **kwargs):
+		"""document.py:434-467."""
+		self.doctype = None
+		self.name = None
+		self.flags = frappe._dict()
+		if args:
+			first_arg = args[0]
+			if isinstance(first_arg, str):
+				self.doctype = first_arg
+				self.name = first_arg if len(args) == 1 else args[1]
+				self.flags.for_update = kwargs.get("for_update", False)
+				self.load_from_db()
+				return
+			if isinstance(first_arg, dict):
+				kwargs = first_arg
+		if kwargs:
+			self.init_from_dict(kwargs)
+			self.init_child_tables()
+			self.init_valid_columns()
+			return
+		raise ValueError("Illegal arguments")
 
-	def as_dict(self):
-		return {key: value for key, value in self.__dict__.items() if not key.startswith("_")}
+	def init_from_dict(self, d):
+		"""document.py:469-479."""
+		if d.get("doctype"):
+			self.doctype = d["doctype"]
+		self.update(d)
+		self.dont_update_if_missing = []
+		if hasattr(self, "__setup__"):
+			self.__setup__()
 
-	def insert(self):
-		_core.insert_document(self)
+	# -- lifecycle: Rust owns the order (decision 0002) --------------------------------------
+
+	def insert(
+		self,
+		ignore_permissions=None,
+		ignore_links=None,
+		ignore_if_duplicate=False,
+		ignore_mandatory=None,
+		set_name=None,
+		set_child_names=True,
+	):
+		return _core.run_action(
+			"insert",
+			self,
+			{
+				"ignore_permissions": ignore_permissions,
+				"ignore_links": ignore_links,
+				"ignore_if_duplicate": ignore_if_duplicate,
+				"ignore_mandatory": ignore_mandatory,
+				"set_name": set_name,
+				"set_child_names": set_child_names,
+			},
+		)
+
+	def save(self, *args, **kwargs):
+		return self._save(*args, **kwargs)
+
+	def _save(self, ignore_permissions=None, ignore_version=None):
+		return _core.run_action(
+			"save", self, {"ignore_permissions": ignore_permissions, "ignore_version": ignore_version}
+		)
+
+	def submit(self):
+		return self._submit()
+
+	def cancel(self):
+		return self._cancel()
+
+	def delete(self, ignore_permissions=False, force=False, *, delete_permanently=False):
+		return frappe.delete_doc(
+			self.doctype,
+			self.name,
+			ignore_permissions=ignore_permissions,
+			flags=self.flags,
+			force=force,
+			delete_permanently=delete_permanently,
+		)
+
+	def run_method(self, method, *args, **kwargs):
+		return _core.run_method(self, method, args, kwargs)
+
+	def run_trigger(self, method, *args, **kwargs):
+		return self.run_method(method, *args, **kwargs)
+
+	def reload(self):
+		return self.load_from_db()
+
+	def get_doc_before_save(self):
+		return getattr(self, "_doc_before_save", None)
+
+	def get_latest(self):
+		if not getattr(self, "_doc_before_save", None):
+			self.load_doc_before_save()
+		return self._doc_before_save
+
+	def get_title(self):
+		return self.get(self.meta.get_title_field()) or ""
+
+	def get_signature(self):
+		import hashlib
+
+		return hashlib.sha224(f"{self.doctype}:{self.name}".encode()).hexdigest()
+
+	def get_value(self, fieldname):
+		df = self.meta.get_field(fieldname)
+		val = self.get(fieldname)
+		return self.cast(val, df)
+
+	def cast(self, value, df):
+		from frappe.utils import cast_fieldtype
+
+		return cast_fieldtype(df.fieldtype, value, show_warning=False)
+
+	def as_json(self):
+		return frappe.as_json(self.as_dict())
+
+	# -- data accessors (stock's) --------------------------------------------------------------
+
+	@cached_property
+	def meta(self):
+		return frappe.get_meta(self.doctype)
+
+	@cached_property
+	def _weakref(self):
+		return weakref.ref(self)
+
+	@cached_property
+	def _table_fieldnames(self):
+		return self.meta._table_doctypes
+
+	@cached_property
+	def _non_computed_table_fieldnames(self):
+		return self.meta._non_computed_table_doctypes
+
+	def update(self, d):
+		"""document.py:2381-2408."""
+		self.__dict__.update(key_val for key_val in d.items() if key_val[0] not in RESERVED_KEYWORDS)
+		if not self._table_fieldnames or self.flags.get("ignore_children", False):
+			return self
+		__dict = self.__dict__
+		for key in self._table_fieldnames:
+			if key not in __dict:
+				continue
+			value = __dict[key]
+			__dict[key] = []
+			if value:
+				self.extend(key, value)
 		return self
+
+	def update_if_missing(self, d):
+		"""document.py:2410-2423."""
+		if isinstance(d, Document):
+			d = d.get_valid_dict()
+		for key, value in d.items():
+			if value is not None and self.get(key) is None and key not in self.dont_update_if_missing:
+				self.set(key, value)
+
+	def get(self, key, filters=None, limit=None, default=None):
+		"""document.py:2428-2444."""
+		if isinstance(key, dict):
+			return _filter(self.get_all_children(), key, limit=limit)
+		if filters:
+			if isinstance(filters, dict):
+				return _filter(self.__dict__.get(key, []), filters, limit=limit)
+			default = filters
+		value = self.__dict__.get(key, default)
+		if limit and isinstance(value, list | tuple) and len(value) > limit:
+			value = value[:limit]
+		return value
+
+	def getone(self, key, filters=None):
+		return self.get(key, filters=filters, limit=1)[0]
+
+	def set(self, key, value, as_value=False):
+		"""document.py:2449-2462."""
+		if key in RESERVED_KEYWORDS:
+			return
+		if not as_value and key in self._table_fieldnames:
+			self.__dict__[key] = []
+			if value:
+				self.extend(key, value)
+			return
+		self.__dict__[key] = value
+
+	def delete_key(self, key):
+		if key in self.__dict__:
+			del self.__dict__[key]
+
+	def append(self, key, value=None, position=-1):
+		"""document.py:2468-2503."""
+		if value is None:
+			value = {}
+		if (table := self.__dict__.get(key)) is None:
+			self.__dict__[key] = table = []
+		d = self._init_child(value, key)
+		if position == -1:
+			table.append(d)
+			if not getattr(d, "idx", False):
+				d.idx = len(table)
+		else:
+			table.insert(position, d)
+			for i, _d in enumerate(table, 1):
+				_d.idx = i
+		d._parent_doc = self._weakref
+		return d
+
+	@property
+	def parent_doc(self):
+		parent_doc_ref = getattr(self, "_parent_doc", None)
+		if isinstance(parent_doc_ref, weakref.ReferenceType):
+			return parent_doc_ref()
+		elif isinstance(parent_doc_ref, Document):
+			return parent_doc_ref
+
+	@parent_doc.setter
+	def parent_doc(self, value):
+		self._parent_doc = value
+
+	def extend(self, key, value):
+		try:
+			value = iter(value)
+		except TypeError:
+			raise ValueError
+		for v in value:
+			self.append(key, v)
+
+	def remove(self, doc):
+		if doc.get("parentfield"):
+			self.get(doc.parentfield).remove(doc)
+			for i, _d in enumerate(self.get(doc.parentfield)):
+				_d.idx = i + 1
+
+	def _init_child(self, value, key):
+		"""document.py:2541-2569."""
+		if isinstance(value, Document):
+			child = value
+		else:
+			doctype = self._table_fieldnames.get(key)
+			if not doctype:
+				raise AttributeError(key)
+			value["doctype"] = doctype
+			controller = get_controller(doctype)
+			child = controller.__new__(controller)
+			child._table_fieldnames = TABLE_DOCTYPES_FOR_CHILD_TABLES
+			child._non_computed_table_fieldnames = TABLE_DOCTYPES_FOR_CHILD_TABLES
+			child.__init__(value)
+		__dict = child.__dict__
+		__dict["parent"] = self.name
+		__dict["parenttype"] = self.doctype
+		__dict["parentfield"] = key
+		if __dict.get("docstatus") is None:
+			__dict["docstatus"] = DocStatus.DRAFT
+		if not __dict.get("name"):
+			__dict["__islocal"] = 1
+			__dict["__temporary_name"] = frappe.generate_hash(length=10)
+		return child
+
+	def get_all_children(self, parenttype=None, *, include_computed=False):
+		"""document.py:1552-1568."""
+		children = []
+		table_fieldnames = self._table_fieldnames if include_computed else self._non_computed_table_fieldnames
+		for fieldname, child_doctype in table_fieldnames.items():
+			if parenttype and child_doctype != parenttype:
+				continue
+			if value := self.get(fieldname):
+				children.extend(value)
+		return children
+
+	def init_child_tables(self):
+		if not self._non_computed_table_fieldnames:
+			return
+		__dict = self.__dict__
+		for fieldname in self._non_computed_table_fieldnames:
+			if __dict.get(fieldname) is None:
+				__dict[fieldname] = []
+
+	def get_table_field_doctype(self, fieldname):
+		return self._table_fieldnames.get(fieldname)
+
+	def is_new(self):
+		return bool(self.get("__islocal"))
+
+	@property
+	def docstatus(self):
+		value = self.__dict__.get("docstatus")
+		if not isinstance(value, DocStatus):
+			value = DocStatus(value or 0)
+			self.__dict__["docstatus"] = value
+		return value
+
+	@docstatus.setter
+	def docstatus(self, value):
+		if not isinstance(value, DocStatus):
+			value = DocStatus(value or 0)
+		self.__dict__["docstatus"] = value
+
+	def __str__(self):
+		return f"{self.doctype} ({self.name or 'unsaved'})"
+
+	def __repr__(self):
+		doctype = f"doctype={self.doctype}"
+		name = self.name or "unsaved"
+		docstatus = f" docstatus={self.docstatus}" if self.docstatus else ""
+		parent = f" parent={self.parent}" if getattr(self, "parent", None) else ""
+		return f"<{self.__class__.__name__}: {doctype} {name}{docstatus}{parent}>"
+
+	def __json__(self):
+		return self.as_dict(no_nulls=True)
+
+
+# The steps stock takes through `self`, each handed to the Rust kernel of the same name.
+for _name in (
+	"load_from_db",
+	"load_children_from_db",
+	"init_valid_columns",
+	"get_valid_dict",
+	"as_dict",
+	"_fix_numeric_types",
+	"check_permission",
+	"has_permission",
+	"_handle_permission_failure",
+	"raise_no_permission_to",
+	"_set_defaults",
+	"set_user_and_timestamp",
+	"set_docstatus",
+	"load_doc_before_save",
+	"check_if_latest",
+	"check_docstatus_transition",
+	"_check_transition_permission",
+	"set_parent_in_children",
+	"set_name_in_children",
+	"set_new_name",
+	"validate_higher_perm_levels",
+	"_validate_links",
+	"get_invalid_links",
+	"run_before_save_methods",
+	"set_title_field",
+	"reset_seen",
+	"_validate",
+	"_validate_mandatory",
+	"_get_missing_mandatory_fields",
+	"_validate_data_fields",
+	"_validate_selects",
+	"_validate_non_negative",
+	"_fix_rating_value",
+	"_validate_code_fields",
+	"_sync_autoname_field",
+	"_extract_images_from_text_editor",
+	"_sanitize_content",
+	"_save_passwords",
+	"validate_workflow",
+	"set_workflow_state_on_cancel",
+	"_validate_length",
+	"validate_set_only_once",
+	"validate_update_after_submit",
+	"_validate_update_after_submit",
+	"db_insert",
+	"db_update",
+	"update_children",
+	"update_child_table",
+	"reset_computed_child_tables",
+	"run_post_save_methods",
+	"clear_cache",
+	"notify_update",
+	"save_version",
+	"run_notifications",
+	"check_no_back_links_exist",
+	"check_if_locked",
+	"_restore_masked_fields_from_db",
+	"_submit",
+	"_cancel",
+):
+	setattr(Document, _name, _kernel(_name))
+del _name
+
+BaseDocument = Document
+
+CACHED_PROPERTIES = tuple(prop for prop, value in vars(Document).items() if isinstance(value, cached_property))
+RESERVED_KEYWORDS = frozenset(
+	("doctype", "flags", "_parent_doc", "_doc_before_save", "_action", "dont_update_if_missing", *CACHED_PROPERTIES)
+)
+
+
+def _filter(data, filters, limit=None):
+	"""document.py:3684-3721, for `=`, `!=`, `in`, `not in` and presence."""
+	out, _filters = [], {}
+	if not data:
+		return out
+	for f in filters or {}:
+		fval = filters[f]
+		if not isinstance(fval, tuple | list):
+			if fval is True:
+				fval = ("not None", fval)
+			elif fval is False:
+				fval = ("None", fval)
+			elif isinstance(fval, str) and fval.startswith("^"):
+				fval = ("^", fval[1:])
+			else:
+				fval = ("=", fval)
+		_filters[f] = fval
+	for d in data:
+		for f, (op, value) in _filters.items():
+			got = getattr(d, f, None)
+			ok = {
+				"=": lambda: got == value,
+				"!=": lambda: got != value,
+				"in": lambda: got in value,
+				"not in": lambda: got not in value,
+				"not None": lambda: got is not None,
+				"None": lambda: got is None,
+				"^": lambda: str(got or "").startswith(value),
+			}.get(op)
+			if ok is None:
+				raise NotImplementedError(f"child filter operator {op!r} is not built in RFrappe yet")
+			if not ok():
+				break
+		else:
+			out.append(d)
+			if limit and len(out) >= limit:
+				break
+	return out

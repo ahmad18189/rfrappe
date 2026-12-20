@@ -1,0 +1,15 @@
+[project]
+name = "qa_m5"
+authors = [{ name = "rbench QA" }]
+description = "Test app for RFrappe M5: one submittable DocType with a child table and every hook"
+requires-python = ">=3.10"
+readme = "README.md"
+dynamic = ["version"]
+dependencies = []
+
+[build-system]
+requires = ["flit_core >=3.4,<4"]
+build-backend = "flit_core.buildapi"
+
+[tool.bench.frappe-dependencies]
+frappe = ">=16.0.0-dev,<17.0.0"

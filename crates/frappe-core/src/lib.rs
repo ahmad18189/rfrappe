@@ -8,11 +8,20 @@
 
 pub mod context;
 pub mod controllers;
+pub mod hooks;
+pub mod html;
+pub mod lifecycle;
+pub mod meta;
+pub mod naming;
 pub mod password;
+pub mod perm;
+pub mod predicates;
 pub mod records;
 pub mod schema;
 pub mod site;
 pub mod txn;
+pub mod validate;
+pub mod value;
 
 /// Version of this replacement build, reported separately from the target (ARC-02).
 pub const IMPLEMENTATION_VERSION: &str = env!("CARGO_PKG_VERSION");

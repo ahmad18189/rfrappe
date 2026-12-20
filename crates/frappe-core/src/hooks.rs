@@ -1,0 +1,627 @@
+//! App hooks: the merge of each app's `hooks.py` values in installed-app order and Frappe's own
+//! hooks as Rust data (decision 0003, M5).
+//!
+//! Python evaluates each app's `hooks.py` (`frappe:frappe/__init__.py:982-1006`) and hands the
+//! members over as `HookValue`s; this module merges them as `append_hook` does
+//! (`:1039-1057`) and resolves `doc_events` (`:966-980`). Frappe's own hooks are rebuilt here only
+//! where M5 reads them; asking for any other of Frappe's hooks fails visibly.
+
+use std::fmt;
+
+/// A hook value as Python holds it: tuples and non-string keys survive.
+#[derive(Clone, Debug, PartialEq)]
+pub enum HookValue {
+    None,
+    Bool(bool),
+    Int(i64),
+    Float(f64),
+    Str(String),
+    List(Vec<HookValue>),
+    Tuple(Vec<HookValue>),
+    Dict(Vec<(HookValue, HookValue)>),
+}
+
+use HookValue as H;
+
+impl HookValue {
+    pub fn str(s: &str) -> HookValue {
+        H::Str(s.into())
+    }
+
+    pub fn as_str(&self) -> Option<&str> {
+        match self {
+            H::Str(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    pub fn get(&self, key: &str) -> Option<&HookValue> {
+        match self {
+            H::Dict(items) => items
+                .iter()
+                .find(|(k, _)| k.as_str() == Some(key))
+                .map(|(_, v)| v),
+            _ => None,
+        }
+    }
+
+    /// The strings of a list value; a single string counts as a list of one.
+    pub fn strings(&self) -> Vec<String> {
+        match self {
+            H::Str(s) => vec![s.clone()],
+            H::List(items) | H::Tuple(items) => items
+                .iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// Stock's `TypeError` when the same hook has a dict in one app and a list in another.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TypeClash {
+    pub hook: String,
+    pub app: String,
+}
+
+impl fmt::Display for TypeClash {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "Hook {:?} in app {:?} has a different type than the same hook in another app",
+            self.hook, self.app
+        )
+    }
+}
+
+fn slot<'a>(
+    target: &'a mut Vec<(HookValue, HookValue)>,
+    key: &HookValue,
+    empty: HookValue,
+) -> &'a mut HookValue {
+    let at = match target.iter().position(|(k, _)| k == key) {
+        Some(at) => at,
+        None => {
+            target.push((key.clone(), empty));
+            target.len() - 1
+        }
+    };
+    &mut target[at].1
+}
+
+/// Stock's `AttributeError` from `append_hook` when a hook has a dict in one app and a list in
+/// another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HookShapeClash;
+
+/// `append_hook(target, key, value)` (frappe:frappe/__init__.py:1039-1057).
+pub fn append_hook(
+    target: &mut Vec<(HookValue, HookValue)>,
+    key: &HookValue,
+    value: &HookValue,
+) -> Result<(), HookShapeClash> {
+    match value {
+        H::Dict(items) => {
+            let inner = slot(target, key, H::Dict(Vec::new()));
+            let H::Dict(inner) = inner else {
+                return Err(HookShapeClash);
+            };
+            for (k, v) in items {
+                append_hook(inner, k, v)?;
+            }
+            Ok(())
+        }
+        other => {
+            let list = slot(target, key, H::List(Vec::new()));
+            let H::List(list) = list else {
+                return Err(HookShapeClash);
+            };
+            match other {
+                H::List(items) => list.extend(items.iter().cloned()),
+                single => list.push(single.clone()),
+            }
+            Ok(())
+        }
+    }
+}
+
+/// `_load_app_hooks()` over `(app, members)` in installed-app order; each app's members in
+/// `inspect.getmembers` order. Frappe's members come from [`frappe_hooks`].
+pub fn merge(
+    apps: &[(String, Vec<(String, HookValue)>)],
+) -> Result<Vec<(HookValue, HookValue)>, TypeClash> {
+    let mut hooks = Vec::new();
+    for (app, members) in apps {
+        for (key, value) in members {
+            append_hook(&mut hooks, &H::str(key), value).map_err(|HookShapeClash| TypeClash {
+                hook: key.clone(),
+                app: app.clone(),
+            })?;
+        }
+    }
+    Ok(hooks)
+}
+
+/// `get_doc_hooks()`: `doc_events` with tuple keys expanded (`frappe:frappe/__init__.py:966-980`).
+pub fn doc_hooks(hooks: &[(HookValue, HookValue)]) -> Vec<(HookValue, HookValue)> {
+    let mut out = Vec::new();
+    let events = hooks
+        .iter()
+        .find(|(k, _)| k.as_str() == Some("doc_events"))
+        .map(|(_, v)| v);
+    if let Some(H::Dict(items)) = events {
+        for (key, value) in items {
+            match key {
+                H::Tuple(doctypes) => {
+                    for doctype in doctypes {
+                        let _ = append_hook(&mut out, doctype, value);
+                    }
+                }
+                key => {
+                    let _ = append_hook(&mut out, key, value);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The handlers `Document.hook` composes for `method` (`frappe:frappe/model/document.py:1984-1988`):
+/// `doc_events[doctype][method]` then `doc_events["*"][method]`.
+pub fn doc_event_handlers(
+    doc_hooks: &[(HookValue, HookValue)],
+    doctype: &str,
+    method: &str,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    for key in [doctype, "*"] {
+        if let Some((_, events)) = doc_hooks.iter().find(|(k, _)| k.as_str() == Some(key)) {
+            if let Some(handlers) = events.get(method) {
+                out.extend(handlers.strings());
+            }
+        }
+    }
+    out
+}
+
+fn dict(items: Vec<(&str, HookValue)>) -> HookValue {
+    H::Dict(items.into_iter().map(|(k, v)| (H::str(k), v)).collect())
+}
+
+fn list(items: &[&str]) -> HookValue {
+    H::List(items.iter().map(|s| H::str(s)).collect())
+}
+
+/// Frappe's own hook names that RFrappe has not rebuilt yet. Asking for one fails visibly
+/// (`frappe:frappe/hooks.py`).
+pub const NOT_BUILT: &[&str] = &[
+    "add_to_apps_screen",
+    "after_app_build",
+    "after_app_install",
+    "after_app_uninstall",
+    "after_install",
+    "after_job",
+    "after_migrate",
+    "after_request",
+    "app_include_css",
+    "app_include_icons",
+    "app_include_js",
+    "base_template",
+    "before_app_uninstall",
+    "before_install",
+    "before_job",
+    "before_migrate",
+    "before_request",
+    "before_tests",
+    "calendars",
+    "code_only_modules",
+    "default_log_clearing_doctypes",
+    "doctype_js",
+    "email_append_to",
+    "email_css",
+    "export_python_type_annotations",
+    "expose_discovery_source",
+    "extend_bootinfo",
+    "global_search_doctypes",
+    "has_website_permission",
+    "jinja",
+    "notification_config",
+    "notification_self_notify_types",
+    "notification_skip_email_types",
+    "on_login",
+    "on_logout",
+    "on_session_creation",
+    "otp_methods",
+    "override_whitelisted_methods",
+    "page_js",
+    "page_renderer",
+    "pdf_body_html",
+    "pdf_footer_html",
+    "pdf_generator",
+    "pdf_header_html",
+    "permission_query_conditions",
+    "persistent_cache_keys",
+    "require_type_annotated_api_methods",
+    "scheduler_events",
+    "setup_wizard_exception",
+    "sounds",
+    "standard_help_items",
+    "standard_queries",
+    "user_data_fields",
+    "user_invitation",
+    "web_include_css",
+    "web_include_icons",
+    "web_include_js",
+    "website_redirects",
+    "website_route_rules",
+    "write_file_keys",
+];
+
+/// The Frappe-defined `doc_events["*"]` handler paths (`frappe:frappe/hooks.py:221-269`).
+pub const FRAPPE_STAR_EVENTS: &[(&str, &[&str])] = &[
+    ("after_insert", &["frappe.flow.triggers.dispatch"]),
+    (
+        "on_update",
+        &[
+            "frappe.desk.notifications.clear_doctype_notifications",
+            "frappe.workflow.doctype.workflow_action.workflow_action.process_workflow_actions",
+            "frappe.core.doctype.file.utils.attach_files_to_document",
+            "frappe.automation.doctype.assignment_rule.assignment_rule.apply",
+            "frappe.automation.doctype.assignment_rule.assignment_rule.update_due_date",
+            "frappe.core.doctype.user_type.user_type.apply_permissions_for_non_standard_user_type",
+            "frappe.core.doctype.permission_log.permission_log.make_perm_log",
+            "frappe.search.sqlite_search.update_doc_index",
+            "frappe.flow.triggers.dispatch",
+        ],
+    ),
+    ("on_submit", &["frappe.flow.triggers.dispatch"]),
+    (
+        "after_rename",
+        &["frappe.desk.notifications.clear_doctype_notifications"],
+    ),
+    (
+        "on_cancel",
+        &[
+            "frappe.desk.notifications.clear_doctype_notifications",
+            "frappe.workflow.doctype.workflow_action.workflow_action.process_workflow_actions",
+            "frappe.automation.doctype.assignment_rule.assignment_rule.apply",
+            "frappe.flow.triggers.dispatch",
+        ],
+    ),
+    (
+        "on_trash",
+        &[
+            "frappe.desk.notifications.clear_doctype_notifications",
+            "frappe.workflow.doctype.workflow_action.workflow_action.process_workflow_actions",
+            "frappe.search.sqlite_search.delete_doc_index",
+            "frappe.core.doctype.attachment_queue.attachment_queue.unlink_deleted_document",
+            "frappe.flow.triggers.dispatch",
+        ],
+    ),
+    (
+        "on_update_after_submit",
+        &[
+            "frappe.workflow.doctype.workflow_action.workflow_action.process_workflow_actions",
+            "frappe.automation.doctype.assignment_rule.assignment_rule.apply",
+            "frappe.automation.doctype.assignment_rule.assignment_rule.update_due_date",
+            "frappe.core.doctype.file.utils.attach_files_to_document",
+        ],
+    ),
+    (
+        "on_change",
+        &["frappe.automation.doctype.milestone_tracker.milestone_tracker.evaluate_milestone"],
+    ),
+    (
+        "after_delete",
+        &["frappe.core.doctype.permission_log.permission_log.make_perm_log"],
+    ),
+];
+
+/// Frappe's per-DocType `doc_events` (`frappe:frappe/hooks.py:258-277`); none is rebuilt, so a
+/// document of these DocTypes fails visibly when one would run.
+const FRAPPE_DOCTYPE_EVENTS: &[(&str, &[(&str, &str)])] = &[
+    (
+        "Event",
+        &[
+            ("after_insert", "frappe.integrations.doctype.google_calendar.google_calendar.insert_event_in_google_calendar"),
+            ("on_update", "frappe.integrations.doctype.google_calendar.google_calendar.update_event_in_google_calendar"),
+            ("on_trash", "frappe.integrations.doctype.google_calendar.google_calendar.delete_event_from_google_calendar"),
+        ],
+    ),
+    (
+        "Contact",
+        &[
+            ("after_insert", "frappe.integrations.doctype.google_contacts.google_contacts.insert_contacts_to_google_contacts"),
+            ("on_update", "frappe.integrations.doctype.google_contacts.google_contacts.update_contacts_to_google_contacts"),
+        ],
+    ),
+    ("DocType", &[("on_update", "frappe.cache_manager.build_domain_restricted_doctype_cache")]),
+    ("Page", &[("on_update", "frappe.cache_manager.build_domain_restricted_page_cache")]),
+    ("DocShare", &[("on_trash", "frappe.flow.doctype.flow_session.flow_session.on_share_removed")]),
+];
+
+/// `has_permission` doctypes of `frappe:frappe/hooks.py:174-204`.
+const FRAPPE_HAS_PERMISSION: &[(&str, &str)] = &[
+    ("Event", "frappe.desk.doctype.event.event.has_permission"),
+    ("ToDo", "frappe.desk.doctype.todo.todo.has_permission"),
+    ("Note", "frappe.desk.doctype.note.note.has_permission"),
+    ("User", "frappe.core.doctype.user.user.has_permission"),
+    (
+        "Dashboard Chart",
+        "frappe.desk.doctype.dashboard_chart.dashboard_chart.has_permission",
+    ),
+    (
+        "Number Card",
+        "frappe.desk.doctype.number_card.number_card.has_permission",
+    ),
+    (
+        "Kanban Board",
+        "frappe.desk.doctype.kanban_board.kanban_board.has_permission",
+    ),
+    (
+        "Contact",
+        "frappe.contacts.address_and_contact.has_permission",
+    ),
+    (
+        "Address",
+        "frappe.contacts.address_and_contact.has_permission",
+    ),
+    (
+        "Comment",
+        "frappe.core.doctype.comment.comment.has_permission",
+    ),
+    (
+        "Communication",
+        "frappe.core.doctype.communication.communication.has_permission",
+    ),
+    (
+        "Workflow Action",
+        "frappe.workflow.doctype.workflow_action.workflow_action.has_permission",
+    ),
+    ("File", "frappe.core.doctype.file.file.has_permission"),
+    (
+        "Prepared Report",
+        "frappe.core.doctype.prepared_report.prepared_report.has_permission",
+    ),
+    (
+        "Notification Settings",
+        "frappe.desk.doctype.notification_settings.notification_settings.has_permission",
+    ),
+    (
+        "Dashboard Settings",
+        "frappe.desk.doctype.dashboard_settings.dashboard_settings.has_permission",
+    ),
+    (
+        "Notification Log",
+        "frappe.desk.doctype.notification_log.notification_log.has_permission",
+    ),
+    (
+        "User Invitation",
+        "frappe.core.doctype.user_invitation.user_invitation.has_permission",
+    ),
+    (
+        "Attachment Queue",
+        "frappe.core.doctype.attachment_queue.attachment_queue.has_permission",
+    ),
+    (
+        "Document Follow",
+        "frappe.email.doctype.document_follow.document_follow.has_permission",
+    ),
+    (
+        "Custom Sidebar",
+        "frappe.desk.doctype.custom_sidebar.custom_sidebar.has_permission",
+    ),
+    ("Dock", "frappe.desk.doctype.dock.dock.has_permission"),
+    (
+        "Workspace",
+        "frappe.desk.doctype.workspace.workspace.has_permission",
+    ),
+    (
+        "Flow Session",
+        "frappe.flow.permissions.has_session_permission",
+    ),
+    ("Flow Run", "frappe.flow.permissions.has_session_permission"),
+    (
+        "Flow Agent Memory",
+        "frappe.flow.permissions.has_memory_permission",
+    ),
+    ("Flow Agent", "frappe.flow.permissions.has_role_permission"),
+    ("Flow Model", "frappe.flow.permissions.has_role_permission"),
+    ("Flow Skill", "frappe.flow.permissions.has_skill_permission"),
+];
+
+/// `frappe:frappe/hooks.py:500-536`.
+pub const IGNORE_LINKS_ON_DELETE: &[&str] = &[
+    "Attachment Queue",
+    "Communication",
+    "ToDo",
+    "DocShare",
+    "Email Unsubscribe",
+    "Activity Log",
+    "File",
+    "Version",
+    "Document Follow",
+    "Comment",
+    "View Log",
+    "Tag Link",
+    "Notification Log",
+    "Email Queue",
+    "Document Share Key",
+    "Integration Request",
+    "Unhandled Email",
+    "Webhook Request Log",
+    "Workspace",
+    "Route History",
+    "Access Log",
+    "Permission Log",
+    "Desktop Icon",
+    "Sidebar",
+    "Custom Sidebar",
+    "Dock",
+    "Flow Knowledge Chunk",
+    "Flow Run",
+    "Flow Session",
+];
+
+/// Frappe's own hook members, in `inspect.getmembers` (alphabetical) order, for the hooks M5
+/// reads. `version` is `frappe.__version__` (`frappe:frappe/hooks.py:1,3`).
+pub fn frappe_hooks(version: &str) -> Vec<(String, HookValue)> {
+    let mut events: Vec<(&str, HookValue)> = vec![(
+        "*",
+        dict(
+            FRAPPE_STAR_EVENTS
+                .iter()
+                .map(|(event, handlers)| {
+                    let value =
+                        if handlers.len() == 1 && !matches!(*event, "on_change" | "after_delete") {
+                            H::str(handlers[0])
+                        } else {
+                            list(handlers)
+                        };
+                    (*event, value)
+                })
+                .collect(),
+        ),
+    )];
+    for (doctype, handlers) in FRAPPE_DOCTYPE_EVENTS {
+        events.push((
+            doctype,
+            dict(handlers.iter().map(|(e, h)| (*e, H::str(h))).collect()),
+        ));
+    }
+    let mut out: Vec<(String, HookValue)> = vec![
+        (
+            "app_description".into(),
+            H::str("Full stack web framework with Python, Javascript, MariaDB, Redis, Node"),
+        ),
+        ("app_email".into(), H::str("developers@frappe.io")),
+        ("app_home".into(), H::str("/desk/build")),
+        ("app_license".into(), H::str("MIT")),
+        (
+            "app_logo_url".into(),
+            H::str("/assets/frappe/images/frappe-framework-logo.svg"),
+        ),
+        ("app_name".into(), H::str("frappe")),
+        ("app_publisher".into(), H::str("Frappe Technologies")),
+        ("app_title".into(), H::str("Frappe Framework")),
+        ("app_version".into(), H::str(version)),
+        ("develop_version".into(), H::str("15.x.x-develop")),
+        ("doc_events".into(), dict(events)),
+        (
+            "has_permission".into(),
+            dict(
+                FRAPPE_HAS_PERMISSION
+                    .iter()
+                    .map(|(d, h)| (*d, H::str(h)))
+                    .collect(),
+            ),
+        ),
+        (
+            "ignore_links_on_delete".into(),
+            list(IGNORE_LINKS_ON_DELETE),
+        ),
+    ];
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
+/// Whether a handler path is one of Frappe's own (rebuilt as Rust checks, never imported).
+pub fn is_frappe_handler(path: &str) -> bool {
+    path.starts_with("frappe.")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn app(name: &str, members: Vec<(&str, HookValue)>) -> (String, Vec<(String, HookValue)>) {
+        (
+            name.into(),
+            members.into_iter().map(|(k, v)| (k.into(), v)).collect(),
+        )
+    }
+
+    #[test]
+    fn doc_hooks_merge_in_app_order_and_listify() {
+        let qa = app(
+            "qa_m5",
+            vec![
+                (
+                    "doc_events",
+                    dict(vec![(
+                        "*",
+                        dict(vec![("on_update", H::str("qa_m5.trace.any_event"))]),
+                    )]),
+                ),
+                ("ignore_links_on_delete", H::str("M5 Note")),
+            ],
+        );
+        let merged = merge(&[("frappe".into(), frappe_hooks("16.66.0")), qa]).unwrap();
+        let docs = doc_hooks(&merged);
+        let handlers = doc_event_handlers(&docs, "M5 Order", "on_update");
+        assert_eq!(handlers.len(), 10);
+        assert_eq!(
+            handlers[0],
+            "frappe.desk.notifications.clear_doctype_notifications"
+        );
+        assert_eq!(handlers[9], "qa_m5.trace.any_event");
+        assert_eq!(
+            doc_event_handlers(&docs, "M5 Order", "after_insert"),
+            ["frappe.flow.triggers.dispatch"]
+        );
+        let ignored = merged
+            .iter()
+            .find(|(k, _)| k.as_str() == Some("ignore_links_on_delete"))
+            .unwrap();
+        assert_eq!(
+            ignored.1.strings().last().map(String::as_str),
+            Some("M5 Note")
+        );
+    }
+
+    #[test]
+    fn doc_hooks_doctype_handlers_come_before_star() {
+        let qa = app(
+            "qa_m5",
+            vec![(
+                "doc_events",
+                dict(vec![
+                    ("*", dict(vec![("validate", H::str("b"))])),
+                    ("M5 Order", dict(vec![("validate", H::str("a"))])),
+                ]),
+            )],
+        );
+        let docs = doc_hooks(&merge(&[qa]).unwrap());
+        assert_eq!(
+            doc_event_handlers(&docs, "M5 Order", "validate"),
+            ["a", "b"]
+        );
+    }
+
+    #[test]
+    fn doc_hooks_tuple_keys_expand_and_type_clash_is_refused() {
+        let a = app("a", vec![("doc_events", dict(vec![]))]);
+        let tuple_events = vec![(
+            H::Tuple(vec![H::str("X"), H::str("Y")]),
+            dict(vec![("on_update", H::str("h"))]),
+        )];
+        let b = (
+            "b".to_string(),
+            vec![("doc_events".to_string(), H::Dict(tuple_events))],
+        );
+        let docs = doc_hooks(&merge(&[a, b]).unwrap());
+        assert_eq!(doc_event_handlers(&docs, "Y", "on_update"), ["h"]);
+        let clash = merge(&[
+            app("a", vec![("x", H::str("1"))]),
+            app("b", vec![("x", dict(vec![]))]),
+        ]);
+        assert_eq!(
+            clash,
+            Err(TypeClash {
+                hook: "x".into(),
+                app: "b".into()
+            })
+        );
+    }
+}
