@@ -48,11 +48,14 @@ Rust Bench CLI, on 2026-12-19, with its history.
     ARC-02 passed, signed off by the owner on 2026-12-20. BOT-05 is not signed off: it does not
     cover patch execution yet.
   - M5, one DocType's lifecycle driven by Rust (decision 0002), matches stock Frappe 16.66.0
-    on 33 of 33 steps ([evidence/m5](../evidence/m5/summary.txt), stock contract in
-    [contracts/m5-lifecycle.md](contracts/m5-lifecycle.md)). ARC-01 (with
-    [evidence/arc-01](../evidence/arc-01/trace.txt)) and ARC-04 are recorded and await sign-off.
-    ARC-05's duplicate insert matches; its worker crash needs the process model.
-  - ARC-03 (process model) and ARC-06 (independence) need the runtime. What RFrappe does not
+    on 33 of 33 steps ([evidence/m5-r3](../evidence/m5-r3/summary.txt), stock contract in
+    [contracts/m5-lifecycle.md](contracts/m5-lifecycle.md)).
+  - Piece 3 serves requests through Frappe's gunicorn fork and runs jobs through rq, with the
+    request cycle and job execution in Rust ([contracts/p3-requests-jobs.md](contracts/p3-requests-jobs.md),
+    decision 0005 for the shared Redis cache). `tools/p3-serve` compares two stock and two RFrappe
+    tenants with 0 differences ([evidence/p3-r2](../evidence/p3-r2/run.txt)). ARC-01, ARC-03,
+    ARC-04 and ARC-05 are recorded and await sign-off.
+  - ARC-06 (independence) needs the runtime. What RFrappe does not
     build yet on the lifecycle path raises NotImplementedError where stock would act.
   - Pair C, stock `bench new-site` creating a replacement site, needs `frappe.commands` in
     Python, which comes with the runtime.
