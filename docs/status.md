@@ -35,8 +35,8 @@ Rust Bench CLI, on 2026-12-19, with its history.
 
 ## Not yet
 
-- Serving requests, running jobs and the document lifecycle in Rust: today stock Frappe serves
-  the sites that Rust builds.
+- Serving requests and running jobs in Rust: today stock Frappe serves the sites that Rust
+  builds. The document lifecycle of one DocType runs in Rust (M5, below).
 - Installing ERPNext, CRM and HRMS on a Rust-built site.
 - For G1:
   - **BOT-03 fails.** Every DocType the apps link to is there, but the Python package is still
@@ -47,8 +47,13 @@ Rust Bench CLI, on 2026-12-19, with its history.
     [evidence/bot-05](../evidence/bot-05/summary.txt), [evidence/arc-02](../evidence/arc-02/summary.txt)),
     ARC-02 passed, signed off by the owner on 2026-12-20. BOT-05 is not signed off: it does not
     cover patch execution yet.
-  - The rest of the runtime architecture (ARC-01, ARC-03 to ARC-06) needs the runtime. The
-    prototype's probes pass, but they show the design can work, not that it matches stock.
+  - M5, one DocType's lifecycle driven by Rust (decision 0002), matches stock Frappe 16.66.0
+    on 33 of 33 steps ([evidence/m5](../evidence/m5/summary.txt), stock contract in
+    [contracts/m5-lifecycle.md](contracts/m5-lifecycle.md)). ARC-01 (with
+    [evidence/arc-01](../evidence/arc-01/trace.txt)) and ARC-04 are recorded and await sign-off.
+    ARC-05's duplicate insert matches; its worker crash needs the process model.
+  - ARC-03 (process model) and ARC-06 (independence) need the runtime. What RFrappe does not
+    build yet on the lifecycle path raises NotImplementedError where stock would act.
   - Pair C, stock `bench new-site` creating a replacement site, needs `frappe.commands` in
     Python, which comes with the runtime.
 - Runs on Linux arm64 only so far.
