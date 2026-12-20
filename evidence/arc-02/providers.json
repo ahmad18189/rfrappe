@@ -1,0 +1,71 @@
+[
+ {
+  "case": "RFrappe alone",
+  "exit": 0,
+  "last_line": "imported 16.66.0 /tmp/arc02-identity/env/lib/python3.14/site-packages/frappe/__init__.py",
+  "expected": "imports"
+ },
+ {
+  "case": "RFrappe first, stock's package after it",
+  "exit": 1,
+  "last_line": "_core.DuplicateProviderError: this environment has more than one provider of the frappe package (another frappe package is importable at /benches/upd/b/apps/frappe/frappe); RFrappe at /tmp/arc02-identity/env/lib/python3.14/site-packages/frappe must be the only one",
+  "expected": "refuses"
+ },
+ {
+  "case": "stock's package first (PYTHONPATH)",
+  "exit": 1,
+  "last_line": "_rfrappe_provider.DuplicateProviderError: this environment has more than one provider of the frappe package (another frappe package is importable at /benches/upd/b/apps/frappe/frappe); RFrappe at /tmp/arc02-identity/env/lib/python3.14/site-packages/frappe must be the only one",
+  "expected": "refuses"
+ },
+ {
+  "case": "a second frappe distribution, no package",
+  "exit": 1,
+  "last_line": "_core.DuplicateProviderError: this environment has more than one provider of the frappe package (2 frappe distributions are installed: /tmp/arc02-identity/fake-dist/frappe-15.0.0.dist-info, /tmp/arc02-identity/env/lib/python3.14/site-packages/frappe-16.66.0.dist-info); RFrappe at /tmp/arc02-identity/env/lib/python3.14/site-packages/frappe must be the only one",
+  "expected": "refuses"
+ },
+ {
+  "case": "pip with stock's package first",
+  "exit": 0,
+  "last_line": "pip 26.3 from /tmp/arc02-identity/env/lib/python3.14/site-packages/pip (python 3.14)",
+  "expected": "runs"
+ },
+ {
+  "case": "stock's interpreter, RFrappe after stock on its path (reference)",
+  "exit": 0,
+  "last_line": "imported 16.66.0 /benches/upd/b/apps/frappe/frappe/__init__.py",
+  "expected": "reference"
+ },
+ {
+  "case": "rbench self doctor names RFrappe's build and target",
+  "doctor": {
+   "name": "frappe provider",
+   "status": "ok",
+   "detail": "RFrappe 0.1.0 (compatibility target Frappe 16.66.0) from /tmp/arc02-identity/env/lib/python3.14/site-packages/frappe/__init__.py",
+   "fix": ""
+  }
+ },
+ {
+  "case": "rbench self doctor fails with stock's package first",
+  "doctor": {
+   "name": "frappe provider",
+   "status": "fail",
+   "detail": "DuplicateProviderError: this environment has more than one provider of the frappe package (another frappe package is importable at /benches/upd/b/apps/frappe/frappe); RFrappe at /tmp/arc02-identity/env/lib/python3.14/site-packages/frappe must be the only one",
+   "fix": "Keep one provider of the frappe package in env/: uninstall the other one (uv pip uninstall frappe --python env/bin/python removes an installed copy; an editable one is a frappe .pth file in site-packages), then run rbench self doctor again."
+  }
+ },
+ {
+  "case": "an editable stock install beside RFrappe",
+  "exit": 1,
+  "last_line": "_core.DuplicateProviderError: this environment has more than one provider of the frappe package (another frappe package is importable at /benches/upd/b/apps/frappe/frappe); RFrappe at /tmp/arc02-identity/env/lib/python3.14/site-packages/frappe must be the only one",
+  "expected": "refuses"
+ },
+ {
+  "case": "an editable stock install beside RFrappe, rbench self doctor",
+  "doctor": {
+   "name": "frappe provider",
+   "status": "fail",
+   "detail": "DuplicateProviderError: this environment has more than one provider of the frappe package (another frappe package is importable at /benches/upd/b/apps/frappe/frappe); RFrappe at /tmp/arc02-identity/env/lib/python3.14/site-packages/frappe must be the only one",
+   "fix": "Keep one provider of the frappe package in env/: uninstall the other one (uv pip uninstall frappe --python env/bin/python removes an installed copy; an editable one is a frappe .pth file in site-packages), then run rbench self doctor again."
+  }
+ }
+]

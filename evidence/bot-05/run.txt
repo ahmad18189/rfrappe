@@ -1,0 +1,63 @@
+BOT-05 site context: stock Frappe 16.66.0 and RFrappe, the same steps in one process each
+fixture: /benches/upd/b/sites copied, two sites with their own settings, env FRAPPE_REDIS_QUEUE and FRAPPE_DB_PORT=' 3306 '
+
+ 1 same      console one
+ 2 same      destroy
+ 3 same      console two
+ 4 same      destroy
+ 5 same      console broken json
+ 6 same      console two after a failure
+ 7 same      destroy
+ 8 same      console missing site
+ 9 same      destroy
+10 same      console missing site, developer mode
+11 same      destroy
+12 same      console invalid name
+13 same      destroy
+14 same      job one as a user
+15 same      destroy
+16 KNOWN     job bad password, stock cache cold (known difference): differs as stated
+     stock != rfrappe .after.request_cache keys: ['<function frappe.get_installed_apps>'] != []
+     stock != rfrappe .after.session keys: ['user', 'data', 'sid'] != ['user', 'data']
+     stock != rfrappe .after.session.user: "Administrator" != "Guest"
+17 same      job two after a failure
+18 same      destroy
+19 same      migrate two
+20 same      destroy
+21 same      request host one
+22 same      destroy
+23 same      request header two over host one
+24 same      destroy
+25 same      request missing site
+26 same      request invalid name in header
+27 same      request one after failures
+28 same      destroy
+29 same      request broken json
+30 same      request two after a failure
+31 same      destroy
+32 same      request one, config changed
+33 same      destroy
+34 same      console one, config changed
+35 same      destroy
+36 same      request one, cache cleared
+37 same      destroy
+38 KNOWN     request one, stock cache cold (known difference): differs as stated
+     stock != rfrappe .after.request_cache keys: ['<function frappe.get_installed_apps>'] != []
+     stock != rfrappe .after.session keys: ['user', 'data', 'sid'] != ['user', 'data']
+     stock != rfrappe .after.session.user: "Administrator" != "Guest"
+39 same      destroy
+40 same      console hooked
+41 same      destroy
+42 same      console two
+43 same      thread one
+44 same      destroy
+45 same      command --site all
+46 same      command --site one
+47 same      command FRAPPE_SITE
+48 same      command default_site
+49 same      destroy
+
+frappe.local.cache, filled by stock's Redis layer (PY-03, JOB), which RFrappe does not have yet:
+   38 request one, stock cache cold (known difference): .after.cache keys: ["b'upd_one|all_apps'", "b'upd_one|installed_app_modules'"] != []
+
+47 of 47 compared steps the same; 2 of 2 known differences exactly as stated

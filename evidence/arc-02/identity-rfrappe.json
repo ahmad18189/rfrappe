@@ -1,0 +1,28 @@
+{
+ "__version__": "16.66.0",
+ "__title__": "Frappe Framework",
+ "module_origin": "/tmp/arc02-identity/env/lib/python3.14/site-packages/frappe/__init__.py",
+ "core_origin": "/tmp/arc02-identity/env/lib/python3.14/site-packages/frappe/_core.cpython-314-aarch64-linux-gnu.so",
+ "distributions": [
+  {
+   "name": "frappe",
+   "version": "16.66.0",
+   "path": "/tmp/arc02-identity/env/lib/python3.14/site-packages/frappe-16.66.0.dist-info"
+  }
+ ],
+ "metadata_version": "16.66.0",
+ "distribution_lists_core": true,
+ "hooks": {
+  "app_name": "frappe",
+  "app_title": "Frappe Framework",
+  "app_publisher": "Frappe Technologies",
+  "app_version": "16.66.0"
+ },
+ "app_path_follows_origin": true,
+ "build_info": {
+  "implementation": "RFrappe",
+  "build": "0.1.0",
+  "compatibility_target": "16.66.0",
+  "provider": "/tmp/arc02-identity/env/lib/python3.14/site-packages/frappe"
+ }
+}

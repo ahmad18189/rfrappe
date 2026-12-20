@@ -1,0 +1,3865 @@
+{
+ "implementation": "stock",
+ "steps": [
+  {
+   "step": "console one",
+   "result": {
+    "db": [
+     "upd_one",
+     "upd_one"
+    ]
+   },
+   "after": {
+    "keys": [
+     "error_log",
+     "message_log",
+     "debug_log",
+     "flags",
+     "locked_documents",
+     "test_objects",
+     "site",
+     "site_name",
+     "sites_path",
+     "site_path",
+     "all_apps",
+     "request_ip",
+     "response",
+     "response_headers",
+     "task_id",
+     "conf",
+     "lang",
+     "module_app",
+     "app_modules",
+     "user",
+     "user_perms",
+     "role_permissions",
+     "valid_columns",
+     "new_doc_templates",
+     "request_cache",
+     "jenv_restricted",
+     "jenv_unrestricted",
+     "jloader",
+     "cache",
+     "form_dict",
+     "preload_assets",
+     "session",
+     "dev_server",
+     "qb",
+     "initialised",
+     "db"
+    ],
+    "error_log": [],
+    "message_log": [],
+    "debug_log": [],
+    "flags": {
+     "currently_saving": [],
+     "redirect_location": "",
+     "in_install_db": false,
+     "in_import": false,
+     "in_test": false,
+     "mute_messages": false,
+     "ignore_links": false,
+     "mute_emails": false,
+     "has_dataurl": false,
+     "new_site": false,
+     "read_only": false
+    },
+    "locked_documents": [],
+    "test_objects": {},
+    "site": "one.localhost",
+    "site_name": "one.localhost",
+    "sites_path": "/tmp/bot05-context/sites",
+    "site_path": "/tmp/bot05-context/sites/one.localhost",
+    "all_apps": null,
+    "request_ip": null,
+    "response": {
+     "docs": []
+    },
+    "response_headers": "<Headers>",
+    "task_id": null,
+    "conf": {
+     "background_workers": 1,
+     "db_host": "mariadb",
+     "file_watcher_port": 6787,
+     "frappe_user": "frappe",
+     "gunicorn_workers": 21,
+     "live_reload": true,
+     "rebase_on_pull": false,
+     "redis_cache": "redis://redis-cache:6379",
+     "redis_queue": "redis://qa-env-queue:6379",
+     "redis_socketio": "redis://redis-cache:6379",
+     "restart_supervisor_on_update": false,
+     "restart_systemd_on_update": false,
+     "serve_default_site": true,
+     "shallow_clone": 0,
+     "socketio_port": 9000,
+     "use_redis_auth": false,
+     "webserver_port": 8000,
+     "qa_common": "common",
+     "lang": "de",
+     "default_site": "two.localhost",
+     "db_name": "upd_one",
+     "db_password": "<redacted>",
+     "db_type": "mariadb",
+     "db_user": "upd_one",
+     "flow_server_secret": "<redacted>",
+     "installed_apps": [
+      "frappe",
+      "trialapp"
+     ],
+     "qa_site": "one",
+     "db_socket": null,
+     "db_port": 3306
+    },
+    "lang": "de",
+    "module_app": {
+     "core": "frappe",
+     "website": "frappe",
+     "workflow": "frappe",
+     "email": "frappe",
+     "custom": "frappe",
+     "geo": "frappe",
+     "desk": "frappe",
+     "integrations": "frappe",
+     "printing": "frappe",
+     "contacts": "frappe",
+     "automation": "frappe",
+     "system": "frappe",
+     "build": "frappe",
+     "data": "frappe",
+     "users": "frappe",
+     "studio": "frappe",
+     "flow": "frappe",
+     "trialapp": "trialapp"
+    },
+    "app_modules": {
+     "frappe": [
+      "core",
+      "website",
+      "workflow",
+      "email",
+      "custom",
+      "geo",
+      "desk",
+      "integrations",
+      "printing",
+      "contacts",
+      "automation",
+      "system",
+      "build",
+      "data",
+      "users",
+      "studio",
+      "flow"
+     ],
+     "trialapp": [
+      "trialapp"
+     ]
+    },
+    "user": null,
+    "user_perms": null,
+    "role_permissions": {},
+    "valid_columns": {},
+    "new_doc_templates": {},
+    "request_cache": {},
+    "jenv_restricted": null,
+    "jenv_unrestricted": null,
+    "jloader": null,
+    "cache": {},
+    "form_dict": {},
+    "preload_assets": {
+     "style": [],
+     "script": [],
+     "icons": []
+    },
+    "session": {
+     "user": "Administrator",
+     "data": {},
+     "sid": "Administrator"
+    },
+    "dev_server": 0,
+    "qb": "<present>",
+    "initialised": true,
+    "db": "<present>"
+   }
+  },
+  {
+   "step": "destroy",
+   "after": {
+    "keys": []
+   }
+  },
+  {
+   "step": "console two",
+   "result": {
+    "db": [
+     "upd_two",
+     "upd_two"
+    ]
+   },
+   "after": {
+    "keys": [
+     "error_log",
+     "message_log",
+     "debug_log",
+     "flags",
+     "locked_documents",
+     "test_objects",
+     "site",
+     "site_name",
+     "sites_path",
+     "site_path",
+     "all_apps",
+     "request_ip",
+     "response",
+     "response_headers",
+     "task_id",
+     "conf",
+     "lang",
+     "module_app",
+     "app_modules",
+     "user",
+     "user_perms",
+     "role_permissions",
+     "valid_columns",
+     "new_doc_templates",
+     "request_cache",
+     "jenv_restricted",
+     "jenv_unrestricted",
+     "jloader",
+     "cache",
+     "form_dict",
+     "preload_assets",
+     "session",
+     "dev_server",
+     "qb",
+     "initialised",
+     "db"
+    ],
+    "error_log": [],
+    "message_log": [],
+    "debug_log": [],
+    "flags": {
+     "currently_saving": [],
+     "redirect_location": "",
+     "in_install_db": false,
+     "in_import": false,
+     "in_test": false,
+     "mute_messages": false,
+     "ignore_links": false,
+     "mute_emails": false,
+     "has_dataurl": false,
+     "new_site": false,
+     "read_only": false
+    },
+    "locked_documents": [],
+    "test_objects": {},
+    "site": "two.localhost",
+    "site_name": "two.localhost",
+    "sites_path": "/tmp/bot05-context/sites",
+    "site_path": "/tmp/bot05-context/sites/two.localhost",
+    "all_apps": null,
+    "request_ip": null,
+    "response": {
+     "docs": []
+    },
+    "response_headers": "<Headers>",
+    "task_id": null,
+    "conf": {
+     "background_workers": 1,
+     "db_host": "mariadb",
+     "file_watcher_port": 6787,
+     "frappe_user": "frappe",
+     "gunicorn_workers": 21,
+     "live_reload": true,
+     "rebase_on_pull": false,
+     "redis_cache": "redis://redis-cache:6379",
+     "redis_queue": "redis://qa-env-queue:6379",
+     "redis_socketio": "redis://redis-cache:6379",
+     "restart_supervisor_on_update": false,
+     "restart_systemd_on_update": false,
+     "serve_default_site": true,
+     "shallow_clone": 0,
+     "socketio_port": 9000,
+     "use_redis_auth": false,
+     "webserver_port": 8000,
+     "qa_common": "common",
+     "lang": "fr",
+     "default_site": "two.localhost",
+     "db_name": "upd_two",
+     "db_password": "<redacted>",
+     "db_type": "mariadb",
+     "db_user": "upd_two",
+     "flow_server_secret": "<redacted>",
+     "installed_apps": [
+      "frappe",
+      "trialapp"
+     ],
+     "qa_site": "two",
+     "db_socket": null,
+     "db_port": 3306
+    },
+    "lang": "fr",
+    "module_app": {
+     "core": "frappe",
+     "website": "frappe",
+     "workflow": "frappe",
+     "email": "frappe",
+     "custom": "frappe",
+     "geo": "frappe",
+     "desk": "frappe",
+     "integrations": "frappe",
+     "printing": "frappe",
+     "contacts": "frappe",
+     "automation": "frappe",
+     "system": "frappe",
+     "build": "frappe",
+     "data": "frappe",
+     "users": "frappe",
+     "studio": "frappe",
+     "flow": "frappe",
+     "trialapp": "trialapp"
+    },
+    "app_modules": {
+     "frappe": [
+      "core",
+      "website",
+      "workflow",
+      "email",
+      "custom",
+      "geo",
+      "desk",
+      "integrations",
+      "printing",
+      "contacts",
+      "automation",
+      "system",
+      "build",
+      "data",
+      "users",
+      "studio",
+      "flow"
+     ],
+     "trialapp": [
+      "trialapp"
+     ]
+    },
+    "user": null,
+    "user_perms": null,
+    "role_permissions": {},
+    "valid_columns": {},
+    "new_doc_templates": {},
+    "request_cache": {},
+    "jenv_restricted": null,
+    "jenv_unrestricted": null,
+    "jloader": null,
+    "cache": {},
+    "form_dict": {},
+    "preload_assets": {
+     "style": [],
+     "script": [],
+     "icons": []
+    },
+    "session": {
+     "user": "Administrator",
+     "data": {},
+     "sid": "Administrator"
+    },
+    "dev_server": 0,
+    "qb": "<present>",
+    "initialised": true,
+    "db": "<present>"
+   }
+  },
+  {
+   "step": "destroy",
+   "after": {
+    "keys": []
+   }
+  },
+  {
+   "step": "console broken json",
+   "error": {
+    "type": "JSONDecodeError",
+    "bases": [
+     "ValueError",
+     "Exception",
+     "BaseException"
+    ],
+    "message": "Expecting property name enclosed in double quotes: line 1 column 23 (char 22)"
+   },
+   "printed": [
+    "broken.localhost/site_config.json is invalid",
+    "Expecting property name enclosed in double quotes: line 1 column 23 (char 22)"
+   ],
+   "after": {
+    "keys": [
+     "error_log",
+     "message_log",
+     "debug_log",
+     "flags",
+     "locked_documents",
+     "test_objects",
+     "site",
+     "site_name",
+     "sites_path",
+     "site_path",
+     "all_apps",
+     "request_ip",
+     "response",
+     "response_headers",
+     "task_id"
+    ],
+    "error_log": [],
+    "message_log": [],
+    "debug_log": [],
+    "flags": {
+     "currently_saving": [],
+     "redirect_location": "",
+     "in_install_db": false,
+     "in_import": false,
+     "in_test": false,
+     "mute_messages": false,
+     "ignore_links": false,
+     "mute_emails": false,
+     "has_dataurl": false,
+     "new_site": false,
+     "read_only": false
+    },
+    "locked_documents": [],
+    "test_objects": {},
+    "site": "broken.localhost",
+    "site_name": "broken.localhost",
+    "sites_path": "/tmp/bot05-context/sites",
+    "site_path": "/tmp/bot05-context/sites/broken.localhost",
+    "all_apps": null,
+    "request_ip": null,
+    "response": {
+     "docs": []
+    },
+    "response_headers": "<Headers>",
+    "task_id": null
+   }
+  },
+  {
+   "step": "console two after a failure",
+   "result": [
+    "upd_two",
+    "upd_two"
+   ],
+   "after": {
+    "keys": [
+     "error_log",
+     "message_log",
+     "debug_log",
+     "flags",
+     "locked_documents",
+     "test_objects",
+     "site",
+     "site_name",
+     "sites_path",
+     "site_path",
+     "all_apps",
+     "request_ip",
+     "response",
+     "response_headers",
+     "task_id",
+     "conf",
+     "lang",
+     "module_app",
+     "app_modules",
+     "user",
+     "user_perms",
+     "role_permissions",
+     "valid_columns",
+     "new_doc_templates",
+     "request_cache",
+     "jenv_restricted",
+     "jenv_unrestricted",
+     "jloader",
+     "cache",
+     "form_dict",
+     "preload_assets",
+     "session",
+     "dev_server",
+     "qb",
+     "initialised",
+     "db"
+    ],
+    "error_log": [],
+    "message_log": [],
+    "debug_log": [],
+    "flags": {
+     "currently_saving": [],
+     "redirect_location": "",
+     "in_install_db": false,
+     "in_import": false,
+     "in_test": false,
+     "mute_messages": false,
+     "ignore_links": false,
+     "mute_emails": false,
+     "has_dataurl": false,
+     "new_site": false,
+     "read_only": false
+    },
+    "locked_documents": [],
+    "test_objects": {},
+    "site": "two.localhost",
+    "site_name": "two.localhost",
+    "sites_path": "/tmp/bot05-context/sites",
+    "site_path": "/tmp/bot05-context/sites/two.localhost",
+    "all_apps": null,
+    "request_ip": null,
+    "response": {
+     "docs": []
+    },
+    "response_headers": "<Headers>",
+    "task_id": null,
+    "conf": {
+     "background_workers": 1,
+     "db_host": "mariadb",
+     "file_watcher_port": 6787,
+     "frappe_user": "frappe",
+     "gunicorn_workers": 21,
+     "live_reload": true,
+     "rebase_on_pull": false,
+     "redis_cache": "redis://redis-cache:6379",
+     "redis_queue": "redis://qa-env-queue:6379",
+     "redis_socketio": "redis://redis-cache:6379",
+     "restart_supervisor_on_update": false,
+     "restart_systemd_on_update": false,
+     "serve_default_site": true,
+     "shallow_clone": 0,
+     "socketio_port": 9000,
+     "use_redis_auth": false,
+     "webserver_port": 8000,
+     "qa_common": "common",
+     "lang": "fr",
+     "default_site": "two.localhost",
+     "db_name": "upd_two",
+     "db_password": "<redacted>",
+     "db_type": "mariadb",
+     "db_user": "upd_two",
+     "flow_server_secret": "<redacted>",
+     "installed_apps": [
+      "frappe",
+      "trialapp"
+     ],
+     "qa_site": "two",
+     "db_socket": null,
+     "db_port": 3306
+    },
+    "lang": "fr",
+    "module_app": {
+     "core": "frappe",
+     "website": "frappe",
+     "workflow": "frappe",
+     "email": "frappe",
+     "custom": "frappe",
+     "geo": "frappe",
+     "desk": "frappe",
+     "integrations": "frappe",
+     "printing": "frappe",
+     "contacts": "frappe",
+     "automation": "frappe",
+     "system": "frappe",
+     "build": "frappe",
+     "data": "frappe",
+     "users": "frappe",
+     "studio": "frappe",
+     "flow": "frappe",
+     "trialapp": "trialapp"
+    },
+    "app_modules": {
+     "frappe": [
+      "core",
+      "website",
+      "workflow",
+      "email",
+      "custom",
+      "geo",
+      "desk",
+      "integrations",
+      "printing",
+      "contacts",
+      "automation",
+      "system",
+      "build",
+      "data",
+      "users",
+      "studio",
+      "flow"
+     ],
+     "trialapp": [
+      "trialapp"
+     ]
+    },
+    "user": null,
+    "user_perms": null,
+    "role_permissions": {},
+    "valid_columns": {},
+    "new_doc_templates": {},
+    "request_cache": {},
+    "jenv_restricted": null,
+    "jenv_unrestricted": null,
+    "jloader": null,
+    "cache": {},
+    "form_dict": {},
+    "preload_assets": {
+     "style": [],
+     "script": [],
+     "icons": []
+    },
+    "session": {
+     "user": "Administrator",
+     "data": {},
+     "sid": "Administrator"
+    },
+    "dev_server": 0,
+    "qb": "<present>",
+    "initialised": true,
+    "db": "<present>"
+   }
+  },
+  {
+   "step": "destroy",
+   "after": {
+    "keys": []
+   }
+  },
+  {
+   "step": "console missing site",
+   "error": {
+    "type": "IncorrectSitePath",
+    "bases": [
+     "NotFound",
+     "HTTPException",
+     "Exception"
+    ],
+    "message": "404 Not Found: nosuch.localhost does not exist."
+   },
+   "after": {
+    "keys": [
+     "error_log",
+     "message_log",
+     "debug_log",
+     "flags",
+     "locked_documents",
+     "test_objects",
+     "site",
+     "site_name",
+     "sites_path",
+     "site_path",
+     "all_apps",
+     "request_ip",
+     "response",
+     "response_headers",
+     "task_id"
+    ],
+    "error_log": [],
+    "message_log": [],
+    "debug_log": [],
+    "flags": {
+     "currently_saving": [],
+     "redirect_location": "",
+     "in_install_db": false,
+     "in_import": false,
+     "in_test": false,
+     "mute_messages": false,
+     "ignore_links": false,
+     "mute_emails": false,
+     "has_dataurl": false,
+     "new_site": false,
+     "read_only": false
+    },
+    "locked_documents": [],
+    "test_objects": {},
+    "site": "nosuch.localhost",
+    "site_name": "nosuch.localhost",
+    "sites_path": "/tmp/bot05-context/sites",
+    "site_path": "/tmp/bot05-context/sites/nosuch.localhost",
+    "all_apps": null,
+    "request_ip": null,
+    "response": {
+     "docs": []
+    },
+    "response_headers": "<Headers>",
+    "task_id": null
+   }
+  },
+  {
+   "step": "destroy",
+   "after": {
+    "keys": []
+   }
+  },
+  {
+   "step": "console missing site, developer mode",
+   "error": {
+    "type": "IncorrectSitePath",
+    "bases": [
+     "NotFound",
+     "HTTPException",
+     "Exception"
+    ],
+    "message": "404 Not Found: nosuch.localhost does not exist.\n\nSites on this bench:\n* badpw.localhost\n* broken.localhost\n* hooked.localhost\n* one.localhost\n* two.localhost"
+   },
+   "after": {
+    "keys": [
+     "error_log",
+     "message_log",
+     "debug_log",
+     "flags",
+     "locked_documents",
+     "test_objects",
+     "site",
+     "site_name",
+     "sites_path",
+     "site_path",
+     "all_apps",
+     "request_ip",
+     "response",
+     "response_headers",
+     "task_id"
+    ],
+    "error_log": [],
+    "message_log": [],
+    "debug_log": [],
+    "flags": {
+     "currently_saving": [],
+     "redirect_location": "",
+     "in_install_db": false,
+     "in_import": false,
+     "in_test": false,
+     "mute_messages": false,
+     "ignore_links": false,
+     "mute_emails": false,
+     "has_dataurl": false,
+     "new_site": false,
+     "read_only": false
+    },
+    "locked_documents": [],
+    "test_objects": {},
+    "site": "nosuch.localhost",
+    "site_name": "nosuch.localhost",
+    "sites_path": "/tmp/bot05-context/sites",
+    "site_path": "/tmp/bot05-context/sites/nosuch.localhost",
+    "all_apps": null,
+    "request_ip": null,
+    "response": {
+     "docs": []
+    },
+    "response_headers": "<Headers>",
+    "task_id": null
+   }
+  },
+  {
+   "step": "destroy",
+   "after": {
+    "keys": []
+   }
+  },
+  {
+   "step": "console invalid name",
+   "error": {
+    "type": "ValueError",
+    "bases": [
+     "Exception",
+     "BaseException",
+     "object"
+    ],
+    "message": "Invalid site name `bad name`"
+   },
+   "after": {
+    "keys": []
+   }
+  },
+  {
+   "step": "destroy",
+   "after": {
+    "keys": []
+   }
+  },
+  {
+   "step": "job one as a user",
+   "result": {
+    "db": [
+     "upd_one",
+     "upd_one"
+    ]
+   },
+   "after": {
+    "keys": [
+     "error_log",
+     "message_log",
+     "debug_log",
+     "flags",
+     "locked_documents",
+     "test_objects",
+     "site",
+     "site_name",
+     "sites_path",
+     "site_path",
+     "all_apps",
+     "request_ip",
+     "response",
+     "response_headers",
+     "task_id",
+     "conf",
+     "lang",
+     "module_app",
+     "app_modules",
+     "user",
+     "user_perms",
+     "role_permissions",
+     "valid_columns",
+     "new_doc_templates",
+     "request_cache",
+     "jenv_restricted",
+     "jenv_unrestricted",
+     "jloader",
+     "cache",
+     "form_dict",
+     "preload_assets",
+     "session",
+     "dev_server",
+     "qb",
+     "initialised",
+     "db"
+    ],
+    "error_log": [],
+    "message_log": [],
+    "debug_log": [],
+    "flags": {
+     "currently_saving": [],
+     "redirect_location": "",
+     "in_install_db": false,
+     "in_import": false,
+     "in_test": false,
+     "mute_messages": false,
+     "ignore_links": false,
+     "mute_emails": false,
+     "has_dataurl": false,
+     "new_site": false,
+     "read_only": false
+    },
+    "locked_documents": [],
+    "test_objects": {},
+    "site": "one.localhost",
+    "site_name": "one.localhost",
+    "sites_path": "/tmp/bot05-context/sites",
+    "site_path": "/tmp/bot05-context/sites/one.localhost",
+    "all_apps": null,
+    "request_ip": null,
+    "response": {
+     "docs": []
+    },
+    "response_headers": "<Headers>",
+    "task_id": null,
+    "conf": {
+     "background_workers": 1,
+     "db_host": "mariadb",
+     "file_watcher_port": 6787,
+     "frappe_user": "frappe",
+     "gunicorn_workers": 21,
+     "live_reload": true,
+     "rebase_on_pull": false,
+     "redis_cache": "redis://redis-cache:6379",
+     "redis_queue": "redis://qa-env-queue:6379",
+     "redis_socketio": "redis://redis-cache:6379",
+     "restart_supervisor_on_update": false,
+     "restart_systemd_on_update": false,
+     "serve_default_site": true,
+     "shallow_clone": 0,
+     "socketio_port": 9000,
+     "use_redis_auth": false,
+     "webserver_port": 8000,
+     "qa_common": "common",
+     "lang": "de",
+     "default_site": "two.localhost",
+     "db_name": "upd_one",
+     "db_password": "<redacted>",
+     "db_type": "mariadb",
+     "db_user": "upd_one",
+     "flow_server_secret": "<redacted>",
+     "installed_apps": [
+      "frappe",
+      "trialapp"
+     ],
+     "qa_site": "one",
+     "db_socket": null,
+     "db_port": 3306
+    },
+    "lang": "de",
+    "module_app": {
+     "core": "frappe",
+     "website": "frappe",
+     "workflow": "frappe",
+     "email": "frappe",
+     "custom": "frappe",
+     "geo": "frappe",
+     "desk": "frappe",
+     "integrations": "frappe",
+     "printing": "frappe",
+     "contacts": "frappe",
+     "automation": "frappe",
+     "system": "frappe",
+     "build": "frappe",
+     "data": "frappe",
+     "users": "frappe",
+     "studio": "frappe",
+     "flow": "frappe",
+     "trialapp": "trialapp"
+    },
+    "app_modules": {
+     "frappe": [
+      "core",
+      "website",
+      "workflow",
+      "email",
+      "custom",
+      "geo",
+      "desk",
+      "integrations",
+      "printing",
+      "contacts",
+      "automation",
+      "system",
+      "build",
+      "data",
+      "users",
+      "studio",
+      "flow"
+     ],
+     "trialapp": [
+      "trialapp"
+     ]
+    },
+    "user": null,
+    "user_perms": null,
+    "role_permissions": {},
+    "valid_columns": {},
+    "new_doc_templates": {},
+    "request_cache": {},
+    "jenv_restricted": null,
+    "jenv_unrestricted": null,
+    "jloader": null,
+    "cache": {},
+    "form_dict": {},
+    "preload_assets": {
+     "style": [],
+     "script": [],
+     "icons": []
+    },
+    "session": {
+     "user": "qa-user@example.com",
+     "data": {},
+     "sid": "qa-user@example.com"
+    },
+    "dev_server": 0,
+    "qb": "<present>",
+    "initialised": true,
+    "db": "<present>"
+   }
+  },
+  {
+   "step": "destroy",
+   "after": {
+    "keys": []
+   }
+  },
+  {
+   "step": "job bad password, stock cache cold (known difference)",
+   "error": {
+    "type": "OperationalError",
+    "bases": [
+     "DatabaseError",
+     "Error",
+     "MySQLError"
+    ],
+    "message": "(1045, \"Access denied for user 'qa_bot05_nodb'@'172.26.0.5' (using password: YES)\")"
+   },
+   "after": {
+    "keys": [
+     "error_log",
+     "message_log",
+     "debug_log",
+     "flags",
+     "locked_documents",
+     "test_objects",
+     "site",
+     "site_name",
+     "sites_path",
+     "site_path",
+     "all_apps",
+     "request_ip",
+     "response",
+     "response_headers",
+     "task_id",
+     "conf",
+     "lang",
+     "module_app",
+     "app_modules",
+     "user",
+     "user_perms",
+     "role_permissions",
+     "valid_columns",
+     "new_doc_templates",
+     "request_cache",
+     "jenv_restricted",
+     "jenv_unrestricted",
+     "jloader",
+     "cache",
+     "form_dict",
+     "preload_assets",
+     "session",
+     "dev_server",
+     "qb",
+     "db"
+    ],
+    "error_log": [],
+    "message_log": [],
+    "debug_log": [],
+    "flags": {
+     "currently_saving": [],
+     "redirect_location": "",
+     "in_install_db": false,
+     "in_import": false,
+     "in_test": false,
+     "mute_messages": false,
+     "ignore_links": false,
+     "mute_emails": false,
+     "has_dataurl": false,
+     "new_site": false,
+     "read_only": false
+    },
+    "locked_documents": [],
+    "test_objects": {},
+    "site": "badpw.localhost",
+    "site_name": "badpw.localhost",
+    "sites_path": "/tmp/bot05-context/sites",
+    "site_path": "/tmp/bot05-context/sites/badpw.localhost",
+    "all_apps": null,
+    "request_ip": null,
+    "response": {
+     "docs": []
+    },
+    "response_headers": "<Headers>",
+    "task_id": null,
+    "conf": {
+     "background_workers": 1,
+     "db_host": "mariadb",
+     "file_watcher_port": 6787,
+     "frappe_user": "frappe",
+     "gunicorn_workers": 21,
+     "live_reload": true,
+     "rebase_on_pull": false,
+     "redis_cache": "redis://redis-cache:6379",
+     "redis_queue": "redis://qa-env-queue:6379",
+     "redis_socketio": "redis://redis-cache:6379",
+     "restart_supervisor_on_update": false,
+     "restart_systemd_on_update": false,
+     "serve_default_site": true,
+     "shallow_clone": 0,
+     "socketio_port": 9000,
+     "use_redis_auth": false,
+     "webserver_port": 8000,
+     "qa_common": "common",
+     "lang": "fr",
+     "default_site": "two.localhost",
+     "db_name": "qa_bot05_nodb",
+     "db_user": "qa_bot05_nodb",
+     "db_password": "<redacted>",
+     "db_type": "mariadb",
+     "db_socket": null,
+     "db_port": 3306
+    },
+    "lang": "fr",
+    "module_app": null,
+    "app_modules": null,
+    "user": null,
+    "user_perms": null,
+    "role_permissions": {},
+    "valid_columns": {},
+    "new_doc_templates": {},
+    "request_cache": {
+     "<function frappe.get_installed_apps>": {}
+    },
+    "jenv_restricted": null,
+    "jenv_unrestricted": null,
+    "jloader": null,
+    "cache": {},
+    "form_dict": {},
+    "preload_assets": {
+     "style": [],
+     "script": [],
+     "icons": []
+    },
+    "session": {
+     "user": "Administrator",
+     "data": {},
+     "sid": "Administrator"
+    },
+    "dev_server": 0,
+    "qb": "<present>",
+    "db": "<present>"
+   }
+  },
+  {
+   "step": "job two after a failure",
+   "result": {
+    "db": [
+     "upd_two",
+     "upd_two"
+    ]
+   },
+   "after": {
+    "keys": [
+     "error_log",
+     "message_log",
+     "debug_log",
+     "flags",
+     "locked_documents",
+     "test_objects",
+     "site",
+     "site_name",
+     "sites_path",
+     "site_path",
+     "all_apps",
+     "request_ip",
+     "response",
+     "response_headers",
+     "task_id",
+     "conf",
+     "lang",
+     "module_app",
+     "app_modules",
+     "user",
+     "user_perms",
+     "role_permissions",
+     "valid_columns",
+     "new_doc_templates",
+     "request_cache",
+     "jenv_restricted",
+     "jenv_unrestricted",
+     "jloader",
+     "cache",
+     "form_dict",
+     "preload_assets",
+     "session",
+     "dev_server",
+     "qb",
+     "initialised",
+     "db"
+    ],
+    "error_log": [],
+    "message_log": [],
+    "debug_log": [],
+    "flags": {
+     "currently_saving": [],
+     "redirect_location": "",
+     "in_install_db": false,
+     "in_import": false,
+     "in_test": false,
+     "mute_messages": false,
+     "ignore_links": false,
+     "mute_emails": false,
+     "has_dataurl": false,
+     "new_site": false,
+     "read_only": false
+    },
+    "locked_documents": [],
+    "test_objects": {},
+    "site": "two.localhost",
+    "site_name": "two.localhost",
+    "sites_path": "/tmp/bot05-context/sites",
+    "site_path": "/tmp/bot05-context/sites/two.localhost",
+    "all_apps": null,
+    "request_ip": null,
+    "response": {
+     "docs": []
+    },
+    "response_headers": "<Headers>",
+    "task_id": null,
+    "conf": {
+     "background_workers": 1,
+     "db_host": "mariadb",
+     "file_watcher_port": 6787,
+     "frappe_user": "frappe",
+     "gunicorn_workers": 21,
+     "live_reload": true,
+     "rebase_on_pull": false,
+     "redis_cache": "redis://redis-cache:6379",
+     "redis_queue": "redis://qa-env-queue:6379",
+     "redis_socketio": "redis://redis-cache:6379",
+     "restart_supervisor_on_update": false,
+     "restart_systemd_on_update": false,
+     "serve_default_site": true,
+     "shallow_clone": 0,
+     "socketio_port": 9000,
+     "use_redis_auth": false,
+     "webserver_port": 8000,
+     "qa_common": "common",
+     "lang": "fr",
+     "default_site": "two.localhost",
+     "db_name": "upd_two",
+     "db_password": "<redacted>",
+     "db_type": "mariadb",
+     "db_user": "upd_two",
+     "flow_server_secret": "<redacted>",
+     "installed_apps": [
+      "frappe",
+      "trialapp"
+     ],
+     "qa_site": "two",
+     "db_socket": null,
+     "db_port": 3306
+    },
+    "lang": "fr",
+    "module_app": {
+     "core": "frappe",
+     "website": "frappe",
+     "workflow": "frappe",
+     "email": "frappe",
+     "custom": "frappe",
+     "geo": "frappe",
+     "desk": "frappe",
+     "integrations": "frappe",
+     "printing": "frappe",
+     "contacts": "frappe",
+     "automation": "frappe",
+     "system": "frappe",
+     "build": "frappe",
+     "data": "frappe",
+     "users": "frappe",
+     "studio": "frappe",
+     "flow": "frappe",
+     "trialapp": "trialapp"
+    },
+    "app_modules": {
+     "frappe": [
+      "core",
+      "website",
+      "workflow",
+      "email",
+      "custom",
+      "geo",
+      "desk",
+      "integrations",
+      "printing",
+      "contacts",
+      "automation",
+      "system",
+      "build",
+      "data",
+      "users",
+      "studio",
+      "flow"
+     ],
+     "trialapp": [
+      "trialapp"
+     ]
+    },
+    "user": null,
+    "user_perms": null,
+    "role_permissions": {},
+    "valid_columns": {},
+    "new_doc_templates": {},
+    "request_cache": {},
+    "jenv_restricted": null,
+    "jenv_unrestricted": null,
+    "jloader": null,
+    "cache": {},
+    "form_dict": {},
+    "preload_assets": {
+     "style": [],
+     "script": [],
+     "icons": []
+    },
+    "session": {
+     "user": "Administrator",
+     "data": {},
+     "sid": "Administrator"
+    },
+    "dev_server": 0,
+    "qb": "<present>",
+    "initialised": true,
+    "db": "<present>"
+   }
+  },
+  {
+   "step": "destroy",
+   "after": {
+    "keys": []
+   }
+  },
+  {
+   "step": "migrate two",
+   "result": {
+    "db": [
+     "upd_two",
+     "upd_two"
+    ]
+   },
+   "after": {
+    "keys": [
+     "error_log",
+     "message_log",
+     "debug_log",
+     "flags",
+     "locked_documents",
+     "test_objects",
+     "site",
+     "site_name",
+     "sites_path",
+     "site_path",
+     "all_apps",
+     "request_ip",
+     "response",
+     "response_headers",
+     "task_id",
+     "conf",
+     "lang",
+     "module_app",
+     "app_modules",
+     "user",
+     "user_perms",
+     "role_permissions",
+     "valid_columns",
+     "new_doc_templates",
+     "request_cache",
+     "jenv_restricted",
+     "jenv_unrestricted",
+     "jloader",
+     "cache",
+     "form_dict",
+     "preload_assets",
+     "session",
+     "dev_server",
+     "qb",
+     "initialised",
+     "db"
+    ],
+    "error_log": [],
+    "message_log": [],
+    "debug_log": [],
+    "flags": {
+     "currently_saving": [],
+     "redirect_location": "",
+     "in_install_db": false,
+     "in_import": false,
+     "in_test": false,
+     "mute_messages": false,
+     "ignore_links": false,
+     "mute_emails": false,
+     "has_dataurl": false,
+     "new_site": false,
+     "read_only": false
+    },
+    "locked_documents": [],
+    "test_objects": {},
+    "site": "two.localhost",
+    "site_name": "two.localhost",
+    "sites_path": "/tmp/bot05-context/sites",
+    "site_path": "/tmp/bot05-context/sites/two.localhost",
+    "all_apps": null,
+    "request_ip": null,
+    "response": {
+     "docs": []
+    },
+    "response_headers": "<Headers>",
+    "task_id": null,
+    "conf": {
+     "background_workers": 1,
+     "db_host": "mariadb",
+     "file_watcher_port": 6787,
+     "frappe_user": "frappe",
+     "gunicorn_workers": 21,
+     "live_reload": true,
+     "rebase_on_pull": false,
+     "redis_cache": "redis://redis-cache:6379",
+     "redis_queue": "redis://qa-env-queue:6379",
+     "redis_socketio": "redis://redis-cache:6379",
+     "restart_supervisor_on_update": false,
+     "restart_systemd_on_update": false,
+     "serve_default_site": true,
+     "shallow_clone": 0,
+     "socketio_port": 9000,
+     "use_redis_auth": false,
+     "webserver_port": 8000,
+     "qa_common": "common",
+     "lang": "fr",
+     "default_site": "two.localhost",
+     "db_name": "upd_two",
+     "db_password": "<redacted>",
+     "db_type": "mariadb",
+     "db_user": "upd_two",
+     "flow_server_secret": "<redacted>",
+     "installed_apps": [
+      "frappe",
+      "trialapp"
+     ],
+     "qa_site": "two",
+     "db_socket": null,
+     "db_port": 3306
+    },
+    "lang": "fr",
+    "module_app": {
+     "core": "frappe",
+     "website": "frappe",
+     "workflow": "frappe",
+     "email": "frappe",
+     "custom": "frappe",
+     "geo": "frappe",
+     "desk": "frappe",
+     "integrations": "frappe",
+     "printing": "frappe",
+     "contacts": "frappe",
+     "automation": "frappe",
+     "system": "frappe",
+     "build": "frappe",
+     "data": "frappe",
+     "users": "frappe",
+     "studio": "frappe",
+     "flow": "frappe",
+     "trialapp": "trialapp"
+    },
+    "app_modules": {
+     "frappe": [
+      "core",
+      "website",
+      "workflow",
+      "email",
+      "custom",
+      "geo",
+      "desk",
+      "integrations",
+      "printing",
+      "contacts",
+      "automation",
+      "system",
+      "build",
+      "data",
+      "users",
+      "studio",
+      "flow"
+     ],
+     "trialapp": [
+      "trialapp"
+     ]
+    },
+    "user": null,
+    "user_perms": null,
+    "role_permissions": {},
+    "valid_columns": {},
+    "new_doc_templates": {},
+    "request_cache": {},
+    "jenv_restricted": null,
+    "jenv_unrestricted": null,
+    "jloader": null,
+    "cache": {},
+    "form_dict": {},
+    "preload_assets": {
+     "style": [],
+     "script": [],
+     "icons": []
+    },
+    "session": {
+     "user": "Administrator",
+     "data": {},
+     "sid": "Administrator"
+    },
+    "dev_server": 0,
+    "qb": "<present>",
+    "initialised": true,
+    "db": "<present>"
+   }
+  },
+  {
+   "step": "destroy",
+   "after": {
+    "keys": []
+   }
+  },
+  {
+   "step": "request host one",
+   "result": {
+    "db": [
+     "upd_one",
+     "upd_one"
+    ],
+    "connect_args": {
+     "set_admin_as_user": false
+    }
+   },
+   "after": {
+    "keys": [
+     "error_log",
+     "message_log",
+     "debug_log",
+     "flags",
+     "locked_documents",
+     "test_objects",
+     "site",
+     "site_name",
+     "sites_path",
+     "site_path",
+     "all_apps",
+     "request_ip",
+     "response",
+     "response_headers",
+     "task_id",
+     "conf",
+     "lang",
+     "module_app",
+     "app_modules",
+     "user",
+     "user_perms",
+     "role_permissions",
+     "valid_columns",
+     "new_doc_templates",
+     "request_cache",
+     "jenv_restricted",
+     "jenv_unrestricted",
+     "jloader",
+     "cache",
+     "form_dict",
+     "preload_assets",
+     "session",
+     "dev_server",
+     "qb",
+     "initialised",
+     "request",
+     "is_ajax",
+     "db"
+    ],
+    "error_log": [],
+    "message_log": [],
+    "debug_log": [],
+    "flags": {
+     "currently_saving": [],
+     "redirect_location": "",
+     "in_install_db": false,
+     "in_import": false,
+     "in_test": false,
+     "mute_messages": false,
+     "ignore_links": false,
+     "mute_emails": false,
+     "has_dataurl": false,
+     "new_site": false,
+     "read_only": false
+    },
+    "locked_documents": [],
+    "test_objects": {},
+    "site": "one.localhost",
+    "site_name": "one.localhost",
+    "sites_path": "/tmp/bot05-context/sites",
+    "site_path": "/tmp/bot05-context/sites/one.localhost",
+    "all_apps": null,
+    "request_ip": null,
+    "response": {
+     "docs": []
+    },
+    "response_headers": "<Headers>",
+    "task_id": null,
+    "conf": {
+     "background_workers": 1,
+     "db_host": "mariadb",
+     "file_watcher_port": 6787,
+     "frappe_user": "frappe",
+     "gunicorn_workers": 21,
+     "live_reload": true,
+     "rebase_on_pull": false,
+     "redis_cache": "redis://redis-cache:6379",
+     "redis_queue": "redis://qa-env-queue:6379",
+     "redis_socketio": "redis://redis-cache:6379",
+     "restart_supervisor_on_update": false,
+     "restart_systemd_on_update": false,
+     "serve_default_site": true,
+     "shallow_clone": 0,
+     "socketio_port": 9000,
+     "use_redis_auth": false,
+     "webserver_port": 8000,
+     "qa_common": "common",
+     "lang": "de",
+     "default_site": "two.localhost",
+     "db_name": "upd_one",
+     "db_password": "<redacted>",
+     "db_type": "mariadb",
+     "db_user": "upd_one",
+     "flow_server_secret": "<redacted>",
+     "installed_apps": [
+      "frappe",
+      "trialapp"
+     ],
+     "qa_site": "one",
+     "db_socket": null,
+     "db_port": 3306
+    },
+    "lang": "de",
+    "module_app": {
+     "core": "frappe",
+     "website": "frappe",
+     "workflow": "frappe",
+     "email": "frappe",
+     "custom": "frappe",
+     "geo": "frappe",
+     "desk": "frappe",
+     "integrations": "frappe",
+     "printing": "frappe",
+     "contacts": "frappe",
+     "automation": "frappe",
+     "system": "frappe",
+     "build": "frappe",
+     "data": "frappe",
+     "users": "frappe",
+     "studio": "frappe",
+     "flow": "frappe",
+     "trialapp": "trialapp"
+    },
+    "app_modules": {
+     "frappe": [
+      "core",
+      "website",
+      "workflow",
+      "email",
+      "custom",
+      "geo",
+      "desk",
+      "integrations",
+      "printing",
+      "contacts",
+      "automation",
+      "system",
+      "build",
+      "data",
+      "users",
+      "studio",
+      "flow"
+     ],
+     "trialapp": [
+      "trialapp"
+     ]
+    },
+    "user": null,
+    "user_perms": null,
+    "role_permissions": {},
+    "valid_columns": {},
+    "new_doc_templates": {},
+    "request_cache": {},
+    "jenv_restricted": null,
+    "jenv_unrestricted": null,
+    "jloader": null,
+    "cache": {},
+    "form_dict": {},
+    "preload_assets": {
+     "style": [],
+     "script": [],
+     "icons": []
+    },
+    "session": {
+     "user": "Guest",
+     "data": {}
+    },
+    "dev_server": 0,
+    "qb": "<present>",
+    "initialised": true,
+    "request": {
+     "host": "one.localhost:8000",
+     "path": "/api/method/ping"
+    },
+    "is_ajax": false,
+    "db": "<present>"
+   }
+  },
+  {
+   "step": "destroy",
+   "after": {
+    "keys": []
+   }
+  },
+  {
+   "step": "request header two over host one",
+   "result": {
+    "db": [
+     "upd_two",
+     "upd_two"
+    ],
+    "connect_args": {
+     "set_admin_as_user": false
+    }
+   },
+   "after": {
+    "keys": [
+     "error_log",
+     "message_log",
+     "debug_log",
+     "flags",
+     "locked_documents",
+     "test_objects",
+     "site",
+     "site_name",
+     "sites_path",
+     "site_path",
+     "all_apps",
+     "request_ip",
+     "response",
+     "response_headers",
+     "task_id",
+     "conf",
+     "lang",
+     "module_app",
+     "app_modules",
+     "user",
+     "user_perms",
+     "role_permissions",
+     "valid_columns",
+     "new_doc_templates",
+     "request_cache",
+     "jenv_restricted",
+     "jenv_unrestricted",
+     "jloader",
+     "cache",
+     "form_dict",
+     "preload_assets",
+     "session",
+     "dev_server",
+     "qb",
+     "initialised",
+     "request",
+     "is_ajax",
+     "db"
+    ],
+    "error_log": [],
+    "message_log": [],
+    "debug_log": [],
+    "flags": {
+     "currently_saving": [],
+     "redirect_location": "",
+     "in_install_db": false,
+     "in_import": false,
+     "in_test": false,
+     "mute_messages": false,
+     "ignore_links": false,
+     "mute_emails": false,
+     "has_dataurl": false,
+     "new_site": false,
+     "read_only": false
+    },
+    "locked_documents": [],
+    "test_objects": {},
+    "site": "two.localhost",
+    "site_name": "two.localhost",
+    "sites_path": "/tmp/bot05-context/sites",
+    "site_path": "/tmp/bot05-context/sites/two.localhost",
+    "all_apps": null,
+    "request_ip": null,
+    "response": {
+     "docs": []
+    },
+    "response_headers": "<Headers>",
+    "task_id": null,
+    "conf": {
+     "background_workers": 1,
+     "db_host": "mariadb",
+     "file_watcher_port": 6787,
+     "frappe_user": "frappe",
+     "gunicorn_workers": 21,
+     "live_reload": true,
+     "rebase_on_pull": false,
+     "redis_cache": "redis://redis-cache:6379",
+     "redis_queue": "redis://qa-env-queue:6379",
+     "redis_socketio": "redis://redis-cache:6379",
+     "restart_supervisor_on_update": false,
+     "restart_systemd_on_update": false,
+     "serve_default_site": true,
+     "shallow_clone": 0,
+     "socketio_port": 9000,
+     "use_redis_auth": false,
+     "webserver_port": 8000,
+     "qa_common": "common",
+     "lang": "fr",
+     "default_site": "two.localhost",
+     "db_name": "upd_two",
+     "db_password": "<redacted>",
+     "db_type": "mariadb",
+     "db_user": "upd_two",
+     "flow_server_secret": "<redacted>",
+     "installed_apps": [
+      "frappe",
+      "trialapp"
+     ],
+     "qa_site": "two",
+     "db_socket": null,
+     "db_port": 3306
+    },
+    "lang": "fr",
+    "module_app": {
+     "core": "frappe",
+     "website": "frappe",
+     "workflow": "frappe",
+     "email": "frappe",
+     "custom": "frappe",
+     "geo": "frappe",
+     "desk": "frappe",
+     "integrations": "frappe",
+     "printing": "frappe",
+     "contacts": "frappe",
+     "automation": "frappe",
+     "system": "frappe",
+     "build": "frappe",
+     "data": "frappe",
+     "users": "frappe",
+     "studio": "frappe",
+     "flow": "frappe",
+     "trialapp": "trialapp"
+    },
+    "app_modules": {
+     "frappe": [
+      "core",
+      "website",
+      "workflow",
+      "email",
+      "custom",
+      "geo",
+      "desk",
+      "integrations",
+      "printing",
+      "contacts",
+      "automation",
+      "system",
+      "build",
+      "data",
+      "users",
+      "studio",
+      "flow"
+     ],
+     "trialapp": [
+      "trialapp"
+     ]
+    },
+    "user": null,
+    "user_perms": null,
+    "role_permissions": {},
+    "valid_columns": {},
+    "new_doc_templates": {},
+    "request_cache": {},
+    "jenv_restricted": null,
+    "jenv_unrestricted": null,
+    "jloader": null,
+    "cache": {},
+    "form_dict": {},
+    "preload_assets": {
+     "style": [],
+     "script": [],
+     "icons": []
+    },
+    "session": {
+     "user": "Guest",
+     "data": {}
+    },
+    "dev_server": 0,
+    "qb": "<present>",
+    "initialised": true,
+    "request": {
+     "host": "one.localhost:8000",
+     "path": "/api/method/ping"
+    },
+    "is_ajax": false,
+    "db": "<present>"
+   }
+  },
+  {
+   "step": "destroy",
+   "after": {
+    "keys": []
+   }
+  },
+  {
+   "step": "request missing site",
+   "error": {
+    "type": "IncorrectSitePath",
+    "bases": [
+     "NotFound",
+     "HTTPException",
+     "Exception"
+    ],
+    "message": "404 Not Found: nosuch.localhost does not exist."
+   },
+   "after": {
+    "keys": [
+     "error_log",
+     "message_log",
+     "debug_log",
+     "flags",
+     "locked_documents",
+     "test_objects",
+     "site",
+     "site_name",
+     "sites_path",
+     "site_path",
+     "all_apps",
+     "request_ip",
+     "response",
+     "response_headers",
+     "task_id",
+     "request"
+    ],
+    "error_log": [],
+    "message_log": [],
+    "debug_log": [],
+    "flags": {
+     "currently_saving": [],
+     "redirect_location": "",
+     "in_install_db": false,
+     "in_import": false,
+     "in_test": false,
+     "mute_messages": false,
+     "ignore_links": false,
+     "mute_emails": false,
+     "has_dataurl": false,
+     "new_site": false,
+     "read_only": false
+    },
+    "locked_documents": [],
+    "test_objects": {},
+    "site": "nosuch.localhost",
+    "site_name": "nosuch.localhost",
+    "sites_path": "/tmp/bot05-context/sites",
+    "site_path": "/tmp/bot05-context/sites/nosuch.localhost",
+    "all_apps": null,
+    "request_ip": null,
+    "response": {
+     "docs": []
+    },
+    "response_headers": "<Headers>",
+    "task_id": null,
+    "request": {
+     "host": "nosuch.localhost",
+     "path": "/api/method/ping"
+    }
+   }
+  },
+  {
+   "step": "request invalid name in header",
+   "error": {
+    "type": "ValueError",
+    "bases": [
+     "Exception",
+     "BaseException",
+     "object"
+    ],
+    "message": "Invalid site name `bad/name`"
+   },
+   "after": {
+    "keys": [
+     "request"
+    ],
+    "request": {
+     "host": "one.localhost",
+     "path": "/api/method/ping"
+    }
+   }
+  },
+  {
+   "step": "request one after failures",
+   "result": {
+    "db": [
+     "upd_one",
+     "upd_one"
+    ],
+    "connect_args": {
+     "set_admin_as_user": false
+    }
+   },
+   "after": {
+    "keys": [
+     "error_log",
+     "message_log",
+     "debug_log",
+     "flags",
+     "locked_documents",
+     "test_objects",
+     "site",
+     "site_name",
+     "sites_path",
+     "site_path",
+     "all_apps",
+     "request_ip",
+     "response",
+     "response_headers",
+     "task_id",
+     "conf",
+     "lang",
+     "module_app",
+     "app_modules",
+     "user",
+     "user_perms",
+     "role_permissions",
+     "valid_columns",
+     "new_doc_templates",
+     "request_cache",
+     "jenv_restricted",
+     "jenv_unrestricted",
+     "jloader",
+     "cache",
+     "form_dict",
+     "preload_assets",
+     "session",
+     "dev_server",
+     "qb",
+     "initialised",
+     "request",
+     "is_ajax",
+     "db"
+    ],
+    "error_log": [],
+    "message_log": [],
+    "debug_log": [],
+    "flags": {
+     "currently_saving": [],
+     "redirect_location": "",
+     "in_install_db": false,
+     "in_import": false,
+     "in_test": false,
+     "mute_messages": false,
+     "ignore_links": false,
+     "mute_emails": false,
+     "has_dataurl": false,
+     "new_site": false,
+     "read_only": false
+    },
+    "locked_documents": [],
+    "test_objects": {},
+    "site": "one.localhost",
+    "site_name": "one.localhost",
+    "sites_path": "/tmp/bot05-context/sites",
+    "site_path": "/tmp/bot05-context/sites/one.localhost",
+    "all_apps": null,
+    "request_ip": null,
+    "response": {
+     "docs": []
+    },
+    "response_headers": "<Headers>",
+    "task_id": null,
+    "conf": {
+     "background_workers": 1,
+     "db_host": "mariadb",
+     "file_watcher_port": 6787,
+     "frappe_user": "frappe",
+     "gunicorn_workers": 21,
+     "live_reload": true,
+     "rebase_on_pull": false,
+     "redis_cache": "redis://redis-cache:6379",
+     "redis_queue": "redis://qa-env-queue:6379",
+     "redis_socketio": "redis://redis-cache:6379",
+     "restart_supervisor_on_update": false,
+     "restart_systemd_on_update": false,
+     "serve_default_site": true,
+     "shallow_clone": 0,
+     "socketio_port": 9000,
+     "use_redis_auth": false,
+     "webserver_port": 8000,
+     "qa_common": "common",
+     "lang": "de",
+     "default_site": "two.localhost",
+     "db_name": "upd_one",
+     "db_password": "<redacted>",
+     "db_type": "mariadb",
+     "db_user": "upd_one",
+     "flow_server_secret": "<redacted>",
+     "installed_apps": [
+      "frappe",
+      "trialapp"
+     ],
+     "qa_site": "one",
+     "db_socket": null,
+     "db_port": 3306
+    },
+    "lang": "de",
+    "module_app": {
+     "core": "frappe",
+     "website": "frappe",
+     "workflow": "frappe",
+     "email": "frappe",
+     "custom": "frappe",
+     "geo": "frappe",
+     "desk": "frappe",
+     "integrations": "frappe",
+     "printing": "frappe",
+     "contacts": "frappe",
+     "automation": "frappe",
+     "system": "frappe",
+     "build": "frappe",
+     "data": "frappe",
+     "users": "frappe",
+     "studio": "frappe",
+     "flow": "frappe",
+     "trialapp": "trialapp"
+    },
+    "app_modules": {
+     "frappe": [
+      "core",
+      "website",
+      "workflow",
+      "email",
+      "custom",
+      "geo",
+      "desk",
+      "integrations",
+      "printing",
+      "contacts",
+      "automation",
+      "system",
+      "build",
+      "data",
+      "users",
+      "studio",
+      "flow"
+     ],
+     "trialapp": [
+      "trialapp"
+     ]
+    },
+    "user": null,
+    "user_perms": null,
+    "role_permissions": {},
+    "valid_columns": {},
+    "new_doc_templates": {},
+    "request_cache": {},
+    "jenv_restricted": null,
+    "jenv_unrestricted": null,
+    "jloader": null,
+    "cache": {},
+    "form_dict": {},
+    "preload_assets": {
+     "style": [],
+     "script": [],
+     "icons": []
+    },
+    "session": {
+     "user": "Guest",
+     "data": {}
+    },
+    "dev_server": 0,
+    "qb": "<present>",
+    "initialised": true,
+    "request": {
+     "host": "one.localhost",
+     "path": "/api/method/ping"
+    },
+    "is_ajax": false,
+    "db": "<present>"
+   }
+  },
+  {
+   "step": "destroy",
+   "after": {
+    "keys": []
+   }
+  },
+  {
+   "step": "request broken json",
+   "error": {
+    "type": "JSONDecodeError",
+    "bases": [
+     "ValueError",
+     "Exception",
+     "BaseException"
+    ],
+    "message": "Expecting property name enclosed in double quotes: line 1 column 23 (char 22)"
+   },
+   "printed": [
+    "broken.localhost/site_config.json is invalid",
+    "Expecting property name enclosed in double quotes: line 1 column 23 (char 22)"
+   ],
+   "after": {
+    "keys": [
+     "error_log",
+     "message_log",
+     "debug_log",
+     "flags",
+     "locked_documents",
+     "test_objects",
+     "site",
+     "site_name",
+     "sites_path",
+     "site_path",
+     "all_apps",
+     "request_ip",
+     "response",
+     "response_headers",
+     "task_id",
+     "request"
+    ],
+    "error_log": [],
+    "message_log": [],
+    "debug_log": [],
+    "flags": {
+     "currently_saving": [],
+     "redirect_location": "",
+     "in_install_db": false,
+     "in_import": false,
+     "in_test": false,
+     "mute_messages": false,
+     "ignore_links": false,
+     "mute_emails": false,
+     "has_dataurl": false,
+     "new_site": false,
+     "read_only": false
+    },
+    "locked_documents": [],
+    "test_objects": {},
+    "site": "broken.localhost",
+    "site_name": "broken.localhost",
+    "sites_path": "/tmp/bot05-context/sites",
+    "site_path": "/tmp/bot05-context/sites/broken.localhost",
+    "all_apps": null,
+    "request_ip": null,
+    "response": {
+     "docs": []
+    },
+    "response_headers": "<Headers>",
+    "task_id": null,
+    "request": {
+     "host": "broken.localhost",
+     "path": "/api/method/ping"
+    }
+   }
+  },
+  {
+   "step": "request two after a failure",
+   "result": {
+    "db": [
+     "upd_two",
+     "upd_two"
+    ],
+    "connect_args": {
+     "set_admin_as_user": false
+    }
+   },
+   "after": {
+    "keys": [
+     "error_log",
+     "message_log",
+     "debug_log",
+     "flags",
+     "locked_documents",
+     "test_objects",
+     "site",
+     "site_name",
+     "sites_path",
+     "site_path",
+     "all_apps",
+     "request_ip",
+     "response",
+     "response_headers",
+     "task_id",
+     "conf",
+     "lang",
+     "module_app",
+     "app_modules",
+     "user",
+     "user_perms",
+     "role_permissions",
+     "valid_columns",
+     "new_doc_templates",
+     "request_cache",
+     "jenv_restricted",
+     "jenv_unrestricted",
+     "jloader",
+     "cache",
+     "form_dict",
+     "preload_assets",
+     "session",
+     "dev_server",
+     "qb",
+     "initialised",
+     "request",
+     "is_ajax",
+     "db"
+    ],
+    "error_log": [],
+    "message_log": [],
+    "debug_log": [],
+    "flags": {
+     "currently_saving": [],
+     "redirect_location": "",
+     "in_install_db": false,
+     "in_import": false,
+     "in_test": false,
+     "mute_messages": false,
+     "ignore_links": false,
+     "mute_emails": false,
+     "has_dataurl": false,
+     "new_site": false,
+     "read_only": false
+    },
+    "locked_documents": [],
+    "test_objects": {},
+    "site": "two.localhost",
+    "site_name": "two.localhost",
+    "sites_path": "/tmp/bot05-context/sites",
+    "site_path": "/tmp/bot05-context/sites/two.localhost",
+    "all_apps": null,
+    "request_ip": null,
+    "response": {
+     "docs": []
+    },
+    "response_headers": "<Headers>",
+    "task_id": null,
+    "conf": {
+     "background_workers": 1,
+     "db_host": "mariadb",
+     "file_watcher_port": 6787,
+     "frappe_user": "frappe",
+     "gunicorn_workers": 21,
+     "live_reload": true,
+     "rebase_on_pull": false,
+     "redis_cache": "redis://redis-cache:6379",
+     "redis_queue": "redis://qa-env-queue:6379",
+     "redis_socketio": "redis://redis-cache:6379",
+     "restart_supervisor_on_update": false,
+     "restart_systemd_on_update": false,
+     "serve_default_site": true,
+     "shallow_clone": 0,
+     "socketio_port": 9000,
+     "use_redis_auth": false,
+     "webserver_port": 8000,
+     "qa_common": "common",
+     "lang": "fr",
+     "default_site": "two.localhost",
+     "db_name": "upd_two",
+     "db_password": "<redacted>",
+     "db_type": "mariadb",
+     "db_user": "upd_two",
+     "flow_server_secret": "<redacted>",
+     "installed_apps": [
+      "frappe",
+      "trialapp"
+     ],
+     "qa_site": "two",
+     "db_socket": null,
+     "db_port": 3306
+    },
+    "lang": "fr",
+    "module_app": {
+     "core": "frappe",
+     "website": "frappe",
+     "workflow": "frappe",
+     "email": "frappe",
+     "custom": "frappe",
+     "geo": "frappe",
+     "desk": "frappe",
+     "integrations": "frappe",
+     "printing": "frappe",
+     "contacts": "frappe",
+     "automation": "frappe",
+     "system": "frappe",
+     "build": "frappe",
+     "data": "frappe",
+     "users": "frappe",
+     "studio": "frappe",
+     "flow": "frappe",
+     "trialapp": "trialapp"
+    },
+    "app_modules": {
+     "frappe": [
+      "core",
+      "website",
+      "workflow",
+      "email",
+      "custom",
+      "geo",
+      "desk",
+      "integrations",
+      "printing",
+      "contacts",
+      "automation",
+      "system",
+      "build",
+      "data",
+      "users",
+      "studio",
+      "flow"
+     ],
+     "trialapp": [
+      "trialapp"
+     ]
+    },
+    "user": null,
+    "user_perms": null,
+    "role_permissions": {},
+    "valid_columns": {},
+    "new_doc_templates": {},
+    "request_cache": {},
+    "jenv_restricted": null,
+    "jenv_unrestricted": null,
+    "jloader": null,
+    "cache": {},
+    "form_dict": {},
+    "preload_assets": {
+     "style": [],
+     "script": [],
+     "icons": []
+    },
+    "session": {
+     "user": "Guest",
+     "data": {}
+    },
+    "dev_server": 0,
+    "qb": "<present>",
+    "initialised": true,
+    "request": {
+     "host": "two.localhost",
+     "path": "/api/method/ping"
+    },
+    "is_ajax": false,
+    "db": "<present>"
+   }
+  },
+  {
+   "step": "destroy",
+   "after": {
+    "keys": []
+   }
+  },
+  {
+   "step": "request one, config changed",
+   "result": {
+    "db": [
+     "upd_one",
+     "upd_one"
+    ],
+    "connect_args": {
+     "set_admin_as_user": false
+    }
+   },
+   "after": {
+    "keys": [
+     "error_log",
+     "message_log",
+     "debug_log",
+     "flags",
+     "locked_documents",
+     "test_objects",
+     "site",
+     "site_name",
+     "sites_path",
+     "site_path",
+     "all_apps",
+     "request_ip",
+     "response",
+     "response_headers",
+     "task_id",
+     "conf",
+     "lang",
+     "module_app",
+     "app_modules",
+     "user",
+     "user_perms",
+     "role_permissions",
+     "valid_columns",
+     "new_doc_templates",
+     "request_cache",
+     "jenv_restricted",
+     "jenv_unrestricted",
+     "jloader",
+     "cache",
+     "form_dict",
+     "preload_assets",
+     "session",
+     "dev_server",
+     "qb",
+     "initialised",
+     "request",
+     "is_ajax",
+     "db"
+    ],
+    "error_log": [],
+    "message_log": [],
+    "debug_log": [],
+    "flags": {
+     "currently_saving": [],
+     "redirect_location": "",
+     "in_install_db": false,
+     "in_import": false,
+     "in_test": false,
+     "mute_messages": false,
+     "ignore_links": false,
+     "mute_emails": false,
+     "has_dataurl": false,
+     "new_site": false,
+     "read_only": false
+    },
+    "locked_documents": [],
+    "test_objects": {},
+    "site": "one.localhost",
+    "site_name": "one.localhost",
+    "sites_path": "/tmp/bot05-context/sites",
+    "site_path": "/tmp/bot05-context/sites/one.localhost",
+    "all_apps": null,
+    "request_ip": null,
+    "response": {
+     "docs": []
+    },
+    "response_headers": "<Headers>",
+    "task_id": null,
+    "conf": {
+     "background_workers": 1,
+     "db_host": "mariadb",
+     "file_watcher_port": 6787,
+     "frappe_user": "frappe",
+     "gunicorn_workers": 21,
+     "live_reload": true,
+     "rebase_on_pull": false,
+     "redis_cache": "redis://redis-cache:6379",
+     "redis_queue": "redis://qa-env-queue:6379",
+     "redis_socketio": "redis://redis-cache:6379",
+     "restart_supervisor_on_update": false,
+     "restart_systemd_on_update": false,
+     "serve_default_site": true,
+     "shallow_clone": 0,
+     "socketio_port": 9000,
+     "use_redis_auth": false,
+     "webserver_port": 8000,
+     "qa_common": "common",
+     "lang": "de",
+     "default_site": "two.localhost",
+     "db_name": "upd_one",
+     "db_password": "<redacted>",
+     "db_type": "mariadb",
+     "db_user": "upd_one",
+     "flow_server_secret": "<redacted>",
+     "installed_apps": [
+      "frappe",
+      "trialapp"
+     ],
+     "qa_site": "one",
+     "db_socket": null,
+     "db_port": 3306
+    },
+    "lang": "de",
+    "module_app": {
+     "core": "frappe",
+     "website": "frappe",
+     "workflow": "frappe",
+     "email": "frappe",
+     "custom": "frappe",
+     "geo": "frappe",
+     "desk": "frappe",
+     "integrations": "frappe",
+     "printing": "frappe",
+     "contacts": "frappe",
+     "automation": "frappe",
+     "system": "frappe",
+     "build": "frappe",
+     "data": "frappe",
+     "users": "frappe",
+     "studio": "frappe",
+     "flow": "frappe",
+     "trialapp": "trialapp"
+    },
+    "app_modules": {
+     "frappe": [
+      "core",
+      "website",
+      "workflow",
+      "email",
+      "custom",
+      "geo",
+      "desk",
+      "integrations",
+      "printing",
+      "contacts",
+      "automation",
+      "system",
+      "build",
+      "data",
+      "users",
+      "studio",
+      "flow"
+     ],
+     "trialapp": [
+      "trialapp"
+     ]
+    },
+    "user": null,
+    "user_perms": null,
+    "role_permissions": {},
+    "valid_columns": {},
+    "new_doc_templates": {},
+    "request_cache": {},
+    "jenv_restricted": null,
+    "jenv_unrestricted": null,
+    "jloader": null,
+    "cache": {},
+    "form_dict": {},
+    "preload_assets": {
+     "style": [],
+     "script": [],
+     "icons": []
+    },
+    "session": {
+     "user": "Guest",
+     "data": {}
+    },
+    "dev_server": 0,
+    "qb": "<present>",
+    "initialised": true,
+    "request": {
+     "host": "one.localhost",
+     "path": "/api/method/ping"
+    },
+    "is_ajax": false,
+    "db": "<present>"
+   }
+  },
+  {
+   "step": "destroy",
+   "after": {
+    "keys": []
+   }
+  },
+  {
+   "step": "console one, config changed",
+   "result": {
+    "db": [
+     "upd_one",
+     "upd_one"
+    ]
+   },
+   "after": {
+    "keys": [
+     "error_log",
+     "message_log",
+     "debug_log",
+     "flags",
+     "locked_documents",
+     "test_objects",
+     "site",
+     "site_name",
+     "sites_path",
+     "site_path",
+     "all_apps",
+     "request_ip",
+     "response",
+     "response_headers",
+     "task_id",
+     "conf",
+     "lang",
+     "module_app",
+     "app_modules",
+     "user",
+     "user_perms",
+     "role_permissions",
+     "valid_columns",
+     "new_doc_templates",
+     "request_cache",
+     "jenv_restricted",
+     "jenv_unrestricted",
+     "jloader",
+     "cache",
+     "form_dict",
+     "preload_assets",
+     "session",
+     "dev_server",
+     "qb",
+     "initialised",
+     "db"
+    ],
+    "error_log": [],
+    "message_log": [],
+    "debug_log": [],
+    "flags": {
+     "currently_saving": [],
+     "redirect_location": "",
+     "in_install_db": false,
+     "in_import": false,
+     "in_test": false,
+     "mute_messages": false,
+     "ignore_links": false,
+     "mute_emails": false,
+     "has_dataurl": false,
+     "new_site": false,
+     "read_only": false
+    },
+    "locked_documents": [],
+    "test_objects": {},
+    "site": "one.localhost",
+    "site_name": "one.localhost",
+    "sites_path": "/tmp/bot05-context/sites",
+    "site_path": "/tmp/bot05-context/sites/one.localhost",
+    "all_apps": null,
+    "request_ip": null,
+    "response": {
+     "docs": []
+    },
+    "response_headers": "<Headers>",
+    "task_id": null,
+    "conf": {
+     "background_workers": 1,
+     "db_host": "mariadb",
+     "file_watcher_port": 6787,
+     "frappe_user": "frappe",
+     "gunicorn_workers": 21,
+     "live_reload": true,
+     "rebase_on_pull": false,
+     "redis_cache": "redis://redis-cache:6379",
+     "redis_queue": "redis://qa-env-queue:6379",
+     "redis_socketio": "redis://redis-cache:6379",
+     "restart_supervisor_on_update": false,
+     "restart_systemd_on_update": false,
+     "serve_default_site": true,
+     "shallow_clone": 0,
+     "socketio_port": 9000,
+     "use_redis_auth": false,
+     "webserver_port": 8000,
+     "qa_common": "common",
+     "lang": "de",
+     "default_site": "two.localhost",
+     "db_name": "upd_one",
+     "db_password": "<redacted>",
+     "db_type": "mariadb",
+     "db_user": "upd_one",
+     "flow_server_secret": "<redacted>",
+     "installed_apps": [
+      "frappe",
+      "trialapp"
+     ],
+     "qa_site": "one",
+     "qa_late": "added",
+     "db_socket": null,
+     "db_port": 3306
+    },
+    "lang": "de",
+    "module_app": {
+     "core": "frappe",
+     "website": "frappe",
+     "workflow": "frappe",
+     "email": "frappe",
+     "custom": "frappe",
+     "geo": "frappe",
+     "desk": "frappe",
+     "integrations": "frappe",
+     "printing": "frappe",
+     "contacts": "frappe",
+     "automation": "frappe",
+     "system": "frappe",
+     "build": "frappe",
+     "data": "frappe",
+     "users": "frappe",
+     "studio": "frappe",
+     "flow": "frappe",
+     "trialapp": "trialapp"
+    },
+    "app_modules": {
+     "frappe": [
+      "core",
+      "website",
+      "workflow",
+      "email",
+      "custom",
+      "geo",
+      "desk",
+      "integrations",
+      "printing",
+      "contacts",
+      "automation",
+      "system",
+      "build",
+      "data",
+      "users",
+      "studio",
+      "flow"
+     ],
+     "trialapp": [
+      "trialapp"
+     ]
+    },
+    "user": null,
+    "user_perms": null,
+    "role_permissions": {},
+    "valid_columns": {},
+    "new_doc_templates": {},
+    "request_cache": {},
+    "jenv_restricted": null,
+    "jenv_unrestricted": null,
+    "jloader": null,
+    "cache": {},
+    "form_dict": {},
+    "preload_assets": {
+     "style": [],
+     "script": [],
+     "icons": []
+    },
+    "session": {
+     "user": "Administrator",
+     "data": {},
+     "sid": "Administrator"
+    },
+    "dev_server": 0,
+    "qb": "<present>",
+    "initialised": true,
+    "db": "<present>"
+   }
+  },
+  {
+   "step": "destroy",
+   "after": {
+    "keys": []
+   }
+  },
+  {
+   "step": "request one, cache cleared",
+   "result": {
+    "db": [
+     "upd_one",
+     "upd_one"
+    ],
+    "connect_args": {
+     "set_admin_as_user": false
+    }
+   },
+   "after": {
+    "keys": [
+     "error_log",
+     "message_log",
+     "debug_log",
+     "flags",
+     "locked_documents",
+     "test_objects",
+     "site",
+     "site_name",
+     "sites_path",
+     "site_path",
+     "all_apps",
+     "request_ip",
+     "response",
+     "response_headers",
+     "task_id",
+     "conf",
+     "lang",
+     "module_app",
+     "app_modules",
+     "user",
+     "user_perms",
+     "role_permissions",
+     "valid_columns",
+     "new_doc_templates",
+     "request_cache",
+     "jenv_restricted",
+     "jenv_unrestricted",
+     "jloader",
+     "cache",
+     "form_dict",
+     "preload_assets",
+     "session",
+     "dev_server",
+     "qb",
+     "initialised",
+     "request",
+     "is_ajax",
+     "db"
+    ],
+    "error_log": [],
+    "message_log": [],
+    "debug_log": [],
+    "flags": {
+     "currently_saving": [],
+     "redirect_location": "",
+     "in_install_db": false,
+     "in_import": false,
+     "in_test": false,
+     "mute_messages": false,
+     "ignore_links": false,
+     "mute_emails": false,
+     "has_dataurl": false,
+     "new_site": false,
+     "read_only": false
+    },
+    "locked_documents": [],
+    "test_objects": {},
+    "site": "one.localhost",
+    "site_name": "one.localhost",
+    "sites_path": "/tmp/bot05-context/sites",
+    "site_path": "/tmp/bot05-context/sites/one.localhost",
+    "all_apps": null,
+    "request_ip": null,
+    "response": {
+     "docs": []
+    },
+    "response_headers": "<Headers>",
+    "task_id": null,
+    "conf": {
+     "background_workers": 1,
+     "db_host": "mariadb",
+     "file_watcher_port": 6787,
+     "frappe_user": "frappe",
+     "gunicorn_workers": 21,
+     "live_reload": true,
+     "rebase_on_pull": false,
+     "redis_cache": "redis://redis-cache:6379",
+     "redis_queue": "redis://qa-env-queue:6379",
+     "redis_socketio": "redis://redis-cache:6379",
+     "restart_supervisor_on_update": false,
+     "restart_systemd_on_update": false,
+     "serve_default_site": true,
+     "shallow_clone": 0,
+     "socketio_port": 9000,
+     "use_redis_auth": false,
+     "webserver_port": 8000,
+     "qa_common": "common",
+     "lang": "de",
+     "default_site": "two.localhost",
+     "db_name": "upd_one",
+     "db_password": "<redacted>",
+     "db_type": "mariadb",
+     "db_user": "upd_one",
+     "flow_server_secret": "<redacted>",
+     "installed_apps": [
+      "frappe",
+      "trialapp"
+     ],
+     "qa_site": "one",
+     "qa_late": "added",
+     "db_socket": null,
+     "db_port": 3306
+    },
+    "lang": "de",
+    "module_app": {
+     "core": "frappe",
+     "website": "frappe",
+     "workflow": "frappe",
+     "email": "frappe",
+     "custom": "frappe",
+     "geo": "frappe",
+     "desk": "frappe",
+     "integrations": "frappe",
+     "printing": "frappe",
+     "contacts": "frappe",
+     "automation": "frappe",
+     "system": "frappe",
+     "build": "frappe",
+     "data": "frappe",
+     "users": "frappe",
+     "studio": "frappe",
+     "flow": "frappe",
+     "trialapp": "trialapp"
+    },
+    "app_modules": {
+     "frappe": [
+      "core",
+      "website",
+      "workflow",
+      "email",
+      "custom",
+      "geo",
+      "desk",
+      "integrations",
+      "printing",
+      "contacts",
+      "automation",
+      "system",
+      "build",
+      "data",
+      "users",
+      "studio",
+      "flow"
+     ],
+     "trialapp": [
+      "trialapp"
+     ]
+    },
+    "user": null,
+    "user_perms": null,
+    "role_permissions": {},
+    "valid_columns": {},
+    "new_doc_templates": {},
+    "request_cache": {},
+    "jenv_restricted": null,
+    "jenv_unrestricted": null,
+    "jloader": null,
+    "cache": {},
+    "form_dict": {},
+    "preload_assets": {
+     "style": [],
+     "script": [],
+     "icons": []
+    },
+    "session": {
+     "user": "Guest",
+     "data": {}
+    },
+    "dev_server": 0,
+    "qb": "<present>",
+    "initialised": true,
+    "request": {
+     "host": "one.localhost",
+     "path": "/api/method/ping"
+    },
+    "is_ajax": false,
+    "db": "<present>"
+   }
+  },
+  {
+   "step": "destroy",
+   "after": {
+    "keys": []
+   }
+  },
+  {
+   "step": "request one, stock cache cold (known difference)",
+   "result": {
+    "db": [
+     "upd_one",
+     "upd_one"
+    ],
+    "connect_args": {
+     "set_admin_as_user": false
+    }
+   },
+   "after": {
+    "keys": [
+     "error_log",
+     "message_log",
+     "debug_log",
+     "flags",
+     "locked_documents",
+     "test_objects",
+     "site",
+     "site_name",
+     "sites_path",
+     "site_path",
+     "all_apps",
+     "request_ip",
+     "response",
+     "response_headers",
+     "task_id",
+     "conf",
+     "lang",
+     "module_app",
+     "app_modules",
+     "user",
+     "user_perms",
+     "role_permissions",
+     "valid_columns",
+     "new_doc_templates",
+     "request_cache",
+     "jenv_restricted",
+     "jenv_unrestricted",
+     "jloader",
+     "cache",
+     "form_dict",
+     "preload_assets",
+     "session",
+     "dev_server",
+     "qb",
+     "db",
+     "initialised",
+     "request",
+     "is_ajax"
+    ],
+    "error_log": [],
+    "message_log": [],
+    "debug_log": [],
+    "flags": {
+     "currently_saving": [],
+     "redirect_location": "",
+     "in_install_db": false,
+     "in_import": false,
+     "in_test": false,
+     "mute_messages": false,
+     "ignore_links": false,
+     "mute_emails": false,
+     "has_dataurl": false,
+     "new_site": false,
+     "read_only": false
+    },
+    "locked_documents": [],
+    "test_objects": {},
+    "site": "one.localhost",
+    "site_name": "one.localhost",
+    "sites_path": "/tmp/bot05-context/sites",
+    "site_path": "/tmp/bot05-context/sites/one.localhost",
+    "all_apps": null,
+    "request_ip": null,
+    "response": {
+     "docs": []
+    },
+    "response_headers": "<Headers>",
+    "task_id": null,
+    "conf": {
+     "background_workers": 1,
+     "db_host": "mariadb",
+     "file_watcher_port": 6787,
+     "frappe_user": "frappe",
+     "gunicorn_workers": 21,
+     "live_reload": true,
+     "rebase_on_pull": false,
+     "redis_cache": "redis://redis-cache:6379",
+     "redis_queue": "redis://qa-env-queue:6379",
+     "redis_socketio": "redis://redis-cache:6379",
+     "restart_supervisor_on_update": false,
+     "restart_systemd_on_update": false,
+     "serve_default_site": true,
+     "shallow_clone": 0,
+     "socketio_port": 9000,
+     "use_redis_auth": false,
+     "webserver_port": 8000,
+     "qa_common": "common",
+     "lang": "de",
+     "default_site": "two.localhost",
+     "db_name": "upd_one",
+     "db_password": "<redacted>",
+     "db_type": "mariadb",
+     "db_user": "upd_one",
+     "flow_server_secret": "<redacted>",
+     "installed_apps": [
+      "frappe",
+      "trialapp"
+     ],
+     "qa_site": "one",
+     "db_socket": null,
+     "db_port": 3306
+    },
+    "lang": "de",
+    "module_app": {
+     "core": "frappe",
+     "website": "frappe",
+     "workflow": "frappe",
+     "email": "frappe",
+     "custom": "frappe",
+     "geo": "frappe",
+     "desk": "frappe",
+     "integrations": "frappe",
+     "printing": "frappe",
+     "contacts": "frappe",
+     "automation": "frappe",
+     "system": "frappe",
+     "build": "frappe",
+     "data": "frappe",
+     "users": "frappe",
+     "studio": "frappe",
+     "flow": "frappe",
+     "trialapp": "trialapp"
+    },
+    "app_modules": {
+     "frappe": [
+      "core",
+      "website",
+      "workflow",
+      "email",
+      "custom",
+      "geo",
+      "desk",
+      "integrations",
+      "printing",
+      "contacts",
+      "automation",
+      "system",
+      "build",
+      "data",
+      "users",
+      "studio",
+      "flow"
+     ],
+     "trialapp": [
+      "trialapp"
+     ]
+    },
+    "user": null,
+    "user_perms": null,
+    "role_permissions": {},
+    "valid_columns": {},
+    "new_doc_templates": {},
+    "request_cache": {
+     "<function frappe.get_installed_apps>": {
+      "((), <object object>, frozenset({('_ensure_on_bench', True)}))": [
+       "frappe",
+       "trialapp"
+      ]
+     }
+    },
+    "jenv_restricted": null,
+    "jenv_unrestricted": null,
+    "jloader": null,
+    "cache": {
+     "b'upd_one|all_apps'": [
+      "frappe",
+      "trialapp"
+     ],
+     "b'upd_one|installed_app_modules'": {
+      "frappe": [
+       "core",
+       "website",
+       "workflow",
+       "email",
+       "custom",
+       "geo",
+       "desk",
+       "integrations",
+       "printing",
+       "contacts",
+       "automation",
+       "system",
+       "build",
+       "data",
+       "users",
+       "studio",
+       "flow"
+      ],
+      "trialapp": [
+       "trialapp"
+      ]
+     }
+    },
+    "form_dict": {},
+    "preload_assets": {
+     "style": [],
+     "script": [],
+     "icons": []
+    },
+    "session": {
+     "user": "Administrator",
+     "data": {},
+     "sid": "Administrator"
+    },
+    "dev_server": 0,
+    "qb": "<present>",
+    "db": "<present>",
+    "initialised": true,
+    "request": {
+     "host": "one.localhost",
+     "path": "/api/method/ping"
+    },
+    "is_ajax": false
+   }
+  },
+  {
+   "step": "destroy",
+   "after": {
+    "keys": []
+   }
+  },
+  {
+   "step": "console hooked",
+   "result": {
+    "db": [
+     "upd_two",
+     "upd_two"
+    ]
+   },
+   "printed": [
+    "Config hook qa_bot05_hooks.boom failed",
+    "RuntimeError: qa_bot05 hook failed on purpose"
+   ],
+   "after": {
+    "keys": [
+     "error_log",
+     "message_log",
+     "debug_log",
+     "flags",
+     "locked_documents",
+     "test_objects",
+     "site",
+     "site_name",
+     "sites_path",
+     "site_path",
+     "all_apps",
+     "request_ip",
+     "response",
+     "response_headers",
+     "task_id",
+     "conf",
+     "lang",
+     "module_app",
+     "app_modules",
+     "user",
+     "user_perms",
+     "role_permissions",
+     "valid_columns",
+     "new_doc_templates",
+     "request_cache",
+     "jenv_restricted",
+     "jenv_unrestricted",
+     "jloader",
+     "cache",
+     "form_dict",
+     "preload_assets",
+     "session",
+     "dev_server",
+     "qb",
+     "initialised",
+     "db"
+    ],
+    "error_log": [],
+    "message_log": [],
+    "debug_log": [],
+    "flags": {
+     "currently_saving": [],
+     "redirect_location": "",
+     "in_install_db": false,
+     "in_import": false,
+     "in_test": false,
+     "mute_messages": false,
+     "ignore_links": false,
+     "mute_emails": false,
+     "has_dataurl": false,
+     "new_site": false,
+     "read_only": false
+    },
+    "locked_documents": [],
+    "test_objects": {},
+    "site": "hooked.localhost",
+    "site_name": "hooked.localhost",
+    "sites_path": "/tmp/bot05-context/sites",
+    "site_path": "/tmp/bot05-context/sites/hooked.localhost",
+    "all_apps": null,
+    "request_ip": null,
+    "response": {
+     "docs": []
+    },
+    "response_headers": "<Headers>",
+    "task_id": null,
+    "conf": {
+     "background_workers": 1,
+     "db_host": "mariadb",
+     "file_watcher_port": 6787,
+     "frappe_user": "frappe",
+     "gunicorn_workers": 21,
+     "live_reload": true,
+     "rebase_on_pull": false,
+     "redis_cache": "redis://redis-cache:6379",
+     "redis_queue": "redis://qa-env-queue:6379",
+     "redis_socketio": "redis://redis-cache:6379",
+     "restart_supervisor_on_update": false,
+     "restart_systemd_on_update": false,
+     "serve_default_site": true,
+     "shallow_clone": 0,
+     "socketio_port": 9000,
+     "use_redis_auth": false,
+     "webserver_port": 8000,
+     "qa_common": "common",
+     "lang": "es",
+     "default_site": "two.localhost",
+     "db_name": "upd_two",
+     "db_password": "<redacted>",
+     "db_type": "mariadb",
+     "db_user": "upd_two",
+     "flow_server_secret": "<redacted>",
+     "installed_apps": [
+      "frappe",
+      "trialapp"
+     ],
+     "qa_site": "two",
+     "extra_config": [
+      "qa_bot05_hooks.add",
+      "qa_bot05_hooks.boom"
+     ],
+     "db_socket": null,
+     "db_port": 3306,
+     "qa_hook": "from extra_config"
+    },
+    "lang": "es",
+    "module_app": {
+     "core": "frappe",
+     "website": "frappe",
+     "workflow": "frappe",
+     "email": "frappe",
+     "custom": "frappe",
+     "geo": "frappe",
+     "desk": "frappe",
+     "integrations": "frappe",
+     "printing": "frappe",
+     "contacts": "frappe",
+     "automation": "frappe",
+     "system": "frappe",
+     "build": "frappe",
+     "data": "frappe",
+     "users": "frappe",
+     "studio": "frappe",
+     "flow": "frappe",
+     "trialapp": "trialapp"
+    },
+    "app_modules": {
+     "frappe": [
+      "core",
+      "website",
+      "workflow",
+      "email",
+      "custom",
+      "geo",
+      "desk",
+      "integrations",
+      "printing",
+      "contacts",
+      "automation",
+      "system",
+      "build",
+      "data",
+      "users",
+      "studio",
+      "flow"
+     ],
+     "trialapp": [
+      "trialapp"
+     ]
+    },
+    "user": null,
+    "user_perms": null,
+    "role_permissions": {},
+    "valid_columns": {},
+    "new_doc_templates": {},
+    "request_cache": {},
+    "jenv_restricted": null,
+    "jenv_unrestricted": null,
+    "jloader": null,
+    "cache": {},
+    "form_dict": {},
+    "preload_assets": {
+     "style": [],
+     "script": [],
+     "icons": []
+    },
+    "session": {
+     "user": "Administrator",
+     "data": {},
+     "sid": "Administrator"
+    },
+    "dev_server": 0,
+    "qb": "<present>",
+    "initialised": true,
+    "db": "<present>"
+   }
+  },
+  {
+   "step": "destroy",
+   "after": {
+    "keys": []
+   }
+  },
+  {
+   "step": "console two",
+   "result": {
+    "db": [
+     "upd_two",
+     "upd_two"
+    ]
+   },
+   "after": {
+    "keys": [
+     "error_log",
+     "message_log",
+     "debug_log",
+     "flags",
+     "locked_documents",
+     "test_objects",
+     "site",
+     "site_name",
+     "sites_path",
+     "site_path",
+     "all_apps",
+     "request_ip",
+     "response",
+     "response_headers",
+     "task_id",
+     "conf",
+     "lang",
+     "module_app",
+     "app_modules",
+     "user",
+     "user_perms",
+     "role_permissions",
+     "valid_columns",
+     "new_doc_templates",
+     "request_cache",
+     "jenv_restricted",
+     "jenv_unrestricted",
+     "jloader",
+     "cache",
+     "form_dict",
+     "preload_assets",
+     "session",
+     "dev_server",
+     "qb",
+     "initialised",
+     "db"
+    ],
+    "error_log": [],
+    "message_log": [],
+    "debug_log": [],
+    "flags": {
+     "currently_saving": [],
+     "redirect_location": "",
+     "in_install_db": false,
+     "in_import": false,
+     "in_test": false,
+     "mute_messages": false,
+     "ignore_links": false,
+     "mute_emails": false,
+     "has_dataurl": false,
+     "new_site": false,
+     "read_only": false
+    },
+    "locked_documents": [],
+    "test_objects": {},
+    "site": "two.localhost",
+    "site_name": "two.localhost",
+    "sites_path": "/tmp/bot05-context/sites",
+    "site_path": "/tmp/bot05-context/sites/two.localhost",
+    "all_apps": null,
+    "request_ip": null,
+    "response": {
+     "docs": []
+    },
+    "response_headers": "<Headers>",
+    "task_id": null,
+    "conf": {
+     "background_workers": 1,
+     "db_host": "mariadb",
+     "file_watcher_port": 6787,
+     "frappe_user": "frappe",
+     "gunicorn_workers": 21,
+     "live_reload": true,
+     "rebase_on_pull": false,
+     "redis_cache": "redis://redis-cache:6379",
+     "redis_queue": "redis://qa-env-queue:6379",
+     "redis_socketio": "redis://redis-cache:6379",
+     "restart_supervisor_on_update": false,
+     "restart_systemd_on_update": false,
+     "serve_default_site": true,
+     "shallow_clone": 0,
+     "socketio_port": 9000,
+     "use_redis_auth": false,
+     "webserver_port": 8000,
+     "qa_common": "common",
+     "lang": "fr",
+     "default_site": "two.localhost",
+     "db_name": "upd_two",
+     "db_password": "<redacted>",
+     "db_type": "mariadb",
+     "db_user": "upd_two",
+     "flow_server_secret": "<redacted>",
+     "installed_apps": [
+      "frappe",
+      "trialapp"
+     ],
+     "qa_site": "two",
+     "db_socket": null,
+     "db_port": 3306
+    },
+    "lang": "fr",
+    "module_app": {
+     "core": "frappe",
+     "website": "frappe",
+     "workflow": "frappe",
+     "email": "frappe",
+     "custom": "frappe",
+     "geo": "frappe",
+     "desk": "frappe",
+     "integrations": "frappe",
+     "printing": "frappe",
+     "contacts": "frappe",
+     "automation": "frappe",
+     "system": "frappe",
+     "build": "frappe",
+     "data": "frappe",
+     "users": "frappe",
+     "studio": "frappe",
+     "flow": "frappe",
+     "trialapp": "trialapp"
+    },
+    "app_modules": {
+     "frappe": [
+      "core",
+      "website",
+      "workflow",
+      "email",
+      "custom",
+      "geo",
+      "desk",
+      "integrations",
+      "printing",
+      "contacts",
+      "automation",
+      "system",
+      "build",
+      "data",
+      "users",
+      "studio",
+      "flow"
+     ],
+     "trialapp": [
+      "trialapp"
+     ]
+    },
+    "user": null,
+    "user_perms": null,
+    "role_permissions": {},
+    "valid_columns": {},
+    "new_doc_templates": {},
+    "request_cache": {},
+    "jenv_restricted": null,
+    "jenv_unrestricted": null,
+    "jloader": null,
+    "cache": {},
+    "form_dict": {},
+    "preload_assets": {
+     "style": [],
+     "script": [],
+     "icons": []
+    },
+    "session": {
+     "user": "Administrator",
+     "data": {},
+     "sid": "Administrator"
+    },
+    "dev_server": 0,
+    "qb": "<present>",
+    "initialised": true,
+    "db": "<present>"
+   }
+  },
+  {
+   "step": "thread one",
+   "result": {
+    "thread_db": [
+     "upd_one",
+     "upd_one"
+    ],
+    "thread_site": "one.localhost",
+    "caller_site": "two.localhost",
+    "caller_db": [
+     "upd_two",
+     "upd_two"
+    ]
+   },
+   "after": {
+    "keys": [
+     "error_log",
+     "message_log",
+     "debug_log",
+     "flags",
+     "locked_documents",
+     "test_objects",
+     "site",
+     "site_name",
+     "sites_path",
+     "site_path",
+     "all_apps",
+     "request_ip",
+     "response",
+     "response_headers",
+     "task_id",
+     "conf",
+     "lang",
+     "module_app",
+     "app_modules",
+     "user",
+     "user_perms",
+     "role_permissions",
+     "valid_columns",
+     "new_doc_templates",
+     "request_cache",
+     "jenv_restricted",
+     "jenv_unrestricted",
+     "jloader",
+     "cache",
+     "form_dict",
+     "preload_assets",
+     "session",
+     "dev_server",
+     "qb",
+     "initialised",
+     "db"
+    ],
+    "error_log": [],
+    "message_log": [],
+    "debug_log": [],
+    "flags": {
+     "currently_saving": [],
+     "redirect_location": "",
+     "in_install_db": false,
+     "in_import": false,
+     "in_test": false,
+     "mute_messages": false,
+     "ignore_links": false,
+     "mute_emails": false,
+     "has_dataurl": false,
+     "new_site": false,
+     "read_only": false
+    },
+    "locked_documents": [],
+    "test_objects": {},
+    "site": "two.localhost",
+    "site_name": "two.localhost",
+    "sites_path": "/tmp/bot05-context/sites",
+    "site_path": "/tmp/bot05-context/sites/two.localhost",
+    "all_apps": null,
+    "request_ip": null,
+    "response": {
+     "docs": []
+    },
+    "response_headers": "<Headers>",
+    "task_id": null,
+    "conf": {
+     "background_workers": 1,
+     "db_host": "mariadb",
+     "file_watcher_port": 6787,
+     "frappe_user": "frappe",
+     "gunicorn_workers": 21,
+     "live_reload": true,
+     "rebase_on_pull": false,
+     "redis_cache": "redis://redis-cache:6379",
+     "redis_queue": "redis://qa-env-queue:6379",
+     "redis_socketio": "redis://redis-cache:6379",
+     "restart_supervisor_on_update": false,
+     "restart_systemd_on_update": false,
+     "serve_default_site": true,
+     "shallow_clone": 0,
+     "socketio_port": 9000,
+     "use_redis_auth": false,
+     "webserver_port": 8000,
+     "qa_common": "common",
+     "lang": "fr",
+     "default_site": "two.localhost",
+     "db_name": "upd_two",
+     "db_password": "<redacted>",
+     "db_type": "mariadb",
+     "db_user": "upd_two",
+     "flow_server_secret": "<redacted>",
+     "installed_apps": [
+      "frappe",
+      "trialapp"
+     ],
+     "qa_site": "two",
+     "db_socket": null,
+     "db_port": 3306
+    },
+    "lang": "fr",
+    "module_app": {
+     "core": "frappe",
+     "website": "frappe",
+     "workflow": "frappe",
+     "email": "frappe",
+     "custom": "frappe",
+     "geo": "frappe",
+     "desk": "frappe",
+     "integrations": "frappe",
+     "printing": "frappe",
+     "contacts": "frappe",
+     "automation": "frappe",
+     "system": "frappe",
+     "build": "frappe",
+     "data": "frappe",
+     "users": "frappe",
+     "studio": "frappe",
+     "flow": "frappe",
+     "trialapp": "trialapp"
+    },
+    "app_modules": {
+     "frappe": [
+      "core",
+      "website",
+      "workflow",
+      "email",
+      "custom",
+      "geo",
+      "desk",
+      "integrations",
+      "printing",
+      "contacts",
+      "automation",
+      "system",
+      "build",
+      "data",
+      "users",
+      "studio",
+      "flow"
+     ],
+     "trialapp": [
+      "trialapp"
+     ]
+    },
+    "user": null,
+    "user_perms": null,
+    "role_permissions": {},
+    "valid_columns": {},
+    "new_doc_templates": {},
+    "request_cache": {},
+    "jenv_restricted": null,
+    "jenv_unrestricted": null,
+    "jloader": null,
+    "cache": {},
+    "form_dict": {},
+    "preload_assets": {
+     "style": [],
+     "script": [],
+     "icons": []
+    },
+    "session": {
+     "user": "Administrator",
+     "data": {},
+     "sid": "Administrator"
+    },
+    "dev_server": 0,
+    "qb": "<present>",
+    "initialised": true,
+    "db": "<present>"
+   }
+  },
+  {
+   "step": "destroy",
+   "after": {
+    "keys": []
+   }
+  },
+  {
+   "step": "command --site all",
+   "result": [
+    "badpw.localhost",
+    "broken.localhost",
+    "hooked.localhost",
+    "one.localhost",
+    "two.localhost"
+   ],
+   "after": {
+    "keys": []
+   }
+  },
+  {
+   "step": "command --site one",
+   "result": [
+    "one.localhost"
+   ],
+   "after": {
+    "keys": []
+   }
+  },
+  {
+   "step": "command FRAPPE_SITE",
+   "result": [
+    "one.localhost"
+   ],
+   "after": {
+    "keys": []
+   }
+  },
+  {
+   "step": "command default_site",
+   "result": [
+    "two.localhost"
+   ],
+   "after": {
+    "keys": []
+   }
+  },
+  {
+   "step": "destroy",
+   "after": {
+    "keys": []
+   }
+  }
+ ]
+}

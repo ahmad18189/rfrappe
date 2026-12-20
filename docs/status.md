@@ -42,8 +42,12 @@ Rust Bench CLI, on 2026-12-19, with its history.
   - **BOT-03 fails.** Every DocType the apps link to is there, but the Python package is still
     the prototype: of the 805 framework names ERPNext, CRM and HRMS import, 784 are missing, and
     so are all 65 routes they call ([evidence/m4](../evidence/m4/README.md), step 21).
-  - Site context (BOT-05) and the runtime architecture (ARC-01 to ARC-06) need the runtime. The
-    prototype's 25 probes pass, but they show the design can work, not that it matches stock.
+  - Site context (BOT-05) and package identity (ARC-02) are recorded candidates (2026-12-20,
+    [decision 0004](decisions/0004-site-context-and-package-identity.md),
+    [evidence/bot-05](../evidence/bot-05/summary.txt), [evidence/arc-02](../evidence/arc-02/summary.txt)),
+    awaiting the owner's sign-off. BOT-05 does not cover patch execution yet.
+  - The rest of the runtime architecture (ARC-01, ARC-03 to ARC-06) needs the runtime. The
+    prototype's probes pass, but they show the design can work, not that it matches stock.
   - Pair C, stock `bench new-site` creating a replacement site, needs `frappe.commands` in
     Python, which comes with the runtime.
 - Runs on Linux arm64 only so far.

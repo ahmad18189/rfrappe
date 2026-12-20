@@ -1,0 +1,23 @@
+{
+ "__version__": "16.66.0",
+ "__title__": "Frappe Framework",
+ "module_origin": "/benches/upd/b/apps/frappe/frappe/__init__.py",
+ "core_origin": null,
+ "distributions": [
+  {
+   "name": "frappe",
+   "version": "16.66.0",
+   "path": "/benches/upd/b/env/lib/python3.14/site-packages/frappe-16.66.0.dist-info"
+  }
+ ],
+ "metadata_version": "16.66.0",
+ "distribution_lists_core": false,
+ "hooks": {
+  "app_name": "frappe",
+  "app_title": "Frappe Framework",
+  "app_publisher": "Frappe Technologies",
+  "app_version": "16.66.0"
+ },
+ "app_path_follows_origin": true,
+ "build_info": null
+}

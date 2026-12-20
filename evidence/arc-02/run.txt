@@ -1,0 +1,37 @@
+ARC-02 package identity: RFrappe installed from its wheel, against stock Frappe 16.66.0
+
+ok   identity: __version__ the same as stock
+ok   identity: __title__ the same as stock
+ok   identity: metadata_version the same as stock
+ok   identity: hooks the same as stock
+ok   identity: one frappe distribution, version = __version__
+ok   identity: the distribution lists frappe/_core (the provider is RFrappe)
+ok   identity: the module and the core load from the installed environment
+ok   identity: get_app_path follows the module origin (stock and RFrappe)
+ok   identity: the build is reported apart from the target
+ok   bench version -f json: stock Bench runs RFrappe's environment (pair C)
+ok   bench version -f json: stock Bench and RFrappe's helper print the same
+ok   bench version: same apps in the same order
+ok   bench version: frappe version the same
+ok   bench version: frappe branch and commit empty with no frappe checkout, as stock's code prints
+ok   bench version: trialapp version the same
+ok   bench version: trialapp branch and commit the same
+ok   bench version -f plain: stock Bench runs RFrappe's environment (pair C)
+ok   bench version -f plain: stock Bench and RFrappe's helper print the same
+ok   bench version -f plain: each row is stock's plain form of the json rows (stock and pair C)
+ok   rbench --version is the CLI's own version, not the framework's
+ok   stock bench --version is the CLI's own version, not the framework's
+ok   providers: RFrappe alone imports
+ok   providers: RFrappe first, stock's package after it is refused
+ok   providers: stock's package first (PYTHONPATH) is refused
+ok   providers: a second frappe distribution, no package is refused
+ok   providers: pip with stock's package first still runs
+ok   rbench self doctor names RFrappe's build and target
+ok   rbench self doctor fails with stock's package first
+ok   providers: an editable stock install beside RFrappe is refused
+ok   providers: an editable stock install beside RFrappe, rbench self doctor fails
+
+reference, stock's own import with RFrappe also installed: exit 0, imported 16.66.0 /benches/upd/b/apps/frappe/frappe/__init__.py
+(stock checks nothing: whichever frappe comes first on the path is imported)
+
+30 of 30 checks pass

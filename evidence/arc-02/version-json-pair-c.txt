@@ -1,0 +1,14 @@
+[
+    {
+        "commit": "",
+        "app": "frappe",
+        "branch": "",
+        "version": "16.66.0"
+    },
+    {
+        "commit": "80a1c29",
+        "app": "trialapp",
+        "branch": "main",
+        "version": "0.0.1"
+    }
+]
