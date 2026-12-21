@@ -6,6 +6,33 @@
 **RFrappe is a beta project.** It is a rebuild of the Frappe framework in Rust that aims to run
 ERPNext, CRM, HRMS and other Frappe apps unmodified, behaving the same way stock Frappe does.
 
+## Progress
+
+Updated 2026-12-21, at the end of BOT-03 batch 3 (permissions).
+
+```text
+Milestones to v1   ████████░░░░░░░░░░░░   40%   4 of 10 done (M1, M3, M4, M5)
+G1 gate            ██████████████████░░   91%   21 of 23 requirements passed
+BOT-03 imports     ██████████░░░░░░░░░░   51%   409 of 805 framework names
+BOT-03 routes      ░░░░░░░░░░░░░░░░░░░░    0%   0 of 65 routes the apps call
+```
+
+```mermaid
+flowchart LR
+    M0["M0 Baseline<br/>arm64 only"]:::part --> M1["M1 CLI complete"]:::done --> M2["M2 CLI preview"]:::part
+    M3["M3 Size known"]:::done --> M4["M4 Empty site"]:::done --> M5["M5 One DocType"]:::done
+    M5 --> M6["M6 ERPNext installs<br/>BOT-03 under way"]:::now --> M7["M7 Three apps"]:::todo
+    M7 --> M8["M8 Business use"]:::todo --> M9["M9 First release"]:::todo
+    classDef done fill:#2da44e,stroke:#1a7f37,color:#fff
+    classDef now fill:#d4a72c,stroke:#9a6700,color:#000
+    classDef part fill:#8fd19e,stroke:#2da44e,color:#000
+    classDef todo fill:#eaeef2,stroke:#8c959f,color:#57606a
+```
+
+Green is done, light green partly done, amber in progress, grey not started. The bars count
+names and requirements, not effort: the remaining BOT-03 areas (documents, desk, core, the
+routes, DuckDB) sit on top of what is built so far.
+
 ## Status
 
 Beta, and early. Every part is checked against stock Frappe before it counts as done: the same
@@ -13,12 +40,13 @@ install, compared table by table and row by row. So far:
 
 - **Building a site works.** A fresh site's 293 tables, metadata and first records match stock
   exactly, and a Rust-built site served by stock Frappe signs in and completes setup as stock does.
-- **Four first-gate requirements have passed** (BOT-01, BOT-02, BOT-04, BOT-06): creating a
-  site, its first schema operations, its initial users and setup, and recovering a build that
-  was interrupted. Each was compared with stock and signed off.
+- **Nine first-gate requirements recorded here have passed**: BOT-01, BOT-02, BOT-04 and
+  BOT-06 (creating a site, its first schema operations, its initial users and setup, and
+  recovering an interrupted build) and ARC-01 to ARC-05 (core ownership, package identity,
+  process model, re-entry, failure mapping). Each was compared with stock and signed off.
 - **Running a site does not work yet.** RFrappe serves requests and runs jobs for a test app,
   but not yet for ERPNext, CRM or HRMS: of the 805 framework names they import, 396 are still
-  missing, and so are all 65 routes they call (BOT-03 fails). `frappe.utils`, the query builder
+  missing, and so are all 65 routes they call (BOT-03 fails). `frappe.utils`, the query builder,
   the query engine and permissions are rebuilt and compared with stock.
 
 See [docs/status.md](docs/status.md) for what works today and what doesn't. Don't run it on a
