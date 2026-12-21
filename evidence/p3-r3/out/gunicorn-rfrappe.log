@@ -1,0 +1,187 @@
+[2026-12-21 14:35:03 +0000] [93969] [INFO] Starting gunicorn 23.0.0
+[2026-12-21 14:35:03 +0000] [93969] [INFO] Listening at: http://127.0.0.1:8132 (93969)
+[2026-12-21 14:35:03 +0000] [93969] [INFO] Using worker: sync
+[2026-12-21 14:35:03 +0000] [93970] [INFO] Booting worker with pid: 93970
+[2026-12-21 14:35:03 +0000] [93971] [INFO] Booting worker with pid: 93971
+[2026-12-21 14:35:11 +0000] [93970] [ERROR] Error handling request /api/method/qa_m5.p3.boom
+Traceback (most recent call last):
+  File "/rfrappe/python/frappe/__init__.py", line 735, in call
+    return fn(*args, **get_newargs(fn, kwargs))
+  File "/rfrappe/python/frappe/utils/typing_validations.py", line 47, in wrapper
+    return func(*args, **kwargs)
+  File "/benches/m5/b/apps/qa_m5/qa_m5/p3.py", line 180, in boom
+    raise ZeroDivisionError("p3 boom")
+ZeroDivisionError: p3 boom
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/target/rfrappe/venv/lib/python3.14/site-packages/gunicorn/workers/sync.py", line 134, in handle
+    self.handle_request(listener, req, client, addr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/target/rfrappe/venv/lib/python3.14/site-packages/gunicorn/workers/sync.py", line 177, in handle_request
+    respiter = self.wsgi(environ, resp.start_response)
+  File "/rfrappe/python/frappe/app.py", line 29, in application
+    body = _handle(environ, start_response)
+  File "/target/rfrappe/venv/lib/python3.14/site-packages/werkzeug/wrappers/request.py", line 205, in application
+    resp = f(*args[:-2] + (request,))
+NotImplementedError: the Error Log snapshot of a 5xx or developer-mode error is not implemented in RFrappe yet
+[2026-12-21 14:35:12 +0000] [93969] [ERROR] Worker (pid:93971) was sent SIGKILL! Perhaps out of memory?
+[2026-12-21 14:35:12 +0000] [93976] [INFO] Booting worker with pid: 93976
+[2026-12-21 14:35:26 +0000] [93970] [ERROR] Error handling request /api/v2/method/frappe.desk.search.search_link?doctype=M5%20Search%20Doc&txt=al
+NotImplementedError: /api/v2 is not implemented in RFrappe yet
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/target/rfrappe/venv/lib/python3.14/site-packages/gunicorn/workers/sync.py", line 134, in handle
+    self.handle_request(listener, req, client, addr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/target/rfrappe/venv/lib/python3.14/site-packages/gunicorn/workers/sync.py", line 177, in handle_request
+    respiter = self.wsgi(environ, resp.start_response)
+  File "/rfrappe/python/frappe/app.py", line 29, in application
+    body = _handle(environ, start_response)
+  File "/target/rfrappe/venv/lib/python3.14/site-packages/werkzeug/wrappers/request.py", line 205, in application
+    resp = f(*args[:-2] + (request,))
+NotImplementedError: the Error Log snapshot of a 5xx or developer-mode error is not implemented in RFrappe yet
+[2026-12-21 14:35:27 +0000] [93976] [ERROR] Error handling request /api/method/frappe.desk.search.search_link?doctype=M5%20Search%20Doc&txt=a&query=qa_m5.search.query_nowl
+Traceback (most recent call last):
+  File "/target/rfrappe/venv/lib/python3.14/site-packages/gunicorn/workers/sync.py", line 134, in handle
+    self.handle_request(listener, req, client, addr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/target/rfrappe/venv/lib/python3.14/site-packages/gunicorn/workers/sync.py", line 177, in handle_request
+    respiter = self.wsgi(environ, resp.start_response)
+  File "/rfrappe/python/frappe/app.py", line 29, in application
+    body = _handle(environ, start_response)
+  File "/target/rfrappe/venv/lib/python3.14/site-packages/werkzeug/wrappers/request.py", line 205, in application
+    resp = f(*args[:-2] + (request,))
+NotImplementedError: responses of type page is not implemented in RFrappe yet
+[2026-12-21 14:35:28 +0000] [93976] [ERROR] Error handling request /api/method/frappe.desk.reportview.get
+NotImplementedError: RPC through form_dict.cmd is not implemented in RFrappe yet
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/target/rfrappe/venv/lib/python3.14/site-packages/gunicorn/workers/sync.py", line 134, in handle
+    self.handle_request(listener, req, client, addr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/target/rfrappe/venv/lib/python3.14/site-packages/gunicorn/workers/sync.py", line 177, in handle_request
+    respiter = self.wsgi(environ, resp.start_response)
+  File "/rfrappe/python/frappe/app.py", line 29, in application
+    body = _handle(environ, start_response)
+  File "/target/rfrappe/venv/lib/python3.14/site-packages/werkzeug/wrappers/request.py", line 205, in application
+    resp = f(*args[:-2] + (request,))
+NotImplementedError: the Error Log snapshot of a 5xx or developer-mode error is not implemented in RFrappe yet
+[2026-12-21 14:35:29 +0000] [93976] [ERROR] Error handling request /api/method/frappe.desk.reportview.get
+Traceback (most recent call last):
+  File "/rfrappe/python/frappe/__init__.py", line 735, in call
+    return fn(*args, **get_newargs(fn, kwargs))
+  File "/rfrappe/python/frappe/utils/typing_validations.py", line 47, in wrapper
+    return func(*args, **kwargs)
+  File "/rfrappe/python/frappe/__init__.py", line 1152, in wrapper_fn
+    retval = fn(*args, **get_newargs(fn, kwargs))
+  File "/rfrappe/python/frappe/desk/reportview.py", line 21, in get
+    return _core.reportview_get()
+           ~~~~~~~~~~~~~~~~~~~~^^
+IndexError: list index out of range
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/target/rfrappe/venv/lib/python3.14/site-packages/gunicorn/workers/sync.py", line 134, in handle
+    self.handle_request(listener, req, client, addr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/target/rfrappe/venv/lib/python3.14/site-packages/gunicorn/workers/sync.py", line 177, in handle_request
+    respiter = self.wsgi(environ, resp.start_response)
+  File "/rfrappe/python/frappe/app.py", line 29, in application
+    body = _handle(environ, start_response)
+  File "/target/rfrappe/venv/lib/python3.14/site-packages/werkzeug/wrappers/request.py", line 205, in application
+    resp = f(*args[:-2] + (request,))
+NotImplementedError: the Error Log snapshot of a 5xx or developer-mode error is not implemented in RFrappe yet
+[2026-12-21 14:35:30 +0000] [93976] [ERROR] Error handling request /api/method/frappe.desk.reportview.get
+Traceback (most recent call last):
+  File "/rfrappe/python/frappe/__init__.py", line 735, in call
+    return fn(*args, **get_newargs(fn, kwargs))
+  File "/rfrappe/python/frappe/utils/typing_validations.py", line 47, in wrapper
+    return func(*args, **kwargs)
+  File "/rfrappe/python/frappe/__init__.py", line 1152, in wrapper_fn
+    retval = fn(*args, **get_newargs(fn, kwargs))
+  File "/rfrappe/python/frappe/desk/reportview.py", line 21, in get
+    return _core.reportview_get()
+           ~~~~~~~~~~~~~~~~~~~~^^
+NotImplementedError: reportview.get with_link_titles (send_compressed_link_titles, frappe:frappe/desk/reportview.py:43-60) is not implemented in RFrappe yet
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/target/rfrappe/venv/lib/python3.14/site-packages/gunicorn/workers/sync.py", line 134, in handle
+    self.handle_request(listener, req, client, addr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/target/rfrappe/venv/lib/python3.14/site-packages/gunicorn/workers/sync.py", line 177, in handle_request
+    respiter = self.wsgi(environ, resp.start_response)
+  File "/rfrappe/python/frappe/app.py", line 29, in application
+    body = _handle(environ, start_response)
+  File "/target/rfrappe/venv/lib/python3.14/site-packages/werkzeug/wrappers/request.py", line 205, in application
+    resp = f(*args[:-2] + (request,))
+NotImplementedError: the Error Log snapshot of a 5xx or developer-mode error is not implemented in RFrappe yet
+[2026-12-21 14:35:31 +0000] [93976] [ERROR] Error handling request /api/method/frappe.desk.reportview.get
+Traceback (most recent call last):
+  File "/rfrappe/python/frappe/__init__.py", line 735, in call
+    return fn(*args, **get_newargs(fn, kwargs))
+  File "/rfrappe/python/frappe/utils/typing_validations.py", line 47, in wrapper
+    return func(*args, **kwargs)
+  File "/rfrappe/python/frappe/__init__.py", line 1152, in wrapper_fn
+    retval = fn(*args, **get_newargs(fn, kwargs))
+  File "/rfrappe/python/frappe/desk/reportview.py", line 21, in get
+    return _core.reportview_get()
+           ~~~~~~~~~~~~~~~~~~~~^^
+TypeError: DatabaseQuery.execute() got an unexpected keyword argument 'add_total_row'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/target/rfrappe/venv/lib/python3.14/site-packages/gunicorn/workers/sync.py", line 134, in handle
+    self.handle_request(listener, req, client, addr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/target/rfrappe/venv/lib/python3.14/site-packages/gunicorn/workers/sync.py", line 177, in handle_request
+    respiter = self.wsgi(environ, resp.start_response)
+  File "/rfrappe/python/frappe/app.py", line 29, in application
+    body = _handle(environ, start_response)
+  File "/target/rfrappe/venv/lib/python3.14/site-packages/werkzeug/wrappers/request.py", line 205, in application
+    resp = f(*args[:-2] + (request,))
+NotImplementedError: the Error Log snapshot of a 5xx or developer-mode error is not implemented in RFrappe yet
+[2026-12-21 14:35:32 +0000] [93976] [ERROR] Error handling request /api/method/frappe.client.get_list
+Traceback (most recent call last):
+  File "/rfrappe/python/frappe/__init__.py", line 735, in call
+    return fn(*args, **get_newargs(fn, kwargs))
+  File "/rfrappe/python/frappe/utils/typing_validations.py", line 47, in wrapper
+    return func(*args, **kwargs)
+  File "/rfrappe/python/frappe/client.py", line 161, in get_list
+    return frappe._core.client_get_list(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+    	doctype,
+     ^^^^^^^^
+    ...<10 lines>...
+    	expand,
+     ^^^^^^^
+    )
+    ^
+NotImplementedError: frappe.client.get_list with expand (attach_expanded_links, frappe:frappe/client.py:67-73) is not implemented in RFrappe yet
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/target/rfrappe/venv/lib/python3.14/site-packages/gunicorn/workers/sync.py", line 134, in handle
+    self.handle_request(listener, req, client, addr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/target/rfrappe/venv/lib/python3.14/site-packages/gunicorn/workers/sync.py", line 177, in handle_request
+    respiter = self.wsgi(environ, resp.start_response)
+  File "/rfrappe/python/frappe/app.py", line 29, in application
+    body = _handle(environ, start_response)
+  File "/target/rfrappe/venv/lib/python3.14/site-packages/werkzeug/wrappers/request.py", line 205, in application
+    resp = f(*args[:-2] + (request,))
+NotImplementedError: the Error Log snapshot of a 5xx or developer-mode error is not implemented in RFrappe yet
+[2026-12-21 14:35:36 +0000] [93969] [INFO] Handling signal: term
+[2026-12-21 14:35:36 +0000] [93976] [INFO] Worker exiting (pid: 93976)
+[2026-12-21 14:35:36 +0000] [93970] [INFO] Worker exiting (pid: 93970)
+[2026-12-21 14:35:36 +0000] [93969] [INFO] Shutting down: Master

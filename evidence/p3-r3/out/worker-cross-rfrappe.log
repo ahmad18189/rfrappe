@@ -1,0 +1,10 @@
+2026-12-21 14:35:02,073 Worker c114569ee1964625b534b1fba57bcd7e: started with PID 93966, version 2.6.1
+2026-12-21 14:35:02,074 Worker c114569ee1964625b534b1fba57bcd7e: subscribing to channel rq:pubsub:c114569ee1964625b534b1fba57bcd7e
+2026-12-21 14:35:02,081 *** Listening on benches-m5-b:long...
+2026-12-21 14:35:02,084 Worker c114569ee1964625b534b1fba57bcd7e: cleaning registries for queue: benches-m5-b:long
+2026-12-21 14:35:02,129 benches-m5-b:long: frappe.utils.background_jobs.execute_job(event=None, is_async=True, job_name='qa_m5.p3.job_insert', kwargs={'step': 'cross', 'title': 'p3-job-cross', 'amount': 9}, method='qa_m5.p3.job_insert', site='m5a.localhost', user='m5-clerk@example.com') (m5a.localhost||p3-cross)
+2026-12-21 14:35:02,657 Successfully completed frappe.utils.background_jobs.execute_job(event=None, is_async=True, job_name='qa_m5.p3.job_insert', kwargs={'step': 'cross', 'title': 'p3-job-cross', 'amount': 9}, method='qa_m5.p3.job_insert', site='m5a.localhost', user='m5-clerk@example.com') job in 0:00:00.482201s on worker c114569ee1964625b534b1fba57bcd7e
+2026-12-21 14:35:02,657 benches-m5-b:long: Job OK (m5a.localhost||p3-cross)
+2026-12-21 14:35:02,658 Result is kept for 600 seconds
+2026-12-21 14:35:02,664 Worker c114569ee1964625b534b1fba57bcd7e: done, quitting
+2026-12-21 14:35:02,664 Worker c114569ee1964625b534b1fba57bcd7e: unsubscribing from channel rq:pubsub:c114569ee1964625b534b1fba57bcd7e

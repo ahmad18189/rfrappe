@@ -1,0 +1,95 @@
+[site] rust:serve::init_request Host="m5b.localhost" X-Frappe-Site-Name=None fixed=None -> site=m5b.localhost by frappe_core::context::request_site; no Python callback (stock frappe:frappe/app.py:191 has no app hook)
+[site] rust:serve::init_request -> py:frappe.init(m5b.localhost, is_request=True): fills frappe.local (stock frappe:frappe/app.py:193, frappe:frappe/__init__.py:144-226)
+[site] rust:serve::init_request -> py:frappe.connect(set_admin_as_user=False): a Database for db qa_m5b that connects on first query (stock frappe:frappe/app.py:202)
+[site] rust:serve::http_request session resumed for user=Guest (sid Guest); no Python callback (stock frappe:frappe/sessions.py:249-283, frappe:frappe/auth.py:126-150)
+[site] rust:serve::validate_api_key_secret api key -> user=m5-clerk@example.com -> py:frappe.set_user (stock frappe:frappe/auth.py:756)
+[perm] rust:permissions::has_controller_permissions -> py:qa_m5.trace.has_permission(Some("write"))
+[meta] rust:site::Ctx::loaded Permission Type from tabDocType, tabDocField and tabDocPerm; no Python callback
+[meta] rust:site::Ctx::loaded User Permission from tabDocType, tabDocField and tabDocPerm; no Python callback
+[meta] rust:site::Ctx::loaded M5 Perm Ref from tabDocType, tabDocField and tabDocPerm; no Python callback
+[perm] rust:permissions::has_permission write M5 Order m5-clerk@example.com: true
+[site] rust:site::Ctx::new site=m5b.localhost read from frappe.local; no Python callback (stock binds the site in frappe.init, frappe:frappe/__init__.py:144-226, and has no app hook for it)
+[meta] rust:site::Ctx::meta M5 Order from Rust's per-site cache; no Python callback (stock: frappe.get_meta, frappe:frappe/model/meta.py:68-89, has no app hook)
+[sequence] rust:doc::save -> py:M5Order.check_if_locked
+[sequence] rust:doc::save -> py:M5Order._set_defaults
+[sequence] rust:doc::save -> py:M5Order._restore_masked_fields_from_db
+[sequence] rust:doc::save -> py:M5Order.check_permission
+[perm] rust:permissions::has_controller_permissions -> py:qa_m5.trace.has_permission(Some("write"))
+[perm] rust:permissions::has_permission write M5 Order m5-clerk@example.com: true
+[sequence] rust:doc::save -> py:M5Order.set_user_and_timestamp
+[sequence] rust:doc::save -> py:M5Order.set_docstatus
+[sequence] rust:doc::save -> py:M5Order.check_if_latest
+[sequence] rust:frappe_core::lifecycle::check_docstatus_transition 0 -> 0
+[sequence] rust:doc::save -> py:M5Order.set_parent_in_children
+[sequence] rust:doc::save -> py:M5Order.set_name_in_children
+[sequence] rust:doc::save -> py:M5Order.validate_higher_perm_levels
+[sequence] rust:doc::save -> py:M5Order._validate_links
+[sequence] rust:doc::save -> py:M5Order.run_before_save_methods
+[sequence] rust:doc::run_method -> py:M5 Order.before_validate (controller)
+[sequence] rust:doc::run_method -> py:qa_m5.trace.doc_event (M5 Order.before_validate)
+[txn] rust:Database::raise_txn_control depth 0 -> 1: commit/rollback ignored
+[txn] rust:Database::lower_txn_control depth 1 -> 0
+[sequence] rust:doc::run_method -> py:qa_m5.trace.any_event (M5 Order.before_validate)
+[txn] rust:Database::raise_txn_control depth 0 -> 1: commit/rollback ignored
+[txn] rust:Database::lower_txn_control depth 1 -> 0
+[sequence] rust:doc::run_method -> py:M5 Order.validate (controller)
+[sequence] rust:doc::run_method -> py:qa_m5.trace.doc_event (M5 Order.validate)
+[txn] rust:Database::raise_txn_control depth 0 -> 1: commit/rollback ignored
+[txn] rust:Database::lower_txn_control depth 1 -> 0
+[sequence] rust:doc::run_method -> py:qa_m5.trace.any_event (M5 Order.validate)
+[txn] rust:Database::raise_txn_control depth 0 -> 1: commit/rollback ignored
+[txn] rust:Database::lower_txn_control depth 1 -> 0
+[sequence] rust:doc::run_method -> py:M5 Order.before_save (controller)
+[sequence] rust:doc::run_method -> py:qa_m5.trace.doc_event (M5 Order.before_save)
+[txn] rust:Database::raise_txn_control depth 0 -> 1: commit/rollback ignored
+[txn] rust:Database::lower_txn_control depth 1 -> 0
+[sequence] rust:doc::run_method -> py:qa_m5.trace.any_event (M5 Order.before_save)
+[txn] rust:Database::raise_txn_control depth 0 -> 1: commit/rollback ignored
+[txn] rust:Database::lower_txn_control depth 1 -> 0
+[sequence] rust:doc::save M5 Order: validate unless cancel (in Rust)
+[sequence] rust:doc::save M5 Order: validate_update_after_submit (in Rust)
+[sequence] rust:doc::save -> py:M5Order.set_docstatus
+[sequence] rust:doc::save -> py:M5Order.db_update
+[sequence] rust:doc::db_update M5 Order
+[txn] rust:Database::execute update: first write: the transaction now has pending writes
+[sequence] rust:doc::save -> py:M5Order.update_children
+[txn] rust:Database::execute delete: write 2 of the transaction
+[sequence] rust:doc::db_update M5 Order Item
+[txn] rust:Database::execute update: write 3 of the transaction
+[sequence] rust:doc::save -> py:M5Order.reset_computed_child_tables
+[sequence] rust:doc::save -> py:M5Order.run_post_save_methods
+[sequence] rust:doc::run_method -> py:M5 Order.on_update (controller)
+[sequence] rust:doc::run_method -> py:qa_m5.trace.doc_event (M5 Order.on_update)
+[txn] rust:Database::raise_txn_control depth 0 -> 1: commit/rollback ignored
+[txn] rust:Database::lower_txn_control depth 1 -> 0
+[sequence] rust:doc::run_method -> py:qa_m5.p3.arc04_on_update (M5 Order.on_update)
+[txn] rust:Database::raise_txn_control depth 0 -> 1: commit/rollback ignored
+[txn] rust:Database::lower_txn_control depth 1 -> 0
+[sequence] rust:doc::frappe_handler_check frappe.desk.notifications.clear_doctype_notifications (M5 Order.on_update) -> rust:notifications::clear_doctype_notifications
+[meta] rust:site::Ctx::loaded Notification Settings from tabDocType, tabDocField and tabDocPerm; no Python callback
+[meta] rust:site::Ctx::loaded Notification Subscribed Document from tabDocType, tabDocField and tabDocPerm; no Python callback
+[meta] rust:site::Ctx::loaded Notification Type Preference from tabDocType, tabDocField and tabDocPerm; no Python callback
+[sequence] rust:doc::frappe_handler_check frappe.desk.notifications.clear_doctype_notifications (M5 Order.on_update): its predicate does not hold, nothing to do
+[sequence] rust:doc::frappe_handler_check frappe.workflow.doctype.workflow_action.workflow_action.process_workflow_actions (M5 Order.on_update) -> rust:workflow::process_workflow_actions
+[sequence] rust:doc::frappe_handler_check frappe.workflow.doctype.workflow_action.workflow_action.process_workflow_actions (M5 Order.on_update): its predicate does not hold, nothing to do
+[sequence] rust:doc::frappe_handler_check frappe.core.doctype.file.utils.attach_files_to_document (M5 Order.on_update): its predicate does not hold, nothing to do
+[sequence] rust:doc::frappe_handler_check frappe.automation.doctype.assignment_rule.assignment_rule.apply (M5 Order.on_update): its predicate does not hold, nothing to do
+[sequence] rust:doc::frappe_handler_check frappe.automation.doctype.assignment_rule.assignment_rule.update_due_date (M5 Order.on_update): its predicate does not hold, nothing to do
+[sequence] rust:doc::frappe_handler_check frappe.core.doctype.user_type.user_type.apply_permissions_for_non_standard_user_type (M5 Order.on_update): its predicate does not hold, nothing to do
+[sequence] rust:doc::frappe_handler_check frappe.core.doctype.permission_log.permission_log.make_perm_log (M5 Order.on_update): its predicate does not hold, nothing to do
+[sequence] rust:doc::frappe_handler_check frappe.search.sqlite_search.update_doc_index (M5 Order.on_update): its predicate does not hold, nothing to do
+[sequence] rust:doc::frappe_handler_check frappe.flow.triggers.dispatch (M5 Order.on_update): its predicate does not hold, nothing to do
+[sequence] rust:doc::run_method -> py:qa_m5.trace.any_event (M5 Order.on_update)
+[txn] rust:Database::raise_txn_control depth 0 -> 1: commit/rollback ignored
+[txn] rust:Database::lower_txn_control depth 1 -> 0
+[sequence] rust:doc::run_method -> py:M5 Order.on_change (controller)
+[sequence] rust:doc::run_method -> py:qa_m5.trace.doc_event (M5 Order.on_change)
+[txn] rust:Database::raise_txn_control depth 0 -> 1: commit/rollback ignored
+[txn] rust:Database::lower_txn_control depth 1 -> 0
+[sequence] rust:doc::frappe_handler_check frappe.automation.doctype.milestone_tracker.milestone_tracker.evaluate_milestone (M5 Order.on_change): its predicate does not hold, nothing to do
+[sequence] rust:doc::run_method -> py:qa_m5.trace.any_event (M5 Order.on_change)
+[txn] rust:Database::raise_txn_control depth 0 -> 1: commit/rollback ignored
+[txn] rust:Database::lower_txn_control depth 1 -> 0
+[sequence] rust:doc::save M5 Order: clear __unsaved (in Rust)
+[txn] rust:serve::sync_database PUT flags.commit=false: the request's terminal commit or rollback; no Python callback besides the Database's before_commit/after_commit managers (stock frappe:frappe/app.py:441-455)
+[txn] rust:Database::execute commit: ends the transaction, 3 write(s) kept

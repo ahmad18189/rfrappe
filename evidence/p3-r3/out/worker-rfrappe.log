@@ -1,0 +1,87 @@
+2026-12-21 14:35:36,788 Worker 27a91aa278b64d17a7e5133d5bdc3925: started with PID 93995, version 2.6.1
+2026-12-21 14:35:36,788 Worker 27a91aa278b64d17a7e5133d5bdc3925: subscribing to channel rq:pubsub:27a91aa278b64d17a7e5133d5bdc3925
+2026-12-21 14:35:36,790 *** Listening on benches-m5-b:short...
+2026-12-21 14:35:36,791 Worker 27a91aa278b64d17a7e5133d5bdc3925: cleaning registries for queue: benches-m5-b:short
+2026-12-21 14:35:36,797 benches-m5-b:short: frappe.utils.background_jobs.execute_job(event=None, is_async=True, job_name='qa_m5.p3.job_save', kwargs={'step': 'arc04-job', 'title': 'p3-arc04-job', 'amount': 2}, method='qa_m5.p3.job_save', site='m5b.localhost', user='m5-clerk@example.com') (m5b.localhost||p3-arc04-job)
+2026-12-21 14:35:37,306 Successfully completed frappe.utils.background_jobs.execute_job(event=None, is_async=True, job_name='qa_m5.p3.job_save', kwargs={'step': 'arc04-job', 'title': 'p3-arc04-job', 'amount': 2}, method='qa_m5.p3.job_save', site='m5b.localhost', user='m5-clerk@example.com') job in 0:00:00.502588s on worker 27a91aa278b64d17a7e5133d5bdc3925
+2026-12-21 14:35:37,306 benches-m5-b:short: Job OK (m5b.localhost||p3-arc04-job)
+2026-12-21 14:35:37,306 Result is kept for 600 seconds
+2026-12-21 14:35:37,310 benches-m5-b:short: frappe.utils.background_jobs.execute_job(event=None, is_async=True, job_name='qa_m5.p3.job_insert', kwargs={'step': 'jobs-0', 'title': 'p3-job-1', 'amount': 3}, method='qa_m5.p3.job_insert', site='m5b.localhost', user='Administrator') (m5b.localhost||p3-jobs-0-insert)
+2026-12-21 14:35:37,408 Successfully completed frappe.utils.background_jobs.execute_job(event=None, is_async=True, job_name='qa_m5.p3.job_insert', kwargs={'step': 'jobs-0', 'title': 'p3-job-1', 'amount': 3}, method='qa_m5.p3.job_insert', site='m5b.localhost', user='Administrator') job in 0:00:00.092407s on worker 27a91aa278b64d17a7e5133d5bdc3925
+2026-12-21 14:35:37,408 benches-m5-b:short: Job OK (m5b.localhost||p3-jobs-0-insert)
+2026-12-21 14:35:37,408 Result is kept for 600 seconds
+2026-12-21 14:35:37,411 benches-m5-b:short: frappe.utils.background_jobs.execute_job(event=None, is_async=True, job_name='qa_m5.p3.job_reentry', kwargs={'step': 'jobs-1', 'title': 'p3-reentry-job', 'amount': 4}, method='qa_m5.p3.job_reentry', site='m5b.localhost', user='Administrator') (m5b.localhost||p3-jobs-1-reentry)
+2026-12-21 14:35:37,519 Successfully completed frappe.utils.background_jobs.execute_job(event=None, is_async=True, job_name='qa_m5.p3.job_reentry', kwargs={'step': 'jobs-1', 'title': 'p3-reentry-job', 'amount': 4}, method='qa_m5.p3.job_reentry', site='m5b.localhost', user='Administrator') job in 0:00:00.103601s on worker 27a91aa278b64d17a7e5133d5bdc3925
+2026-12-21 14:35:37,520 benches-m5-b:short: Job OK (m5b.localhost||p3-jobs-1-reentry)
+2026-12-21 14:35:37,520 Result is kept for 600 seconds
+2026-12-21 14:35:37,522 benches-m5-b:short: frappe.utils.background_jobs.execute_job(event=None, is_async=True, job_name='qa_m5.p3.job_fail', kwargs={'step': 'jobs-2'}, method='qa_m5.p3.job_fail', site='m5b.localhost', user='Administrator') (m5b.localhost||p3-jobs-2-fail)
+Traceback (most recent call last):
+  File "/benches/m5/b/apps/qa_m5/qa_m5/p3.py", line 238, in job_fail
+    frappe.throw("p3 job fails on purpose")
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/rfrappe/python/frappe/__init__.py", line 901, in throw
+    msgprint(
+    ~~~~~~~~^
+    	msg,
+     ^^^^
+    ...<7 lines>...
+    	allow_dangerous_html=allow_dangerous_html,
+     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/rfrappe/python/frappe/__init__.py", line 872, in msgprint
+    _raise_exception()
+    ~~~~~~~~~~~~~~~~^^
+  File "/rfrappe/python/frappe/__init__.py", line 825, in _raise_exception
+    raise exc
+frappe.exceptions.ValidationError: p3 job fails on purpose
+
+2026-12-21 14:35:37,654 Worker 27a91aa278b64d17a7e5133d5bdc3925: job m5b.localhost||p3-jobs-2-fail: exception raised while executing (frappe.utils.background_jobs.execute_job)
+Traceback (most recent call last):
+  File "/target/rfrappe/venv/lib/python3.14/site-packages/rq/worker.py", line 1439, in perform_job
+    return_value = job.perform()
+  File "/target/rfrappe/venv/lib/python3.14/site-packages/rq/job.py", line 1318, in perform
+    self._result = self._execute()
+                   ~~~~~~~~~~~~~^^
+  File "/target/rfrappe/venv/lib/python3.14/site-packages/rq/job.py", line 1376, in _execute
+    result = self.func(*self.args, **self.kwargs)
+  File "/rfrappe/python/frappe/utils/background_jobs.py", line 16, in execute_job
+    return _core.execute_job(site, method, event, job_name, kwargs, user=user, is_async=is_async, retry=retry)
+           ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/benches/m5/b/apps/qa_m5/qa_m5/p3.py", line 238, in job_fail
+    frappe.throw("p3 job fails on purpose")
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/rfrappe/python/frappe/__init__.py", line 901, in throw
+    msgprint(
+    ~~~~~~~~^
+    	msg,
+     ^^^^
+    ...<7 lines>...
+    	allow_dangerous_html=allow_dangerous_html,
+     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/rfrappe/python/frappe/__init__.py", line 872, in msgprint
+    _raise_exception()
+    ~~~~~~~~~~~~~~~~^^
+  File "/rfrappe/python/frappe/__init__.py", line 825, in _raise_exception
+    raise exc
+frappe.exceptions.ValidationError: p3 job fails on purpose
+
+2026-12-21 14:35:37,658 benches-m5-b:short: frappe.utils.background_jobs.execute_job(event=None, is_async=True, job_name='qa_m5.p3.job_die', kwargs={'step': 'jobs-3'}, method='qa_m5.p3.job_die', site='m5b.localhost', user='Administrator') (m5b.localhost||p3-jobs-3-die)
+2026-12-21 14:35:37,744 Worker 27a91aa278b64d17a7e5133d5bdc3925: moving job m5b.localhost||p3-jobs-3-die to FailedJobRegistry (Work-horse terminated unexpectedly; waitpid returned 9 (signal 9); )
+2026-12-21 14:35:37,745 Work horse killed for job m5b.localhost||p3-jobs-3-die: retpid=94001, ret_val=9
+2026-12-21 14:35:37,747 benches-m5-b:short: frappe.utils.background_jobs.execute_job(event=None, is_async=True, job_name='qa_m5.p3.job_insert', kwargs={'step': 'jobs-4', 'title': 'p3-job-after-die', 'amount': 5}, method='qa_m5.p3.job_insert', site='m5b.localhost', user='Administrator') (m5b.localhost||p3-jobs-4-insert)
+2026-12-21 14:35:37,841 Successfully completed frappe.utils.background_jobs.execute_job(event=None, is_async=True, job_name='qa_m5.p3.job_insert', kwargs={'step': 'jobs-4', 'title': 'p3-job-after-die', 'amount': 5}, method='qa_m5.p3.job_insert', site='m5b.localhost', user='Administrator') job in 0:00:00.089451s on worker 27a91aa278b64d17a7e5133d5bdc3925
+2026-12-21 14:35:37,841 benches-m5-b:short: Job OK (m5b.localhost||p3-jobs-4-insert)
+2026-12-21 14:35:37,841 Result is kept for 600 seconds
+2026-12-21 14:35:37,844 benches-m5-b:short: frappe.utils.background_jobs.execute_job(event=None, is_async=True, job_name='qa_m5.p3.job_insert', kwargs={'step': 'jobs-after-commit', 'title': 'p3-job-after-commit', 'amount': 6}, method='qa_m5.p3.job_insert', site='m5b.localhost', user='Administrator') (m5b.localhost||p3-jobs-after-commit)
+2026-12-21 14:35:37,936 Successfully completed frappe.utils.background_jobs.execute_job(event=None, is_async=True, job_name='qa_m5.p3.job_insert', kwargs={'step': 'jobs-after-commit', 'title': 'p3-job-after-commit', 'amount': 6}, method='qa_m5.p3.job_insert', site='m5b.localhost', user='Administrator') job in 0:00:00.086889s on worker 27a91aa278b64d17a7e5133d5bdc3925
+2026-12-21 14:35:37,936 benches-m5-b:short: Job OK (m5b.localhost||p3-jobs-after-commit)
+2026-12-21 14:35:37,936 Result is kept for 600 seconds
+2026-12-21 14:35:37,939 benches-m5-b:short: frappe.utils.background_jobs.execute_job(event=None, is_async=True, job_name='qa_m5.p3.job_save', kwargs={'step': 'trace', 'title': 'p3-o1', 'amount': 8, 'trace': '/rfrappe/evidenc..., method='qa_m5.p3.job_save', site='m5d.localhost', user='m5-clerk@example.com') (m5d.localhost||p3-trace)
+2026-12-21 14:35:38,088 Successfully completed frappe.utils.background_jobs.execute_job(event=None, is_async=True, job_name='qa_m5.p3.job_save', kwargs={'step': 'trace', 'title': 'p3-o1', 'amount': 8, 'trace': '/rfrappe/evidenc..., method='qa_m5.p3.job_save', site='m5d.localhost', user='m5-clerk@example.com') job in 0:00:00.144637s on worker 27a91aa278b64d17a7e5133d5bdc3925
+2026-12-21 14:35:38,088 benches-m5-b:short: Job OK (m5d.localhost||p3-trace)
+2026-12-21 14:35:38,089 Result is kept for 600 seconds
+2026-12-21 14:35:38,092 Worker 27a91aa278b64d17a7e5133d5bdc3925: done, quitting
+2026-12-21 14:35:38,092 Worker 27a91aa278b64d17a7e5133d5bdc3925: unsubscribing from channel rq:pubsub:27a91aa278b64d17a7e5133d5bdc3925

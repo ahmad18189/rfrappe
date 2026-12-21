@@ -1,0 +1,183 @@
+p3-serve: pair C: stock (m5a + m5c) vs RFrappe framework (m5b + m5d), gunicorn -w 2 --preload, rq burst workers
+
+  same  probe-0
+  same  insert-x
+  same  insert-y
+  same  get-x
+  same  put-x
+  same  get-y
+  same  submit-x
+  same  cancel-x
+  same  insert-o2
+  same  delete-o2
+  same  e417-mandatory
+  same  e404
+  same  insert-private
+  same  e403
+  same  e409
+  same  e401
+  same  reentry-http
+  same  arc04-setup-http
+  same  arc04-http
+  same  arc04-setup-job
+  same  enqueue-arc04
+  same  conn-y
+  known  arc03-500  (deviation 25: a 5xx response (Error Log snapshot) not built; ARC-03 checked)
+        .probe: stock={"status": 200, "body": {"user": "Guest", "site": "<site-Y>", "local_user": null, "flags_commit": false, "job": null, "qa_p3_trace": null, "session_obj": {"sid": "Guest", "user": "Guest"}, "locked_documents": [], "local_attributes": ["all_apps", "app_modules", "cache", "conf", "cookie_manager", "db", "debug_log", "dev_server", "error_log", "flags", "form_dict", "http_request", "initialised", "is_a rfrappe=null
+        .response.body.<non-json>: stock="<absent>" rfrappe="<html>\n  <head>\n    <title>Internal Server Error</title>\n  </head>\n  <body>\n    <h1><p>Internal Server Error</p></h1>\n    \n  </body>\n</html>\n"
+        .response.body.exc_type: stock="ZeroDivisionError" rfrappe="<absent>"
+        .response.headers.Cache-Control: stock="no-store,no-cache,must-revalidate,max-age=0" rfrappe="<absent>"
+        .response.headers.Content-Type: stock="application/json" rfrappe="text/html"
+        .response.headers.Set-Cookie: stock=["sid=Guest; Expires=<date>; Max-Age=612000; HttpOnly; Path=/; SameSite=Lax", "system_user=no; Path=/; SameSite=Lax", "full_name=Guest; Path=/; SameSite=Lax", "user_id=Guest; Path=/; SameSite=Lax", "user_lang=en; Path=/; SameSite=Lax"] rfrappe="<absent>"
+  same  die
+  same  after-die
+  same  enqueue
+  same  enqueue-trace
+  same  enqueue-cross
+  same  q5a-sl-get
+  same  q5a-sl-get-filters
+  same  q5a-sl-post
+  same  q5a-sl-guest
+  same  q5a-sl-dataerror
+  same  q5a-sl-iup-string
+  same  q5a-sl-bad-page-length
+  same  q5a-sl-user
+  same  q5a-sl-image
+  same  q5a-sl-missing-doctype
+  same  q5a-sl-crm-contact
+  same  q5a-get-hrms-form
+  same  q5a-get-empty
+  same  q5a-get-json-strings
+  same  q5a-get-report-hide
+  same  q5a-get-permlevel
+  same  q5a-get-wildcard
+  same  q5a-get-invalid-field
+  same  q5a-get-aggregate
+  same  q5a-get-comment-count
+  same  q5a-get-guest
+  same  q5a-get-user-settings
+  same  q5a-get-y-tenant
+  same  q5a-client-get-list
+  same  q5a-client-get-list-get
+  same  q5a-resource-list
+  same  q5a-get-events
+  same  q5a-get-events-bad-field
+  same  q5a-get-notifications
+  same  q5a-get-notifications-guest
+  known  q5a-sl-v2  (deviation 25: /api/v2 not built)
+        .last_active_changed: stock=["Administrator"] rfrappe=[]
+        .probe: stock={"status": 200, "body": {"user": "Guest", "site": "<site-Y>", "local_user": null, "flags_commit": false, "job": null, "qa_p3_trace": null, "session_obj": {"sid": "Guest", "user": "Guest"}, "locked_documents": [], "local_attributes": ["all_apps", "app_modules", "cache", "conf", "cookie_manager", "db", "debug_log", "dev_server", "error_log", "flags", "form_dict", "http_request", "initialised", "is_a rfrappe=null
+        .response.body.<non-json>: stock="<absent>" rfrappe="<html>\n  <head>\n    <title>Internal Server Error</title>\n  </head>\n  <body>\n    <h1><p>Internal Server Error</p></h1>\n    \n  </body>\n</html>\n"
+        .response.body.data: stock=[{"value": "s-alpha", "description": "s-alpha, Cairo, A", "label": "Alpha"}, {"value": "s-alpine", "description": "s-alpine, Alpha City, B", "label": "alpine"}] rfrappe="<absent>"
+        .response.headers.Cache-Control: stock="private,max-age=60,stale-while-revalidate=300" rfrappe="<absent>"
+        .response.headers.Content-Type: stock="application/json" rfrappe="text/html"
+        .response.headers.Set-Cookie: stock=["sid=Guest; Expires=<date>; Max-Age=612000; HttpOnly; Path=/; SameSite=Lax", "system_user=no; Path=/; SameSite=Lax", "full_name=Guest; Path=/; SameSite=Lax", "user_id=Guest; Path=/; SameSite=Lax", "user_lang=en; Path=/; SameSite=Lax"] rfrappe="<absent>"
+        .response.status: stock=200 rfrappe=500
+  known  q5a-sl-404-page  (deviation 11: respond_as_web_page over HTTP, the open question)
+        .last_active_changed: stock=["Administrator"] rfrappe=[]
+        .probe: stock={"status": 200, "body": {"user": "Guest", "site": "<site-Y>", "local_user": null, "flags_commit": false, "job": null, "qa_p3_trace": null, "session_obj": {"sid": "Guest", "user": "Guest"}, "locked_documents": [], "local_attributes": ["all_apps", "app_modules", "cache", "conf", "cookie_manager", "db", "debug_log", "dev_server", "error_log", "flags", "form_dict", "http_request", "initialised", "is_a rfrappe=null
+        .response.body.<non-json>: stock="<!DOCTYPE html>\n<!-- Built on Frappe. https://frappeframework.com/ -->\n<html lang=\"en\" dir=\"ltr\">\n<head>\n\t<meta charset=\"utf-8\">\n\t<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, shrink-to-fit=no\">\n\t<meta name=\"generator\" content=\"frappe\">\n\n\t\n\t\t<meta name=\"title\" content=\"Invalid " rfrappe="<html>\n  <head>\n    <title>Internal Server Error</title>\n  </head>\n  <body>\n    <h1><p>Internal Server Error</p></h1>\n    \n  </body>\n</html>\n"
+        .response.headers.Cache-Control: stock="private,max-age=60,stale-while-revalidate=300" rfrappe="<absent>"
+        .response.headers.Content-Type: stock="text/html; charset=utf-8" rfrappe="text/html"
+        .response.headers.Set-Cookie: stock=["sid=Guest; Expires=<date>; Max-Age=612000; HttpOnly; Path=/; SameSite=Lax", "system_user=no; Path=/; SameSite=Lax", "full_name=Guest; Path=/; SameSite=Lax", "user_id=Guest; Path=/; SameSite=Lax", "user_lang=en; Path=/; SameSite=Lax"] rfrappe="<absent>"
+        .response.status: stock=404 rfrappe=500
+        .statements[0]: stock=[["rollback and chain", "", "rollback and chain"], ["update", "tabSessions", "<text not kept: tabSessions>"], ["savepoint", "", "savepoint <sp>"], ["update", "tabUser", "UPDATE `tabUser` SET `last_ip`='127.0.0.1',`last_active`='<ts>' WHERE `name`='Administrator'"], ["release", "", "release savepoint <sp>"], ["commit and chain", "", "commit and chain"]] rfrappe=[["rollback and chain", "", "rollback and chain"]]
+  known  q5a-get-disallowed  (deviation 25: RPC through form_dict.cmd not built)
+        .probe: stock={"status": 200, "body": {"user": "Guest", "site": "<site-Y>", "local_user": null, "flags_commit": false, "job": null, "qa_p3_trace": null, "session_obj": {"sid": "Guest", "user": "Guest"}, "locked_documents": [], "local_attributes": ["all_apps", "app_modules", "cache", "conf", "cookie_manager", "db", "debug_log", "dev_server", "error_log", "flags", "form_dict", "http_request", "initialised", "is_a rfrappe=null
+        .response.body.<non-json>: stock="<absent>" rfrappe="<html>\n  <head>\n    <title>Internal Server Error</title>\n  </head>\n  <body>\n    <h1><p>Internal Server Error</p></h1>\n    \n  </body>\n</html>\n"
+        .response.body._server_messages: stock=[{"message": "Failed to get method for command y with 'y'", "as_table": false, "title": "Message", "indicator": "red", "raise_exception": 1, "__frappe_exc_id": "<exc-id>"}] rfrappe="<absent>"
+        .response.body.exc_type: stock="ValidationError" rfrappe="<absent>"
+        .response.headers.Cache-Control: stock="no-store,no-cache,must-revalidate,max-age=0" rfrappe="<absent>"
+        .response.headers.Content-Type: stock="application/json" rfrappe="text/html"
+        .response.headers.Set-Cookie: stock=["sid=Guest; Expires=<date>; Max-Age=612000; HttpOnly; Path=/; SameSite=Lax", "system_user=no; Path=/; SameSite=Lax", "full_name=Guest; Path=/; SameSite=Lax", "user_id=Guest; Path=/; SameSite=Lax", "user_lang=en; Path=/; SameSite=Lax"] rfrappe="<absent>"
+        .response.status: stock=417 rfrappe=500
+  known  q5a-get-indexerror  (deviation 25: a 5xx response (Error Log snapshot) not built)
+        .probe: stock={"status": 200, "body": {"user": "Guest", "site": "<site-Y>", "local_user": null, "flags_commit": false, "job": null, "qa_p3_trace": null, "session_obj": {"sid": "Guest", "user": "Guest"}, "locked_documents": [], "local_attributes": ["all_apps", "app_modules", "cache", "conf", "cookie_manager", "db", "debug_log", "dev_server", "error_log", "flags", "form_dict", "http_request", "initialised", "is_a rfrappe=null
+        .response.body.<non-json>: stock="<absent>" rfrappe="<html>\n  <head>\n    <title>Internal Server Error</title>\n  </head>\n  <body>\n    <h1><p>Internal Server Error</p></h1>\n    \n  </body>\n</html>\n"
+        .response.body.exc_type: stock="IndexError" rfrappe="<absent>"
+        .response.headers.Cache-Control: stock="no-store,no-cache,must-revalidate,max-age=0" rfrappe="<absent>"
+        .response.headers.Content-Type: stock="application/json" rfrappe="text/html"
+        .response.headers.Set-Cookie: stock=["sid=Guest; Expires=<date>; Max-Age=612000; HttpOnly; Path=/; SameSite=Lax", "system_user=no; Path=/; SameSite=Lax", "full_name=Guest; Path=/; SameSite=Lax", "user_id=Guest; Path=/; SameSite=Lax", "user_lang=en; Path=/; SameSite=Lax"] rfrappe="<absent>"
+  known  q5a-get-link-titles  (deviation 5: with_link_titles not built)
+        .last_active_changed: stock=["Administrator"] rfrappe=[]
+        .probe: stock={"status": 200, "body": {"user": "Guest", "site": "<site-Y>", "local_user": null, "flags_commit": false, "job": null, "qa_p3_trace": null, "session_obj": {"sid": "Guest", "user": "Guest"}, "locked_documents": [], "local_attributes": ["all_apps", "app_modules", "cache", "conf", "cookie_manager", "db", "debug_log", "dev_server", "error_log", "flags", "form_dict", "http_request", "initialised", "is_a rfrappe=null
+        .response.body.<non-json>: stock="<absent>" rfrappe="<html>\n  <head>\n    <title>Internal Server Error</title>\n  </head>\n  <body>\n    <h1><p>Internal Server Error</p></h1>\n    \n  </body>\n</html>\n"
+        .response.body._link_titles: stock={} rfrappe="<absent>"
+        .response.body.message: stock={"keys": ["name", "language"], "values": [["Administrator", null]], "user_info": {}} rfrappe="<absent>"
+        .response.headers.Cache-Control: stock="no-store,no-cache,must-revalidate,max-age=0" rfrappe="<absent>"
+        .response.headers.Content-Type: stock="application/json" rfrappe="text/html"
+        .response.headers.Set-Cookie: stock=["sid=Guest; Expires=<date>; Max-Age=612000; HttpOnly; Path=/; SameSite=Lax", "system_user=no; Path=/; SameSite=Lax", "full_name=Guest; Path=/; SameSite=Lax", "user_id=Guest; Path=/; SameSite=Lax", "user_lang=en; Path=/; SameSite=Lax"] rfrappe="<absent>"
+  known  q5a-get-total-row  (deviation 4 and 25: stock's TypeError, as a 5xx response)
+        .probe: stock={"status": 200, "body": {"user": "Guest", "site": "<site-Y>", "local_user": null, "flags_commit": false, "job": null, "qa_p3_trace": null, "session_obj": {"sid": "Guest", "user": "Guest"}, "locked_documents": [], "local_attributes": ["all_apps", "app_modules", "cache", "conf", "cookie_manager", "db", "debug_log", "dev_server", "error_log", "flags", "form_dict", "http_request", "initialised", "is_a rfrappe=null
+        .response.body.<non-json>: stock="<absent>" rfrappe="<html>\n  <head>\n    <title>Internal Server Error</title>\n  </head>\n  <body>\n    <h1><p>Internal Server Error</p></h1>\n    \n  </body>\n</html>\n"
+        .response.body.exc_type: stock="TypeError" rfrappe="<absent>"
+        .response.headers.Cache-Control: stock="no-store,no-cache,must-revalidate,max-age=0" rfrappe="<absent>"
+        .response.headers.Content-Type: stock="application/json" rfrappe="text/html"
+        .response.headers.Set-Cookie: stock=["sid=Guest; Expires=<date>; Max-Age=612000; HttpOnly; Path=/; SameSite=Lax", "system_user=no; Path=/; SameSite=Lax", "full_name=Guest; Path=/; SameSite=Lax", "user_id=Guest; Path=/; SameSite=Lax", "user_lang=en; Path=/; SameSite=Lax"] rfrappe="<absent>"
+  known  q5a-client-get-list-expand  (deviation 6: expand not built)
+        .last_active_changed: stock=["Administrator"] rfrappe=[]
+        .probe: stock={"status": 200, "body": {"user": "Guest", "site": "<site-Y>", "local_user": null, "flags_commit": false, "job": null, "qa_p3_trace": null, "session_obj": {"sid": "Guest", "user": "Guest"}, "locked_documents": [], "local_attributes": ["all_apps", "app_modules", "cache", "conf", "cookie_manager", "db", "debug_log", "dev_server", "error_log", "flags", "form_dict", "http_request", "initialised", "is_a rfrappe=null
+        .response.body.<non-json>: stock="<absent>" rfrappe="<html>\n  <head>\n    <title>Internal Server Error</title>\n  </head>\n  <body>\n    <h1><p>Internal Server Error</p></h1>\n    \n  </body>\n</html>\n"
+        .response.body.message: stock=[{"name": "s-alpha", "party": null}] rfrappe="<absent>"
+        .response.headers.Cache-Control: stock="no-store,no-cache,must-revalidate,max-age=0" rfrappe="<absent>"
+        .response.headers.Content-Type: stock="application/json" rfrappe="text/html"
+        .response.headers.Set-Cookie: stock=["sid=Guest; Expires=<date>; Max-Age=612000; HttpOnly; Path=/; SameSite=Lax", "system_user=no; Path=/; SameSite=Lax", "full_name=Guest; Path=/; SameSite=Lax", "user_id=Guest; Path=/; SameSite=Lax", "user_lang=en; Path=/; SameSite=Lax"] rfrappe="<absent>"
+        .response.status: stock=200 rfrappe=500
+  same  job p3-jobs-0-insert
+  same  job p3-jobs-1-reentry
+  same  job p3-jobs-2-fail
+  same  job p3-jobs-3-die
+  same  job p3-jobs-4-insert
+  same  job p3-jobs-after-commit
+  same  job p3-arc04-job
+  same  rows after jobs on site X
+  same  job p3-trace
+  same  rows after jobs on site Y
+  same  job statements by marker
+  same  default queue (delete_dynamic_links) jobs, each side's own worker
+  same  default queue (delete_dynamic_links) statements, each side's own worker
+  ok    cross payload: stock-enqueued, rfrappe-worker: finished
+  ok    cross payload: rfrappe-enqueued, stock-worker: finished
+  ok    ARC-01 request trace tags: [site] 6/3py/3cited, [meta] 7/0py/1cited, [sequence] 51/33py/0cited, [txn] 27/0py/1cited, [perm] 4/2py/0cited
+        [site] rust:serve::init_request Host="m5b.localhost" X-Frappe-Site-Name=None fixed=None -> site=m5b.localhost by frappe_core::context::request_site; n
+        [site] rust:serve::init_request -> py:frappe.init(m5b.localhost, is_request=True): fills frappe.local (stock frappe:frappe/app.py:193, frappe:frappe/_
+        [site] rust:serve::init_request -> py:frappe.connect(set_admin_as_user=False): a Database for db qa_m5b that connects on first query (stock frappe:fra
+        [site] rust:serve::http_request session resumed for user=Guest (sid Guest); no Python callback (stock frappe:frappe/sessions.py:249-283, frappe:frappe
+        [site] rust:serve::validate_api_key_secret api key -> user=m5-clerk@example.com -> py:frappe.set_user (stock frappe:frappe/auth.py:756)
+  ok    ARC-01 job trace tags: [site] 5/3py/2cited, [meta] 15/0py/1cited, [sequence] 51/33py/0cited, [txn] 27/0py/1cited, [perm] 2/1py/0cited
+        [site] rust:jobs::run_job site=m5d.localhost from the job payload -> py:frappe.init(m5d.localhost, is_job=True): fills frappe.local (stock frappe:frap
+        [site] rust:jobs::run_job -> py:frappe.connect(): a Database that connects on first query, Administrator until set_user (stock frappe:frappe/utils/bac
+        [site] rust:jobs::run_job user=m5-clerk@example.com from the job payload -> py:frappe.set_user (stock frappe:frappe/utils/background_jobs.py:316)
+        [site] rust:jobs::run_job frappe.local.job site=m5d.localhost method=qa_m5.p3.job_save user=m5-clerk@example.com; no Python callback (stock frappe:fra
+  ok    ARC-01 trace control: RFRAPPE_TRACE unset {'status': '200', 'lines': 0}, set {'status': '200', 'lines': 12}
+  ok    ARC-03 Redis cache connections per worker at most: stock 3, rfrappe 1
+  ok    ARC-03 Redis queue connections per worker at most: stock 1, rfrappe 1
+  ok    arc03_warm_no_extra_connection jobs: connections stock 8, rfrappe 8
+  ok    arc03_warm_no_extra_connection default: connections stock 3, rfrappe 3
+  info  stock: connections {'http': 177, 'http_requests': 177, 'jobs': 8, 'default': 3}
+  info  stock: workers pid* X=1 Y=1 X->Y=yes; pid X=1 Y=1 X->Y=yes
+  info  stock: probe readings with a non-site connection taken off: 0
+  info  stock: redis clients per worker [{'cache': 3, 'queue': 1}, {'cache': 3, 'queue': 1}]; after-die {'pid': 93915, 'attempts': 1, 'replacement': True}
+  info  stock: arc04-http {'status': 200, 'error': None, 'commits_before_session_update': [1], 'session_update_commits': [1], 'threads': [66355], 'levels_checked': 3, 'notes': ['p3-arc04-B-http step=arc04-http user=m5-clerk@example.com site=<site-X> conn=<id> parent=2', 'p3-arc04-commit-http step=arc04-http user=m5-clerk@example.com site=<site-X> conn=<id> returned warned=UserWarning', 'p3-arc04-third-http step=arc04-http user=m5-clerk@example.com site=<site-X> conn=<id> seen=1']}
+  info  stock: arc04-job {'status': 'finished', 'exc': '', 'commits': [1], 'threads': [66504], 'levels_checked': 3}
+  info  rfrappe: connections {'http': 161, 'http_requests': 161, 'jobs': 8, 'default': 3}
+  info  rfrappe: workers pid* X=1 Y=1 X->Y=yes; pid X=1 Y=1 X->Y=yes
+  info  rfrappe: probe readings with a non-site connection taken off: 0
+  info  rfrappe: redis clients per worker [{'cache': 1, 'queue': 1}, {'cache': 1, 'queue': 1}]; after-die {'pid': 93976, 'attempts': 1, 'replacement': True}
+  info  rfrappe: arc04-http {'status': 200, 'error': None, 'commits_before_session_update': [1], 'session_update_commits': [1], 'threads': [66576], 'levels_checked': 3, 'notes': ['p3-arc04-B-http step=arc04-http user=m5-clerk@example.com site=<site-X> conn=<id> parent=2', 'p3-arc04-commit-http step=arc04-http user=m5-clerk@example.com site=<site-X> conn=<id> returned warned=UserWarning', 'p3-arc04-third-http step=arc04-http user=m5-clerk@example.com site=<site-X> conn=<id> seen=1']}
+  info  rfrappe: arc04-job {'status': 'finished', 'exc': '', 'commits': [1], 'threads': [66705], 'levels_checked': 3}
+  FAIL  rfrappe: arc03-500: no X-QA-Pid header: the worker that served it is unknown
+  FAIL  rfrappe: q5a-sl-v2: status 500 != 200
+  FAIL  rfrappe: q5a-sl-v2: no X-QA-Pid header: the worker that served it is unknown
+  FAIL  rfrappe: q5a-sl-404-page: status 500 != 404
+  FAIL  rfrappe: q5a-sl-404-page: no X-QA-Pid header: the worker that served it is unknown
+  FAIL  rfrappe: q5a-get-disallowed: status 500 != 417
+  FAIL  rfrappe: q5a-get-disallowed: no X-QA-Pid header: the worker that served it is unknown
+  FAIL  rfrappe: q5a-get-indexerror: no X-QA-Pid header: the worker that served it is unknown
+  FAIL  rfrappe: q5a-get-link-titles: status 500 != 200
+  FAIL  rfrappe: q5a-get-link-titles: no X-QA-Pid header: the worker that served it is unknown
+  FAIL  rfrappe: q5a-get-total-row: no X-QA-Pid header: the worker that served it is unknown
+  FAIL  rfrappe: q5a-client-get-list-expand: status 500 != 200
+  FAIL  rfrappe: q5a-client-get-list-expand: no X-QA-Pid header: the worker that served it is unknown
+
+21 difference(s) or failed check(s), 8 of them known calls; details in /rfrappe/evidence/p3-r3/out/p3.json

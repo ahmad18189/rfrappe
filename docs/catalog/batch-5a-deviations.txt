@@ -59,8 +59,9 @@ Not built inside the resolved names; each raises NotImplementedError naming the 
     compared ("qa5a respond_as_web_page", "qa5a sw query not found 404"), but RFrappe's response
     path renders JSON only (serve.rs build_json_response raises NotImplementedError for any
     other response type), so search_widget's 404 page (search.py:219-229) fails over HTTP
-    ("q5a-sl-404-page"). Rendering a web page in the Rust request cycle is a new design; it is
-    the open question reported for this batch, not decided here.
+    ("q5a-sl-404-page"). Rendering a web page in the Rust request cycle is a new design. The
+    owner deferred it on 2026-12-21 to the routes batch, where the other response types come up;
+    until then it fails visibly with a 500.
 12. (Built in QA's review, B1.) The whitelist's argument type validation (frappe:frappe/
     __init__.py:470-477, frappe:frappe/utils/typing_validations.py:31-182): Rust's
     transform_parameter_types with pydantic 2.12.5's TypeAdapter kept in Python, applied as stock

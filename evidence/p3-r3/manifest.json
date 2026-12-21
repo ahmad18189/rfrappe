@@ -1,0 +1,153 @@
+{
+ "actor": "Claude (agent) in the dev container, for the owner",
+ "artifacts": "https://github.com/ahmad18189/rfrappe/tree/main/evidence/p3-r3",
+ "case": "T-ARC-03",
+ "diff": "run.txt",
+ "ended": "2026-12-21T14:35:40+00:00",
+ "exit_status": 1,
+ "fixture": "/benches/m5/b: m5a.localhost + m5c.localhost (stock), m5b.localhost + m5d.localhost (RFrappe), qa_m5 from tests/apps/qa_m5, role M5 Clerk, user m5-clerk@example.com, API keys in /benches/m5/.api-keys.json (not recorded) (tools/m5-fixture, tools/p3_keys.py); scenario tools/p3-serve + tools/p3_scenario.py, incl. step arc03-500 (an unhandled error, ARC-03 checked right after)",
+ "invocation": {
+  "argv": [
+   "/benches/m5/b/env/bin/python",
+   "tools/p3-serve",
+   "--out",
+   "/rfrappe/evidence/p3-r3/out"
+  ],
+  "cwd": "/rfrappe"
+ },
+ "outputs": {
+  "out/arc01-control-set.txt": "daf6bf2f40e4836a72aa5c907f1be9a9c0a28dcd9103508809faef6c9256bff0",
+  "out/arc01-control-unset.txt": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+  "out/arc01-job-rfrappe.txt": "493ee38d57135a2e2fd41f49bb16124923640515fb62dd87a8ca92b7cb72e824",
+  "out/arc01-request-rfrappe.txt": "8d3e061c90aa456c480020d4c30e94f96fa32723d1d49bca7f6952b3587cddf8",
+  "out/gunicorn-rfrappe.log": "b12390de69640bca0048fd06d986db10ebb5fba173405cec6c97feb61d533078",
+  "out/gunicorn-stock.log": "b62e84e708e26a6cda01dedc0c88d64a825ba79827cc06fa7c4b455b5438f6e3",
+  "out/p3.json": "e0b63e28a5ff5381c12b5a446d4872fd9d65173b59bcb2721b019abca07b2a5f",
+  "out/worker-cross-rfrappe.log": "fee461c9e6baf5519cf9b4871ac894591e8286dd64248a5708b3a0e9e568af50",
+  "out/worker-cross-stock.log": "1cbfa5368e51e35035e2aac9704aba3af2f172b57703f476393d770e0a2afc52",
+  "out/worker-default-rfrappe.log": "69c88bc81072a356ab405000051945b56301b485069a56139d1454136b349b61",
+  "out/worker-default-stock.log": "8eb6fae0fcba03b813d40fdaa52a8e0de0bfd5f147f7a092eeb043a3692fdff5",
+  "out/worker-rfrappe.log": "7ba356e1e336a5e54b623cc825dc8caee3882fe39227b018918dd24c7a0b4b65",
+  "out/worker-stock.log": "4d23448e965a8e95975ad2e8e8d7d18b7a2e1314b78e379030eb083535142841",
+  "run.txt": "d0d48a1949354dd88f2f758cbf96ceeb3175f98478690a45798d3d9ba3401a80"
+ },
+ "pair": "C: stock-built sites (bench new-site, install-app), RFrappe framework against stock Frappe 16.66.0",
+ "reference": "frappe 16.66.0 in /benches/upd/b/env on m5a and m5c, same scenario: Frappe gunicorn fork 54b59ca -w 2 --preload, rq 2.6.1 burst workers, MariaDB general log, Redis",
+ "release": {
+  "baseline": {
+   "profile": {
+    "distribution": "Debian 13.8 (trixie)",
+    "gcc": "14.2.0",
+    "git": "2.47.3",
+    "images": {
+     "mariadb:11.8": "sha256:c4124d1afa875e47f2892edf26b482fa54f796e2f342d3717a04ca091a22a9bd",
+     "node:24-trixie-slim": "sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7",
+     "python:3.14-slim-trixie": "sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e",
+     "redis:7-alpine": "sha256:8da19c7399dca900c6822a1cf30f9d2285585e2c4b457ff4095b0f4500054d3f",
+     "rust:1.100.1-slim-trixie": "sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578"
+    },
+    "locks": {
+     "javascript": "baseline/js-lock.json",
+     "python": "baseline/python-lock.txt",
+     "wheel_tags": "baseline/wheel-tags.txt"
+    },
+    "mariadb": "11.8.9",
+    "native_libraries": {
+     "libc6": "2.41-12+deb13u6",
+     "libffi8": "3.4.8-2",
+     "libmariadb-dev": "1:11.8.9+ds-0+deb13u1",
+     "libmariadb3": "1:11.8.9+ds-0+deb13u1",
+     "libssl3t64": "3.5.10-1~deb13u1",
+     "zlib1g": "1:1.3.dfsg+really1.3.1-1+deb13u1"
+    },
+    "nginx": "1.26.3",
+    "node": "24.24.0",
+    "not_pinned": [
+     "Debian packages installed by apt in the image (versions recorded above for the libraries the apps link against, but apt is not pointed at a snapshot)",
+     "browser and fonts (none installed yet; needed from G3 for Desk checks)"
+    ],
+    "npm": "11.21.3",
+    "os": "linux-x86_64",
+    "os_note": "Runs recorded so far are linux-arm64 in Docker and linux-x86_64 under emulation; see baseline/README.md.",
+    "pkg_config": "1.8.1",
+    "python": "3.14.11",
+    "redis_server_in_image": "8.0.2",
+    "redis_service": "7.4.12",
+    "rust": "1.100.1",
+    "supervisor": "4.2.5",
+    "uv": "0.13.15",
+    "yarn": "1.22.22"
+   },
+   "repositories": {
+    "bench": {
+     "commit": "660bc2898500dc33828056c1228e5a1d538573b1",
+     "ref": "v5.31.1",
+     "role": "Reference CLI",
+     "url": "https://github.com/frappe/bench",
+     "version": "5.31.1"
+    },
+    "crm": {
+     "commit": "77a694a4e0c6820781923654da9b48237ec53b96",
+     "constraints": {
+      "frappe": ">=16.0.0,<17.0.0"
+     },
+     "ref": "version-16",
+     "role": "Application, used unchanged",
+     "url": "https://github.com/frappe/crm",
+     "version": "16.9.0"
+    },
+    "erpnext": {
+     "commit": "316a03a7b660b672b40f23c75c920128a924669e",
+     "constraints": {
+      "frappe": ">=16.60.0,<17.0.0"
+     },
+     "ref": "version-16",
+     "role": "Application, used unchanged",
+     "url": "https://github.com/frappe/erpnext",
+     "version": "16.63.0"
+    },
+    "frappe": {
+     "commit": "e3c5247fffaa20697c84d6acbda7e3d493c01d21",
+     "constraints": {
+      "python": "3.14.x"
+     },
+     "ref": "version-16",
+     "role": "Reference server",
+     "url": "https://github.com/frappe/frappe",
+     "version": "16.66.0"
+    },
+    "hrms": {
+     "commit": "5853ecbd9564134305cd8ea47323f2c273f4840a",
+     "constraints": {
+      "erpnext": ">=16.50.0,<17.0.0",
+      "frappe": ">=16.60.0,<17.0.0"
+     },
+     "ref": "version-16",
+     "role": "Application, used unchanged",
+     "url": "https://github.com/frappe/hrms",
+     "version": "16.60.3"
+    }
+   },
+   "reviewed": "2026-12-15",
+   "schema": 2,
+   "status": "frozen for linux-arm64 in Docker; candidate for linux-x86_64 (see baseline/README.md)"
+  },
+  "os": "Debian GNU/Linux 13 (trixie)",
+  "platform": {
+   "machine": "aarch64",
+   "release": "6.10.14-linuxkit",
+   "system": "Linux"
+  },
+  "rbench_binary": {
+   "path": "/target/release/rbench",
+   "sha256": "9a81dd92924dbbd639e3f76036dada37d2d7b76f4c451924bac236a817186207",
+   "version": "rbench 0.1.1\ncompatibility target: bench 5.31.1"
+  },
+  "rfrappe_commit": "643a78552414142fb4cafe4f267e4d89c93a1798",
+  "rfrappe_tree": "https://github.com/ahmad18189/rfrappe/tree/643a78552414142fb4cafe4f267e4d89c93a1798"
+ },
+ "requirement": "ARC-03",
+ "reviewer": "the owner: not yet signed",
+ "started": "2026-12-21T14:34:11+00:00",
+ "status": "fail"
+}
