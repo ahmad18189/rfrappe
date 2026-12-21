@@ -41,10 +41,7 @@ fn delete_doc<'py>(
             )
         }
     };
-    let Some(flags_of) = ctx.target_flags(&doctype)? else {
-        return Err(ctx.throw(&format!("DocType {doctype} not found"), "DoesNotExistError"));
-    };
-    if flags_of.2 {
+    if is_virtual_doctype(&ctx, &doctype)? {
         return Err(ctx.not_built("deleting virtual DocType documents", &doctype));
     }
     let mut names = Vec::new();
@@ -305,7 +302,8 @@ fn delete_from_table(
         let child = df.options.clone().unwrap_or_default();
         if ignore.contains(&child)
             || done.contains(&child)
-            || ctx.target_flags(&child)?.is_some_and(|f| f.2)
+            // frappe.get_meta(d.options).is_virtual == 0 (delete_doc.py:279-281).
+            || ctx.meta(&child)?.meta.is_virtual
         {
             continue;
         }
@@ -461,4 +459,14 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(delete_doc, module)?)?;
     module.add_function(wrap_pyfunction!(delete_dynamic_links_job, module)?)?;
     Ok(())
+}
+
+/// `is_virtual_doctype(doctype)` (frappe:frappe/model/utils/__init__.py:140-149): the meta's flag
+/// (no statement once the meta is loaded), except while installing or migrating, where stock
+/// reads the DocType row.
+fn is_virtual_doctype(ctx: &Ctx<'_>, doctype: &str) -> PyResult<bool> {
+    if ctx.flag_on("in_install")? || ctx.flag_on("in_migrate")? {
+        return Ok(ctx.target_flags(doctype)?.is_some_and(|f| f.2));
+    }
+    Ok(ctx.meta(doctype)?.meta.is_virtual)
 }

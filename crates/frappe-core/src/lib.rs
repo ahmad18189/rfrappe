@@ -8,6 +8,7 @@
 
 pub mod context;
 pub mod controllers;
+pub mod desk;
 pub mod hooks;
 pub mod html;
 pub mod lifecycle;

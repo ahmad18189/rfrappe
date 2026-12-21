@@ -199,6 +199,7 @@ def workflow_fixture():
 		).insert(ignore_permissions=True)
 	stamp("Workflow", "M5 Flow", 42)
 	qa4b_fixture()
+	qa5a_fixture()
 
 
 QA4B_STATES = ("S Draft", "S A", "S B", "S Approved", "S Revised", "S Expr", "S Broken", "S Clerk")
@@ -304,6 +305,47 @@ def qa4b_fixture():
 	ensure2("M5 Toggle", "tg-a", 24, title="tg-a")
 	# Left by an earlier run of "qa4b fx rename DocType" on stock (the rename commits).
 	frappe.db.sql("delete from `tabComment` where reference_doctype='DocType' and reference_name like 'M5 Scratch Type%%'")
+	frappe.clear_cache()
+	frappe.db.commit()
+
+
+BASE3 = "2026-12-20 01:02:{:02d}.000000"
+QA5A_ROWS = (
+	# name, label_text, city, enabled, ref, other_ref, amount, idx, extra
+	("s-alpha", "Alpha", "Cairo", 1, "ref-a", None, 3, 0,
+	 {"_assign": '["m5-clerk@example.com", "nobody@example.com"]',
+	  "_comments": '[{"comment": "c1", "by": "Administrator", "name": "q5c-1"}, {"comment": "c2", "by": "Administrator", "name": "q5c-2"}]',
+	  "image": "/files/a.png", "starts_on": "2026-12-01 10:00:00", "kind": "A", "colour": "#ff0000"}),
+	("s-alpine", "alpine", "Alpha City", 1, "ref-b", None, 1, 0, {"ends_on": "2026-12-05 09:00:00", "kind": "B"}),
+	("s-beta", "Beta", "back\\", 0, None, None, None, 0, {"kind": "A"}),
+	("s-gamma", "s-gamma", None, 1, "ref-c", "ref-c", None, 2, {}),
+	("s-pct", "100% off @home", None, 1, None, None, None, 0, {}),
+	("s-tie1", "Tie", None, 1, None, None, None, 0, {}),
+	("s-tie2", "Tie", None, 1, None, None, None, 0, {}),
+)
+
+
+def qa5a_fixture():
+	"""QA's batch 5a cases (tools/desk5a_corpus.py): M5 Search Doc and its child M5 Search Item, with
+	the rows of QA's batch 5a case list (section 0.2), inserted by SQL with fixed names and timestamps
+	(s-tie1 and s-tie2 share theirs, so only `name asc` orders them)."""
+	for dt in ("m5_search_item", "m5_search_doc"):
+		frappe.reload_doc("qa_m5", "doctype", dt)
+	frappe.db.commit()
+	for n, (name, label, city, enabled, ref, other_ref, amount, idx, extra) in enumerate(QA5A_ROWS, 1):
+		if frappe.db.exists("M5 Search Doc", name):
+			continue
+		ts = BASE3.format(50 if name.startswith("s-tie") else n)
+		values = {"name": name, "code": name, "label_text": label, "city": city, "enabled": enabled, "ref": ref,
+			"other_ref": other_ref, "amount": amount, "idx": idx, "creation": ts, "modified": ts,
+			"owner": "Administrator", "modified_by": "Administrator", "docstatus": 0, **extra}
+		values = {k: v for k, v in values.items() if v is not None}  # NOT NULL Int/Check columns keep their default
+		cols = ", ".join(f"`{k}`" for k in values)
+		frappe.db.sql(f"insert into `tabM5 Search Doc` ({cols}) values ({', '.join(['%s'] * len(values))})", tuple(values.values()))
+	frappe.db.sql(
+		"update `tabDocField` set name = concat('qa-', parent, '-', fieldname)"
+		" where parent in ('M5 Search Doc', 'M5 Search Item') and name not like 'qa-%'"
+	)
 	frappe.clear_cache()
 	frappe.db.commit()
 

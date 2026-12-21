@@ -21,8 +21,16 @@ _handle = Request.application(_core.handle_request)
 
 
 def application(environ, start_response):
-	"""frappe:frappe/app.py:91-111."""
-	return ClosingIterator(_handle(environ, start_response), (_core.after_response, frappe.destroy))
+	"""frappe:frappe/app.py:91-111. Stock's request cycle always returns a response; RFrappe's
+	refuses visibly on a path it has not built (NotImplementedError, gunicorn's own 500). Then
+	no body is sent, so the closing iterator never runs: `frappe.destroy` runs here instead, so
+	the request's database connection is closed as after any other request (ARC-03)."""
+	try:
+		body = _handle(environ, start_response)
+	except BaseException:
+		frappe.destroy()
+		raise
+	return ClosingIterator(body, (_core.after_response, frappe.destroy))
 
 
 def serve(*args, **kwargs):

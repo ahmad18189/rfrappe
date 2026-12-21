@@ -1,0 +1,145 @@
+Batch 5a (desk: query helpers and notification counts, BOT-03): what is not built, what differs
+from stock, what the comparison normalises and warms. Compared on pair C only (stock Frappe
+16.66.0 on m5a.localhost, RFrappe on m5b.localhost; m5c/m5d for the second tenant of p3-serve;
+bench /benches/m5/b, fixture tools/m5-fixture). Nothing here is a claim about pairs A, B or D.
+
+Not resolved (stay unresolved in tools/bot03-walk):
+1. frappe.model.db_query.DatabaseQuery: frappe.model.db_query now has get_order_by only
+   (frappe:frappe/model/db_query.py:1382-1403); every other name raises NotImplementedError
+   ("qa5a db_query module surface").
+2. frappe.utils.user: UserPermissions is built (frappe:frappe/utils/user.py:22-108, with
+   get_can_read); get_user_fullname, is_website_user, get_system_managers, get_users_with_role,
+   add_role and the rest raise NotImplementedError ("qa5a utils.user module surface").
+3. frappe.desk.notifications.get_open_count and notify_mentions, and the notification log names
+   the module imports (enqueue_create_notification, get_title, get_title_html, frappe:frappe/desk/
+   notifications.py:9-13: frappe.desk.doctype.notification_log is not built), which raise
+   NotImplementedError ("qa5a notifications module import": QA's 9 names and get_title, unique,
+   get_notification_info; the case differs for those two names). get_filters_for,
+   delete_notification_count_for, clear_notification_config, get_notification_info,
+   get_subscribed_documents and unique are built ("b5a notifications helpers").
+   frappe.desk.reportview export_query and the other reportview names not listed in
+   batch-5a.txt.
+
+Not built inside the resolved names; each raises NotImplementedError naming the stock lines:
+4. reportview.compress with add_total_row (frappe:frappe/desk/reportview.py:381-384 imports
+   frappe.desk.query_report.add_total_row, whose module needs DuckDB): only when add_total_row
+   is set. Without it stock's import of query_report has no observable effect, so RFrappe does
+   not import it. Decision (QA trap 10): visible NotImplementedError, not a DuckDB build.
+   Through reportview.get the flag never reaches compress: stock's DatabaseQuery.execute
+   rejects the add_total_row argument with a TypeError, and RFrappe raises the same
+   ("q5a-get-total-row": a 500 on both sides, see 22 and 25).
+5. reportview.get with with_link_titles (`frappe.local.response._link_titles`, reportview.py:
+   33-35, get_link_title_doctypes in frappe:frappe/model/meta.py), and every virtual-DocType
+   branch (is_virtual_doctype: reportview.py:28-31, 52-60, 84-86).
+6. frappe.client.get_list with expand (attach_expanded_links, frappe:frappe/client.py:67-73)
+   ("qa5a client.get_list expand", "q5a-client-get-list-expand").
+7. The Dashboard Chart controller, its permission handlers and `get` (frappe:frappe/desk/doctype/
+   dashboard_chart/dashboard_chart.py); only get_result (:306-322) is built, and the dateutils
+   names stock imports that RFrappe has ("qa5a dashboard_chart module import": DashboardChart,
+   get, has_permission, get_permission_query_conditions raise).
+8. The User controller: only loading (`__setup__`, :197-199) and `active_sessions` (:160-195,
+   the virtual User Session Display rows) are built, with `user_query` (:1454-1485, Rust). Every
+   other method (insert, save, delete, rename, password and role changes) raises
+   NotImplementedError; so do the child-table controllers' methods that run on save (Has Role
+   before_insert, User Social Login validate). Trap 4: user_query BUILT, the User
+   permission_query_conditions and has_permission were already Rust (batch 3).
+9. (Permission handlers built in this batch, frappe-core BUILT_PERMISSION_HANDLERS, run by
+   get_notifications' counts and Contact/Address searches: Event's query conditions and
+   has_permission, Communication's and Workflow Action's query conditions (frappe:frappe/
+   core/doctype/communication/communication.py:539-560, frappe:frappe/workflow/doctype/
+   workflow_action/workflow_action.py:59-81), Contact's and Address's (frappe:frappe/contacts/
+   address_and_contact.py:92-139, with get_doctypes_with_read, frappe:frappe/permissions.py:
+   503-504). Frappe's other handlers stay raising.)
+   The Event controller (class Event and its hooks); event.get_events (frappe:frappe/desk/
+   doctype/event/event.py:347-432) is built in Rust with its http_cache, and so are Event's
+   permission handlers (:286-308). Trap 2: get_todays_events -> event.get_events BUILT.
+10. The Domain Settings controller (save fails visibly; decision 0005 amendment, batch 5a).
+11. respond_as_web_page over HTTP: the direct-call state (frappe.local.response type "page",
+    route "message", http_status_code, context, message_title, message, no_cache) is stock's and
+    compared ("qa5a respond_as_web_page", "qa5a sw query not found 404"), but RFrappe's response
+    path renders JSON only (serve.rs build_json_response raises NotImplementedError for any
+    other response type), so search_widget's 404 page (search.py:219-229) fails over HTTP
+    ("q5a-sl-404-page"). Rendering a web page in the Rust request cycle is a new design; it is
+    the open question reported for this batch, not decided here.
+12. (Built in QA's review, B1.) The whitelist's argument type validation (frappe:frappe/
+    __init__.py:470-477, frappe:frappe/utils/typing_validations.py:31-182): Rust's
+    transform_parameter_types with pydantic 2.12.5's TypeAdapter kept in Python, applied as stock
+    in a request or a test. Every whitelisted function RFrappe defines carries stock's exact
+    annotations again (4a/4b's frappe.client functions had lost them; search_widget's
+    filter_fields was `list`; workflow.py has stock's `from __future__ import annotations`, so
+    its annotations are strings and skipped, as stock's). Compared by the "req *" cases (every
+    whitelisted function RFrappe defines, string arguments, frappe.local.request set) and over
+    HTTP ("q5a-sl-iup-string", "q5a-sl-bad-page-length", "q5a-client-get-list-get"). Before it,
+    as m5-clerk, search_link(..., ignore_user_permissions="0") answered rows stock does not.
+
+Differences:
+13. delete_bulk (frappe:frappe/desk/reportview.py:588-622) catches `Exception` around each
+    delete_doc; RFrappe lets NotImplementedError (and non-Exception errors) through instead of
+    rolling back and continuing, so a not-built path in delete_doc stays visible.
+14. search_widget's ImportError branch (search.py:211-229, a query in a missing module): a
+    missing frappe.* module of RFrappe's (not built) raises NotImplementedError instead of the
+    404 page; an app's missing module gives stock's 404 ("qa5a sw query not found 404").
+15. (Fixed in QA's review.) frappe.local.system_settings was RFrappe's `frappe._dict` of the
+    `tabSingles` rows, read with its own text and without the MCP Access Role child table
+    (batch-2a-deviations.txt 4), which apps could observe:
+    frappe.get_system_settings("additional_mcp_roles") gave None where stock gives []. It is now
+    the System Settings Document, loaded with the statements of stock's cache miss (serve.rs
+    system_settings); "qa5a gfc strict user permissions C" and "qa5a get_result first day of
+    week" are the same. Stock takes it from its document cache when warm; RFrappe loads it once
+    per request (decision 0005: no document_cache reads).
+16. frappe.utils.logger is stock's module copied (stdlib logging wiring stays Python, D8), and
+    frappe.logger/loggers/log_level likewise.
+17. delete_bulk's recursion (reportview.py:617-618) calls RFrappe's Rust delete_bulk directly,
+    not the module attribute; an app that replaced frappe.desk.reportview.delete_bulk would not
+    be called on the retry.
+
+What the comparison normalises (tools/desk5a_corpus.py normalise and keep), nothing else:
+18. As batch 4b (timestamps, hash names, the site name), plus: the order of the roles inside
+    `role` IN (...) (stock reads Has Role with no ORDER BY, frappe:frappe/permissions.py:560-570,
+    so the order is each site's row order); a hash-named M5 Note in LinkExistsError's link; the
+    message log's `__frappe_exc_id` (random) in case values (mlog()).
+19. Cases that write (desk5a_corpus.LIFECYCLE: delete_bulk, the clerk save, delete_items with
+    two missing names) compare writes, locking reads and transaction control by full text; the
+    rest compare every statement. delete_doc's DocType-flags read is gone (QA review: delete.rs
+    reads is_virtual from the meta, as stock's site-cached is_virtual_doctype does,
+    frappe:frappe/model/utils/__init__.py:140-149, and the child tables' flags from their
+    metas, frappe:frappe/model/delete_doc.py:279-281).
+20. WARM loads the metas and controllers the cases read (as 4a/4b; batch-4a-deviations.txt 10:
+    the meta loader's statements differ). SETUP reads, outside the window: the table list for
+    "qa5a get_notifications setup incomplete" (stock's client_cache has a process tier, RFrappe
+    reads Redis only, decision 0005 item 2) and the Language row for the get_result cases
+    (request-scope row in RFrappe, batch-3-deviations.txt). setup_complete() deletes, inside the
+    case transaction, an M5 Order row tools/cache-0005 may leave on m5b only.
+21. qa_m5's count_notes "ddl" mode raises a test-app exception class carrying 1412, not a
+    built-in Exception (a built-in raised in test code is a harness error).
+
+Route calls (tools/p3-serve, p3_scenario.CALLS_5A, QA's 35 calls):
+22. QA's expected statuses were checked against stock; where stock answered otherwise the call
+    keeps stock's status (the contract is stock's): "q5a-get-disallowed" 417, "q5a-get-total-row"
+    500.
+23. QA's last call (delete_bulk enqueued by dotted string and drained by the other side's
+    worker) is not in p3-serve: qa_m5.p3.enqueue_one sends only its own job_* methods. The
+    queued payload is compared in the corpus ("qa5a delete_bulk enqueue payload": queue, method
+    "frappe.desk.reportview.delete_bulk", kwargs; "b5a delete_items enqueue"), not its execution
+    by the other implementation's worker: unverified.
+24. "q5a-get-notifications" runs with is_setup_complete as the fixture leaves it (0 on m5a/m5b),
+    so over HTTP it compares the empty-result branch; the counting branch is compared in the
+    corpus (SETUP sets it, trap 1).
+25. HTTP paths RFrappe has not built, met by QA's calls and recorded before this batch: /api/v2
+    ("q5a-sl-v2"), RPC through the body's `cmd` ("q5a-get-disallowed": stock answers 417,
+    "Failed to get method for command y"), and the Error Log snapshot of a 5xx response
+    ("q5a-get-indexerror", "q5a-get-total-row", and the permanent "arc03-500": stock answers 500
+    with its JSON; RFrappe's worker raises NotImplementedError and gunicorn answers its own 500
+    page, without the after_request hooks, so without qa_m5's X-QA-Pid header). These calls, and
+    the other recorded ones (5, 6, 11), run last and are tagged "known" by p3-serve
+    (p3_scenario.KNOWN_5A); each is counted as a difference, and every failed check of theirs
+    counts too (no filter).
+    ARC-03 on that path (QA review, B2): before, the refused 500 left the request's database
+    connection open until the worker's next request (frappe.app.application never reached its
+    closing iterator, and handle_request's rollback came after the refusal). Now handle_request
+    rolls back before the refusal leaves and application runs frappe.destroy when no body is
+    returned; "arc03-500" (qa_m5.p3.boom: writes an M5 Note, then raises ZeroDivisionError)
+    checks right after the call that Threads_connected is back at baseline, the write is rolled
+    back, and Guest probes on every live worker (the serving one is unknown without the header)
+    see one connection each and no leak. The same leak was in the code ARC-03 was signed off on
+    (RFrappe 77c2db5: the same application() and refusal); that evidence had no 5xx step.

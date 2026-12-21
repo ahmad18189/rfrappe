@@ -40,7 +40,7 @@ Rust Bench CLI, on 2026-12-19, with its history.
 - Installing ERPNext, CRM and HRMS on a Rust-built site.
 - For G1:
   - **BOT-03 fails.** Every DocType the apps link to is there. Of the 805 framework names
-    ERPNext, CRM and HRMS import, 353 are still missing (784 at M4), and so are 61 of the 65
+    ERPNext, CRM and HRMS import, 310 are still missing (784 at M4), and so are 53 of the 65
     routes they call (`tools/bot03-walk`; first run in [evidence/m4](../evidence/m4/README.md), step 21).
     It is being built area by area, each batch compared call by call with stock (SQL text and
     parameters, typed results, full database log):
@@ -85,7 +85,29 @@ Rust Bench CLI, on 2026-12-19, with its history.
       Workflow controller's save, renaming a DocType, autoincrement naming, Report Builder
       rewrites in rename_field, `create_entity_file_map` and `get_doc_files` over Frappe's own
       module files.
-    - Next: DuckDB and desk.
+    - Batch 5a, desk: query helpers and notification counts: `frappe.desk.reportview`
+      (`get`, `execute`, `get_filters_cond`, `delete_items`/`delete_bulk` with stock's RQ
+      payload), `frappe.desk.calendar` (`get_event_conditions`, `get_events`), `make_tree_args`,
+      `frappe.desk.search` (`search_link`, `search_widget`, `get_std_fields_list`),
+      `get_notifications` and `clear_notifications`, Dashboard Chart's `get_result`, Event's
+      `get_events`, `frappe.client.get_list` and `/api/resource` lists, with `read_only`,
+      `http_cache` (Cache-Control compared over HTTP), `get_user()`/`UserPermissions`,
+      `only_for`, `user_query` and the Event, Communication, Workflow Action, Contact and
+      Address permission handlers; 17 import names and 3 routes (walk 495 of 805 imports, 12 of
+      65 routes), and, from QA's review, the whitelist's argument type validation (stock's
+      `validate_argument_types`, pydantic's TypeAdapter, stock's annotations on every whitelisted
+      function RFrappe defines) and a 500 that no longer leaves its connection open:
+      `tools/db-diff --corpus desk5a_corpus`, 150 cases (QA's 114, 17 request-mode cases, the
+      builder's 9, 10 run again warm), 145 the same in each of a cold and a warm pass (290 of
+      300), 0 harness errors; `tools/p3-serve`, 70 calls the same, 8 known calls counted as
+      differences, no ARC check failing
+      (shared `notification_count:`, `user_doc`, `active_domains` and `active_modules` keys per
+      decision 0005's batch 5a amendment) ([batch-5a.txt](catalog/batch-5a.txt),
+      [deviations](catalog/batch-5a-deviations.txt)). Pair C only. Not built: the
+      legacy `DatabaseQuery`, `add_total_row` (DuckDB), `with_link_titles`, `expand`, a
+      `respond_as_web_page` page over HTTP (an open question on RFrappe's request cycle), the
+      User controller's writes.
+    - Next: DuckDB and the rest of desk.
   - Site context (BOT-05) and package identity (ARC-02) are recorded (2026-12-20,
     [decision 0004](decisions/0004-site-context-and-package-identity.md),
     [evidence/bot-05](../evidence/bot-05/summary.txt), [evidence/arc-02](../evidence/arc-02/summary.txt)),

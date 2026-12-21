@@ -34,6 +34,11 @@ from frappe.utils.html_utils import sanitize_html  # noqa: E402, F401
 _u = _core.utils
 
 
+def add_user_info(user, user_info):
+	"""frappe:frappe/utils/__init__.py:1213-1237."""
+	return _core.utils_add_user_info(user, user_info)
+
+
 def get_fullname(user=None):
 	"""frappe:frappe/utils/__init__.py:62-79."""
 	return _u.get_fullname(user)

@@ -239,7 +239,6 @@ pub const NOT_BUILT: &[&str] = &[
     "setup_wizard_exception",
     "sounds",
     "standard_help_items",
-    "standard_queries",
     "user_data_fields",
     "user_invitation",
     "web_include_css",
@@ -440,12 +439,22 @@ const FRAPPE_PERMISSION_QUERY_CONDITIONS: &[(&str, &str)] = &[
 ];
 
 /// Frappe's own `permission_query_conditions` and `has_permission` handlers RFrappe runs as Rust
-/// (frappe:frappe/core/doctype/user/user.py:1546-1559, frappe:frappe/desk/doctype/todo/todo.py:149-172).
+/// (frappe:frappe/core/doctype/user/user.py:1546-1559, frappe:frappe/desk/doctype/todo/todo.py:149-172;
+/// batch 5a: frappe:frappe/desk/doctype/event/event.py:286-308,
+/// frappe:frappe/core/doctype/communication/communication.py:539-560,
+/// frappe:frappe/workflow/doctype/workflow_action/workflow_action.py:59-81,
+/// frappe:frappe/contacts/address_and_contact.py:92-139).
 pub const BUILT_PERMISSION_HANDLERS: &[&str] = &[
     "frappe.core.doctype.user.user.get_permission_query_conditions",
     "frappe.core.doctype.user.user.has_permission",
     "frappe.desk.doctype.todo.todo.get_permission_query_conditions",
     "frappe.desk.doctype.todo.todo.has_permission",
+    "frappe.desk.doctype.event.event.get_permission_query_conditions",
+    "frappe.desk.doctype.event.event.has_permission",
+    "frappe.core.doctype.communication.communication.get_permission_query_conditions_for_communication",
+    "frappe.workflow.doctype.workflow_action.workflow_action.get_permission_query_conditions",
+    "frappe.contacts.address_and_contact.get_permission_query_conditions_for_contact",
+    "frappe.contacts.address_and_contact.get_permission_query_conditions_for_address",
 ];
 
 /// `has_permission` doctypes of `frappe:frappe/hooks.py:174-204`.
@@ -670,6 +679,14 @@ pub fn frappe_hooks(version: &str) -> Vec<(String, HookValue)> {
             "before_job".into(),
             list(&["frappe.recorder.record", "frappe.monitor.start"]),
         ),
+        // frappe:frappe/hooks.py:219, read by search_widget (rust:desk, BOT-03 batch 5a).
+        (
+            "standard_queries".into(),
+            dict(vec![(
+                "User",
+                H::str("frappe.core.doctype.user.user.user_query"),
+            )]),
+        ),
         // Kept by frappe.clear_cache (frappe:frappe/hooks.py:621-632, decision 0005).
         ("persistent_cache_keys".into(), list(PERSISTENT_CACHE_KEYS)),
         (
@@ -768,6 +785,49 @@ mod tests {
                 .unwrap()
                 .strings(),
             vec!["frappe.integrations.oauth2_logins.login_via_google"]
+        );
+    }
+
+    #[test]
+    fn bot03_5a_standard_queries_are_frappes() {
+        // frappe:frappe/hooks.py:219: search_widget reads it for a DocType without a query.
+        assert!(!NOT_BUILT.contains(&"standard_queries"));
+        let merged = merge(&[("frappe".to_string(), frappe_hooks("16.66.0"))]).unwrap();
+        let hook = &merged
+            .iter()
+            .find(|(k, _)| k.as_str() == Some("standard_queries"))
+            .unwrap()
+            .1;
+        assert_eq!(
+            hook.get("User").unwrap().strings(),
+            vec!["frappe.core.doctype.user.user.user_query"]
+        );
+    }
+
+    #[test]
+    fn bot03_5a_built_permission_handlers_are_frappes() {
+        // Every handler RFrappe runs as Rust is one Frappe's hooks name (frappe:frappe/hooks.py:
+        // 140-204), for the DocType stock registers it under; get_notifications counts
+        // Communication, Event and Workflow Action through them.
+        for method in BUILT_PERMISSION_HANDLERS {
+            let pqc = FRAPPE_PERMISSION_QUERY_CONDITIONS
+                .iter()
+                .any(|(_, m)| m == method);
+            let hp = FRAPPE_HAS_PERMISSION.iter().any(|(_, m)| m == method);
+            assert!(pqc || hp, "{method} is not a Frappe permission hook");
+        }
+        for (doctype, method) in [
+            ("Event", "frappe.desk.doctype.event.event.get_permission_query_conditions"),
+            ("Communication", "frappe.core.doctype.communication.communication.get_permission_query_conditions_for_communication"),
+            ("Workflow Action", "frappe.workflow.doctype.workflow_action.workflow_action.get_permission_query_conditions"),
+        ] {
+            assert!(FRAPPE_PERMISSION_QUERY_CONDITIONS.contains(&(doctype, method)));
+            assert!(BUILT_PERMISSION_HANDLERS.contains(&method));
+        }
+        assert!(FRAPPE_HAS_PERMISSION
+            .contains(&("Event", "frappe.desk.doctype.event.event.has_permission")));
+        assert!(
+            BUILT_PERMISSION_HANDLERS.contains(&"frappe.desk.doctype.event.event.has_permission")
         );
     }
 

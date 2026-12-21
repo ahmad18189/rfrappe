@@ -48,3 +48,8 @@ override_whitelisted_methods = {"qa_m5.mapping.old_make": "qa_m5.mapping.make_ma
 ignore_links_on_delete = ["M5 Rename Log"]
 importable_doctypes = ["M5 Toggle"]
 notification_config = "qa_m5.notifications.get_notification_config"
+
+# BOT-03 batch 5a (tools/desk5a_corpus.py): search_widget's standard query (the last entry wins,
+# frappe:frappe/desk/search.py:178-181) and an overridden query method (:187).
+standard_queries = {"M5 Toggle": ["qa_m5.search.query_first", "qa_m5.search.query_ok"]}
+override_whitelisted_methods["qa_m5.search.query_old"] = "qa_m5.search.query_ok"

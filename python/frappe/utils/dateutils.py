@@ -24,3 +24,8 @@ def get_period(date, interval="Monthly"):
 def get_period_ending(date, timegrain):
 	"""frappe:frappe/utils/dateutils.py:162-171."""
 	return _u.get_period_ending(date, timegrain)
+
+
+def get_dates_from_timegrain(from_date, to_date, timegrain="Daily"):
+	"""frappe:frappe/utils/dateutils.py:95-119."""
+	return _core.dateutils_get_dates_from_timegrain(from_date, to_date, timegrain)

@@ -3459,7 +3459,7 @@ impl Engine {
 
     #[pyo3(signature = (table, fields=None, filters=None, order_by=None, group_by=None, limit=None,
         offset=None, distinct=None, for_update=None, update=None, into=None, delete=None, *,
-        validate_filters=None, skip_locked=None, wait=None, ignore_permissions=None,
+        validate_filters=None, skip_locked=None, wait=None, ignore_permissions=OrderArg::Default,
         ignore_user_permissions=None, user=None, parent_doctype=None, reference_doctype=None,
         or_filters=None, db_query_compat=None))]
     #[pyo3(name = "get_query")]
@@ -3482,7 +3482,7 @@ impl Engine {
         validate_filters: Option<Bound<'py, PyAny>>,
         skip_locked: Option<Bound<'py, PyAny>>,
         wait: Option<Bound<'py, PyAny>>,
-        ignore_permissions: Option<Bound<'py, PyAny>>,
+        ignore_permissions: OrderArg,
         ignore_user_permissions: Option<Bound<'py, PyAny>>,
         user: Option<String>,
         parent_doctype: Option<String>,
@@ -3491,6 +3491,12 @@ impl Engine {
         db_query_compat: Option<Bound<'py, PyAny>>,
     ) -> R<'py> {
         let _ = validate_filters;
+        // `apply_permissions = not ignore_permissions` (query.py:297): the default is True, and an
+        // explicit None applies permissions (get_filters_cond's default, reportview.py:1035).
+        let ignore_permissions = match ignore_permissions {
+            OrderArg::Default => true,
+            OrderArg::Given(v) => v.bind(py).is_truthy()?,
+        };
         let a = Args {
             table,
             fields,
@@ -3506,7 +3512,7 @@ impl Engine {
             delete: flag(&delete, false)?,
             skip_locked: flag(&skip_locked, false)?,
             wait: flag(&wait, true)?,
-            ignore_permissions: flag(&ignore_permissions, true)?,
+            ignore_permissions,
             ignore_user_permissions: flag(&ignore_user_permissions, false)?,
             user,
             parent_doctype,
@@ -4486,6 +4492,7 @@ impl DatabaseQuery {
     ) -> R<'py> {
         let _ = (with_childnames, join, ignore_ifnull, strict);
         let doctype = slf.get().doctype.clone();
+        let fields_arg = fields.clone();
         let (mut fields, mut filters) = (fields, filters);
         let swap_first = match &fields {
             Some(f) if f.is_instance_of::<PyDict>() => true,
@@ -4665,12 +4672,67 @@ impl DatabaseQuery {
             }
         }
         if flag(&save_user_settings, false)? {
-            let _ = (save_user_settings_fields, user_settings);
-            return Err(crate::db::not_built(
-                "frappe.get_list with save_user_settings (qb_query.py:239-306)",
-            ));
+            save_user_settings_of(
+                py,
+                &PyString::new(py, &doctype).into_any(),
+                fields_arg,
+                save_user_settings_fields,
+                user_settings,
+            )?;
         }
         Ok(result)
+    }
+}
+
+/// The `save_user_settings` tail of `execute` (qb_query.py:239-245) with `_save_user_settings`
+/// (:270-306). `get_user_settings` returns the stored JSON text, so the `update`, item
+/// assignment and `update_user_settings` calls below raise on it as stock's do, and the
+/// `except Exception: pass` swallows them: what remains is `get_user_settings`' own read and
+/// cache fill. The calls go through the Python functions, as stock's names are looked up.
+fn save_user_settings_of<'py>(
+    py: Python<'py>,
+    doctype: &Bound<'py, PyAny>,
+    fields: Option<Bound<'py, PyAny>>,
+    save_user_settings_fields: Option<Bound<'py, PyAny>>,
+    user_settings: Option<Bound<'py, PyAny>>,
+) -> PyResult<()> {
+    let save_fields = flag(&save_user_settings_fields, false)?;
+    let none = py.None().into_bound(py);
+    let fields = fields.unwrap_or_else(|| none.clone());
+    let user_settings_fields = if save_fields {
+        py.import("copy")?.call_method1("deepcopy", (&fields,))?
+    } else {
+        none.clone()
+    };
+    let mut user_settings = user_settings.unwrap_or_else(|| none.clone());
+    if user_settings.is_truthy()? && user_settings.is_instance_of::<PyString>() {
+        user_settings = py
+            .import("json")?
+            .call_method1("loads", (&user_settings,))?;
+    }
+    if !doctype.is_truthy()? {
+        return Ok(());
+    }
+    let module = py.import("frappe.model.utils.user_settings")?;
+    let outcome = (|| -> PyResult<()> {
+        let mut current = module.call_method1("get_user_settings", (doctype,))?;
+        if !current.is_truthy()? {
+            current = PyDict::new(py).into_any();
+        }
+        if user_settings.is_truthy()? {
+            current.call_method1("update", (&user_settings,))?;
+        }
+        if save_fields && user_settings_fields.is_truthy()? {
+            current.set_item("fields", &user_settings_fields)?;
+        }
+        if current.is_truthy()? {
+            module.call_method1("update_user_settings", (doctype, &current))?;
+        }
+        Ok(())
+    })();
+    match outcome {
+        Err(e) if e.is_instance_of::<pyo3::exceptions::PyException>(py) => Ok(()),
+        other => other,
     }
 }
 

@@ -4,12 +4,21 @@ rest of the module is not built. `get_list` needs `frappe.desk.reportview.valida
 is not built, so it stays unresolved (docs/catalog/batch-4a-deviations.txt)."""
 
 import json
+from typing import TYPE_CHECKING, Any
 
 import frappe
 
+if TYPE_CHECKING:
+	from frappe.model.document import Document  # noqa: F401
+
 
 @frappe.whitelist()
-def get(doctype, name=None, filters=None, parent=None):
+def get(
+	doctype: str,
+	name: str | int | None = None,
+	filters: str | list | dict[str, Any] | None = None,
+	parent: str | None = None,
+):
 	"""frappe:frappe/client.py:95-118."""
 	if name:
 		doc = frappe.get_doc(doctype, name)
@@ -25,7 +34,7 @@ def get(doctype, name=None, filters=None, parent=None):
 
 
 @frappe.whitelist(methods=["POST", "PUT"])
-def set_value(doctype, name, fieldname, value=None):
+def set_value(doctype: str, name: str | int, fieldname: str | dict[str, Any], value: Any | None = None):
 	"""frappe:frappe/client.py:217-251."""
 	import frappe.model
 
@@ -58,7 +67,7 @@ def set_value(doctype, name, fieldname, value=None):
 
 
 @frappe.whitelist(methods=["POST", "PUT"])
-def insert(doc=None):
+def insert(doc: str | dict[str, Any] | None = None):
 	"""frappe:frappe/client.py:254-262."""
 	if isinstance(doc, str):
 		doc = json.loads(doc)
@@ -67,7 +76,7 @@ def insert(doc=None):
 
 
 @frappe.whitelist(methods=["DELETE", "POST"])
-def delete(doctype, name):
+def delete(doctype: str, name: str | int):
 	"""frappe:frappe/client.py:330-336."""
 	delete_doc(doctype, name)
 
@@ -110,7 +119,7 @@ def delete_doc(doctype, name):
 
 
 @frappe.whitelist(methods=["POST", "PUT"])
-def submit(doc):
+def submit(doc: str | dict[str, Any]):
 	"""frappe:frappe/client.py:304-314."""
 	if isinstance(doc, str):
 		doc = json.loads(doc)
@@ -120,7 +129,7 @@ def submit(doc):
 
 
 @frappe.whitelist(methods=["POST", "PUT"])
-def cancel(doctype, name):
+def cancel(doctype: str, name: str | int):
 	"""frappe:frappe/client.py:317-326."""
 	wrapper = frappe.get_doc(doctype, name)
 	wrapper.cancel()
@@ -131,6 +140,38 @@ def cancel(doctype, name):
 def rename_doc(doctype: str, old_name: str | int, new_name: str | int, merge: bool = False):
 	"""frappe:frappe/client.py:292-300."""
 	return frappe.rename_doc(doctype, old_name, new_name, merge=merge)
+
+
+@frappe.whitelist()
+def get_list(
+	doctype: str,
+	fields: str | list[str | dict[str, Any]] | None = None,
+	filters: str | list | dict[str, Any] | None = None,
+	group_by: str | list[str] | None = None,
+	order_by: str | list[str] | None = None,
+	limit_start: int | str | None = None,
+	limit_page_length: int | str = 20,
+	parent: str | None = None,
+	debug: bool | int = False,
+	as_dict: bool | int = True,
+	or_filters: str | list[list] | dict[str, Any] | None = None,
+	expand: str | list[str] | None = None,
+):
+	"""frappe:frappe/client.py:26-75."""
+	return frappe._core.client_get_list(
+		doctype,
+		fields,
+		filters,
+		group_by,
+		order_by,
+		limit_start,
+		limit_page_length,
+		parent,
+		debug,
+		as_dict,
+		or_filters,
+		expand,
+	)
 
 
 def __getattr__(name):

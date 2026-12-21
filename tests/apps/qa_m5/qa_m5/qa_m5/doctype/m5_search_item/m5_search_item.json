@@ -1,0 +1,43 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-21 12:00:00.000000",
+ "custom": 0,
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "ref",
+  "plain_ref",
+  "value"
+ ],
+ "fields": [
+  {
+   "fieldname": "ref",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "Ref",
+   "options": "M5 Perm Ref"
+  },
+  {
+   "fieldname": "plain_ref",
+   "fieldtype": "Link",
+   "label": "Plain Ref",
+   "options": "M5 Perm Ref"
+  },
+  {
+   "fieldname": "value",
+   "fieldtype": "Float",
+   "label": "Value"
+  }
+ ],
+ "istable": 1,
+ "modified": "2026-12-21 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "QA M5",
+ "name": "M5 Search Item",
+ "owner": "Administrator",
+ "permissions": [],
+ "states": [],
+ "track_changes": 0,
+ "track_seen": 0
+}

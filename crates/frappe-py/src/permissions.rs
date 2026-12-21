@@ -703,6 +703,21 @@ fn builtin_has_permission(
             let is = |f: &str| -> PyResult<bool> { Ok(get_str(doc, f)?.as_deref() == Some(user)) };
             Ok(is("allocated_to")? || is("assigned_by")? || is("owner")?)
         }
+        // frappe:frappe/desk/doctype/event/event.py:298-308.
+        "frappe.desk.doctype.event.event.has_permission" => {
+            if get_str(doc, "event_type")?.as_deref() == Some("Public")
+                || get_str(doc, "owner")?.as_deref() == Some(user)
+            {
+                return Ok(true);
+            }
+            let participants = doc.getattr("event_participants")?;
+            for participant in participants.try_iter()? {
+                if get_str(&participant?, "email")?.as_deref() == Some(user) {
+                    return Ok(!matches!(ptype, Some("write" | "create" | "delete")));
+                }
+            }
+            Ok(false)
+        }
         _ => Err(not_built(method, "frappe:frappe/hooks.py")),
     }
 }
@@ -1316,6 +1331,29 @@ fn doctypes_with_custom_docperms(py: Python<'_>) -> PyResult<Vec<String>> {
         .collect()
 }
 
+/// `get_doctypes_with_read(user)` (frappe:frappe/permissions.py:503-504): the parents of the
+/// valid perms with read, as stock's set (its order is the set's; callers test membership).
+pub(crate) fn doctypes_with_read(ctx: &Ctx<'_>, user: Option<&str>) -> PyResult<Vec<String>> {
+    let py = ctx.py;
+    let mut out: Vec<String> = Vec::new();
+    for p in get_valid_perms(ctx, None, user, None)?.try_iter()? {
+        let p = p?;
+        let parent = p.get_item("parent")?;
+        if !parent.is_truthy()? || !p.get_item("read")?.is_truthy()? {
+            continue;
+        }
+        let parent = py
+            .import("frappe.utils.data")?
+            .getattr("cstr")?
+            .call1((parent,))?
+            .extract::<String>()?;
+        if !out.contains(&parent) {
+            out.push(parent);
+        }
+    }
+    Ok(out)
+}
+
 /// `get_valid_perms(doctype, user, roles)` (frappe:frappe/permissions.py:513-533).
 fn get_valid_perms<'py>(
     ctx: &Ctx<'py>,
@@ -1743,6 +1781,141 @@ pub(crate) fn builtin_query_conditions<'py>(
                 &format!("(`tabToDo`.allocated_to = {u} or `tabToDo`.assigned_by = {u} or `tabToDo`.owner = {u})"),
             )))
         }
+        // frappe:frappe/contacts/address_and_contact.py:92-139 (the user argument is unused;
+        // get_doctypes_with_read reads the session user's perms).
+        "frappe.contacts.address_and_contact.get_permission_query_conditions_for_contact"
+        | "frappe.contacts.address_and_contact.get_permission_query_conditions_for_address" => {
+            let doctype = if method.ends_with("_for_contact") {
+                "Contact"
+            } else {
+                "Address"
+            };
+            let meta = ctx.frappe.getattr("get_meta")?.call1((doctype,))?;
+            let allowed = doctypes_with_read(ctx, None)?;
+            let (mut permitted, mut not_permitted) = (Vec::new(), Vec::new());
+            for df in meta.call_method0("get_link_fields")?.try_iter()? {
+                let df = df?;
+                let options = get_str(&df, "options")?.unwrap_or_default();
+                if !["Customer", "Supplier", "Company", "Sales Partner"].contains(&options.as_str()) {
+                    continue;
+                }
+                let fieldname = get_str(&df, "fieldname")?.unwrap_or_default();
+                if allowed.contains(&options) {
+                    permitted.push(fieldname);
+                } else {
+                    not_permitted.push(fieldname);
+                }
+            }
+            if not_permitted.is_empty() {
+                return Ok(Some(s(py, "")));
+            }
+            let cond = if permitted.is_empty() {
+                let c: Vec<String> = not_permitted
+                    .iter()
+                    .map(|f| format!("ifnull(`tab{doctype}`.`{f}`, '')=''"))
+                    .collect();
+                format!("( {} )", c.join(" and "))
+            } else {
+                let c: Vec<String> = permitted
+                    .iter()
+                    .map(|f| format!("ifnull(`tab{doctype}`.`{f}`, '')!=''"))
+                    .collect();
+                format!("( {} )", c.join(" or "))
+            };
+            Ok(Some(s(py, &cond)))
+        }
+        // frappe:frappe/desk/doctype/event/event.py:286-295.
+        "frappe.desk.doctype.event.event.get_permission_query_conditions" => {
+            let user = if user.is_empty() {
+                ctx.user()?
+            } else {
+                user.to_string()
+            };
+            let u = escape(&user)?;
+            let mut query =
+                format!("(`tabEvent`.`event_type`='Public' or `tabEvent`.`owner`={u})");
+            let shared = get_shared(ctx, "Event", Some(&user), None, None, None)?;
+            if shared.is_truthy()? {
+                let names: Vec<String> = shared
+                    .try_iter()?
+                    .map(|e| escape(&e?.str()?.to_string()))
+                    .collect::<PyResult<_>>()?;
+                query.push_str(&format!(" or `tabEvent`.`name` in ({})", names.join(", ")));
+            }
+            query.push_str(&format!(" or exists (select 'x' from `tabEvent Participants` ep where ep.parent=`tabEvent`.name and ep.email={u})"));
+            Ok(Some(s(py, &query)))
+        }
+        // frappe:frappe/core/doctype/communication/communication.py:539-560.
+        "frappe.core.doctype.communication.communication.get_permission_query_conditions_for_communication" => {
+            let user = if user.is_empty() {
+                ctx.user()?
+            } else {
+                user.to_string()
+            };
+            let roles = get_roles(ctx, &user)?;
+            if roles.iter().any(|r| r == "Super Email User" || r == "System Manager") {
+                return Ok(Some(py.None().into_bound(py)));
+            }
+            // get_user_email_accounts (:559-560), through frappe.get_all as stock.
+            let filters = PyDict::new(py);
+            filters.set_item("parent", &user)?;
+            let accounts = ctx.frappe.getattr("get_all")?.call(
+                ("User Email",),
+                Some(&kw(
+                    py,
+                    &[
+                        ("filters", filters.into_any()),
+                        ("pluck", s(py, "email_account")),
+                        ("distinct", true.into_pyobject(py)?.to_owned().into_any()),
+                    ],
+                )?),
+            )?;
+            if !accounts.is_truthy()? {
+                return Ok(Some(s(py, "`tabCommunication`.communication_medium!='Email'")));
+            }
+            let quoted: Vec<String> = accounts
+                .try_iter()?
+                .map(|a| Ok(format!("\"{}\"", a?.str()?)))
+                .collect::<PyResult<_>>()?;
+            Ok(Some(s(
+                py,
+                &format!("`tabCommunication`.email_account in ({})", quoted.join(",")),
+            )))
+        }
+        // frappe:frappe/workflow/doctype/workflow_action/workflow_action.py:59-81: the subquery
+        // through frappe.qb, as stock builds it.
+        "frappe.workflow.doctype.workflow_action.workflow_action.get_permission_query_conditions" => {
+            let user = if user.is_empty() {
+                ctx.user()?
+            } else {
+                user.to_string()
+            };
+            if user == "Administrator" {
+                return Ok(Some(s(py, "")));
+            }
+            let roles = PyList::new(py, get_roles(ctx, &user)?)?;
+            let qb = ctx.frappe.getattr("qb")?;
+            let doctype = py.import("frappe.query_builder")?.getattr("DocType")?;
+            let wa = doctype.call1(("Workflow Action",))?;
+            let wapr = doctype.call1(("Workflow Action Permitted Role",))?;
+            let sql = qb
+                .call_method1("from_", (&wa,))?
+                .call_method1("join", (&wapr,))?
+                .call_method1(
+                    "on",
+                    (wa.getattr("name")?.call_method1("__eq__", (wapr.getattr("parent")?,))?,),
+                )?
+                .call_method1("select", (wa.getattr("name")?,))?
+                .call_method1("where", (wapr.getattr("role")?.call_method1("isin", (roles,))?,))?
+                .call_method0("get_sql")?;
+            Ok(Some(s(
+                py,
+                &format!(
+                    " `tabWorkflow Action`.`name` in ({})\n\t\tand `tabWorkflow Action`.`status`='Open'\n\t",
+                    sql.str()?
+                ),
+            )))
+        }
         _ => Ok(None),
     }
 }
@@ -1962,6 +2135,16 @@ fn perm_filter_allowed_docs_for_doctype<'py>(
     with_default_doc: bool,
 ) -> R<'py> {
     filter_allowed_docs(py, &user_permissions, doctype, with_default_doc)
+}
+
+#[pyfunction]
+#[pyo3(signature = (user=None))]
+fn perm_get_doctypes_with_read(
+    py: Python<'_>,
+    user: Option<Bound<'_, PyAny>>,
+) -> PyResult<Vec<String>> {
+    let ctx = Ctx::new(py)?;
+    doctypes_with_read(&ctx, opt_str(&user)?.as_deref())
 }
 
 #[pyfunction]
@@ -2350,6 +2533,7 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(reportview_build_match_conditions, module)?)?;
     module.add_function(wrap_pyfunction!(reportview_get_match_cond, module)?)?;
     module.add_function(wrap_pyfunction!(share_get_shared, module)?)?;
+    module.add_function(wrap_pyfunction!(perm_get_doctypes_with_read, module)?)?;
     module.add_function(wrap_pyfunction!(model_get_permitted_fields, module)?)?;
     module.add_function(wrap_pyfunction!(meta_get_permlevel_access, module)?)?;
     module.add_function(wrap_pyfunction!(meta_get_permitted_fieldnames, module)?)?;

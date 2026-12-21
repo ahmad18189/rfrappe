@@ -1,0 +1,13 @@
+cache-0005: pair C: stock (m5a) vs RFrappe framework (m5b), shared Redis
+
+  ok    arc03_cold_then_warm: {"stock": [2, 1], "rfrappe": [2, 1]}
+  ok    arc01_http_request_attr: {"present": {"stock": true, "rfrappe": true}, "types": {"stock": "HTTPRequest", "rfrappe": "HTTPRequest"}, "type_difference_recorded": false}
+  ok    arc03_system_settings_attr: {"present": {"stock": true, "rfrappe": true}, "types": {"stock": "SystemSettings", "rfrappe": "SystemSettings"}, "type_difference_recorded": false, "rfrappe_get_and_attribute": {"get": true, "attr": true, "type": "SystemSettings"}}
+  ok    job05_rfrappe_written_key_loads_in_stock: {"stock": {"loads": "dict", "equal_own": true, "hit_used": true, "protocol": 5}}
+  ok    arc02_stock_install_seen_by_rfrappe: {"after_stock_change": {"seen": true}, "after_stock_clear": {"seen": false}}
+  FAIL  arc06_rfrappe_ss_save_invalidates_stock: {"rfrappe_save": "not built: RFrappe: the controller of MCP Access Role (frappe.core.doctype.mcp_access_role.", "invalidation_after_rfrappe_order_save_and_clear_system_settings_cache": true, "stock_warm": {"phase": "warm", "doc": 1, "ss": null}, "stock_after_rfrappe": {"phase": "after", "doc": 2, "ss": "c5-new"}}
+  ok    document_cache_none_written_by_rfrappe: {"keys_new_after_rfrappe": [], "document_cache_keys_before_warm_after": [57, 59, 57]}
+  ok    dynamic_link_map_rfrappe_insert_invalidates_stock: {"stock_warm": {"linked": []}, "key_after_stock_warm": true, "rfrappe_insert": {"phase": "inserted", "names": ["M5F-c5dl-01", "M5S-2026-0001"], "local_map_none": true}, "key_after_rfrappe_insert": false, "key_after_stock_rewarm": true, "key_after_rfrappe_commit": false, "stock_after_commit": {"linked": ["M5 Format Doc"]}, "stderr": ""}
+
+1 failed; details in /tmp/s5a-final-cache/cache-0005.json
+cache-0005: exit 1

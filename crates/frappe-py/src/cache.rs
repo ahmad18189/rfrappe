@@ -116,6 +116,90 @@ pub(crate) fn set_value_ex(
     }
 }
 
+/// `set_value(key, val)` with no expiry (redis_wrapper.py:72-90): `frappe.local.cache`, then a
+/// plain Redis SET, for a value of plain builtins (decision 0005).
+pub(crate) fn set_value(py: Python<'_>, key: &str, value: &Bound<'_, PyAny>) -> PyResult<()> {
+    if !plain(py, value)? {
+        return Err(pyo3::exceptions::PyTypeError::new_err(format!(
+            "RFrappe writes only plain builtin values to the cache; {key} is a {}",
+            value.get_type().name()?
+        )));
+    }
+    let name = PyBytes::new(py, &make_key(py, key)?);
+    local_cache(py)?.set_item(&name, value)?;
+    let Some(client) = shared_client(py)? else {
+        return Ok(());
+    };
+    let data = py
+        .import("pickle")?
+        .call_method1("dumps", (value, PICKLE_PROTOCOL))?;
+    match client.call_method1("set", (&name, data)) {
+        Ok(_) => Ok(()),
+        Err(e) if connection_error(py, &e) => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
+/// `get_value(key, generator)` (redis_wrapper.py:92-150): the cached value, else the
+/// generator's, stored with `set_value` (no expiry).
+pub(crate) fn get_value_or<'py>(
+    py: Python<'py>,
+    key: &str,
+    generator: impl FnOnce() -> PyResult<Bound<'py, PyAny>>,
+) -> PyResult<Bound<'py, PyAny>> {
+    if let Some(v) = get_value(py, key)? {
+        return Ok(v);
+    }
+    let v = generator()?;
+    set_value(py, key, &v)?;
+    Ok(v)
+}
+
+/// `delete_value([keys])` (redis_wrapper.py:176-194): each site key dropped from
+/// `frappe.local.cache`, then one UNLINK of them all.
+pub(crate) fn delete_values(py: Python<'_>, keys: &[String]) -> PyResult<()> {
+    if keys.is_empty() {
+        return Ok(());
+    }
+    let mut names = Vec::with_capacity(keys.len());
+    for k in keys {
+        names.push(PyBytes::new(py, &make_key(py, k)?).into_any());
+    }
+    let local = local_cache(py)?;
+    for n in &names {
+        if local.contains(n)? {
+            local.del_item(n)?;
+        }
+    }
+    match client(py)?.call_method1("unlink", PyTuple::new(py, &names)?) {
+        Ok(_) => Ok(()),
+        Err(e) if connection_error(py, &e) => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
+/// `hdel_names(names, key)` (redis_wrapper.py:340-352): HDEL of one field from several hashes in
+/// one pipeline, each dropped from `frappe.local.cache` first (`hdel`, :291-318).
+pub(crate) fn hdel_names(py: Python<'_>, names: &[String], key: &str) -> PyResult<()> {
+    let pipeline = client(py)?.call_method0("pipeline")?;
+    let local = local_cache(py)?;
+    for name in names {
+        let full = PyBytes::new(py, &make_key(py, name)?);
+        if let Some(slot) = local.get_item(&full)? {
+            let slot = slot.cast_into::<PyDict>()?;
+            if slot.contains(key)? {
+                slot.del_item(key)?;
+            }
+        }
+        pipeline.call_method1("hdel", (&full, key))?;
+    }
+    match pipeline.call_method0("execute") {
+        Ok(_) => Ok(()),
+        Err(e) if connection_error(py, &e) => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
 /// `client_cache.delete_value(key)` (redis_wrapper.py:649-653) with no local tier: through
 /// `RedisWrapper.delete_value` (:176-194), which also drops the key from `frappe.local.cache`.
 pub(crate) fn delete_shared(py: Python<'_>, key: &str) -> PyResult<()> {

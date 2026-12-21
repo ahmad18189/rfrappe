@@ -1,0 +1,6 @@
+m5a.localhost ready
+m5b.localhost ready
+m5c.localhost ready
+m5d.localhost ready
+keys for 4 sites written
+m5-fixture: exit 0

@@ -110,11 +110,10 @@ fn dict_new<'py>(py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
 }
 
 /// `frappe.local.system_settings`, loaded on first use as stock's `get_system_settings` does
-/// (frappe:frappe/core/doctype/system_settings/system_settings.py:280-290). Stock keeps the
-/// System Settings Document from its document cache; RFrappe never reads `document_cache::*`
-/// (decision 0005) and loads the `tabSingles` rows on this request's own connection into a
-/// `frappe._dict`, which answers `.get(key)` and attribute access, with the values cast as the
-/// Document's are (`fix_numeric_types`). The type differs (recorded).
+/// (frappe:frappe/core/doctype/system_settings/system_settings.py:280-290): the System Settings
+/// Document, its child tables (additional_mcp_roles) included. Stock takes it from its document
+/// cache (`client_cache.get_doc`); RFrappe never reads `document_cache::*` (decision 0005) and
+/// loads it on this request's own connection, with the statements of stock's cache miss.
 pub(crate) fn system_settings<'py>(py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
     let local = local(py)?;
     if let Some(s) = local.getattr_opt("system_settings")? {
@@ -122,54 +121,19 @@ pub(crate) fn system_settings<'py>(py: Python<'py>) -> PyResult<Bound<'py, PyAny
             return Ok(s);
         }
     }
-    let ctx = Ctx::new(py)?;
-    let rows = ctx.sql(
-        "select `field`, `value` from `tabSingles` where `doctype`=%s",
-        vec![ctx.s("System Settings")],
-    )?;
-    let settings = frappe(py)?.getattr("_dict")?.call1((rows,))?;
-    if !fix_numeric_types(py, &ctx, "System Settings", &settings)? {
-        // Stock's get_doc raises DoesNotExistError without the DocType ("possible during new
-        // install"); get_system_settings clears the message and returns None, caching nothing
-        // (system_settings.py:284-286).
-        return frappe(py)?.getattr("_dict")?.call0();
-    }
-    local.setattr("system_settings", &settings)?;
-    Ok(settings)
-}
-
-/// `Document._fix_numeric_types` (frappe:frappe/model/document.py:3048-3061), which a Single's
-/// `load_from_db` applies to the raw `tabSingles` strings (document.py:498-507): a Check becomes
-/// `cint(value)`, 0 when unset; an Int `cint` and a Float, Currency or Percent `flt`, when set.
-/// Long Int is in `numeric_fieldtypes` (frappe:frappe/model/__init__.py:82) but neither branch,
-/// so it stays as stored. False, with the message cleared, when the DocType does not exist.
-pub(crate) fn fix_numeric_types<'py>(
-    py: Python<'py>,
-    ctx: &Ctx<'py>,
-    doctype: &str,
-    values: &Bound<'py, PyAny>,
-) -> PyResult<bool> {
-    let meta = match ctx.meta(doctype) {
-        Ok(m) => m,
-        Err(e) if e.is_instance(py, &frappe(py)?.getattr("DoesNotExistError")?) => {
-            frappe(py)?.call_method0("clear_last_message")?;
-            return Ok(false);
+    let f = frappe(py)?;
+    let settings = match f.getattr("get_doc")?.call1(("System Settings",)) {
+        Ok(d) => d,
+        Err(e) if e.is_instance(py, &f.getattr("DoesNotExistError")?) => {
+            // "possible during new install": the message is cleared, nothing is cached and the
+            // value is None (system_settings.py:284-286).
+            f.call_method0("clear_last_message")?;
+            return f.getattr("_dict")?.call0();
         }
         Err(e) => return Err(e),
     };
-    let utils = py.import("frappe.utils")?;
-    let (cint, flt) = (utils.getattr("cint")?, utils.getattr("flt")?);
-    for df in &meta.meta.fields {
-        let v = values.call_method1("get", (df.fieldname.as_str(),))?;
-        let fixed = match df.fieldtype.as_str() {
-            "Check" => cint.call1((v,))?,
-            "Int" if !v.is_none() => cint.call1((v,))?,
-            "Float" | "Currency" | "Percent" if !v.is_none() => flt.call1((v,))?,
-            _ => continue,
-        };
-        values.set_item(df.fieldname.as_str(), fixed)?;
-    }
-    Ok(true)
+    local.setattr("system_settings", &settings)?;
+    Ok(settings)
 }
 
 /// `frappe.get_system_settings(key)` as text for RFrappe's own checks: `str(value)`, None when
@@ -1258,7 +1222,34 @@ fn api_handle<'py>(
             response.set_item("http_status_code", 202)?;
             pyo3::types::PyString::new(py, "ok").into_any()
         }
-        Route::List(_) => return Err(not_built("GET /api/resource/<doctype> (lists)")),
+        // document_list (frappe:frappe/api/v1.py:10-31).
+        Route::List(doctype) => {
+            let form = local.getattr("form_dict")?;
+            for key in ["fields", "expand"] {
+                let v = form.call_method1("get", (key,))?;
+                if v.is_truthy()? {
+                    form.set_item(key, f.getattr("parse_json")?.call1((v,))?)?;
+                }
+            }
+            let mut limit = form.getattr("limit")?;
+            if !limit.is_truthy()? {
+                limit = form.getattr("limit_page_length")?;
+            }
+            if !limit.is_truthy()? {
+                limit = 20i64.into_pyobject(py)?.into_any();
+            }
+            form.call_method1("setdefault", ("limit_page_length", limit))?;
+            let sbool = py.import("frappe.utils.data")?.getattr("sbool")?;
+            for param in ["as_dict", "debug"] {
+                let v = form.call_method1("get", (param,))?;
+                if !v.is_none() {
+                    form.set_item(param, sbool.call1((v,))?)?;
+                }
+            }
+            let get_list = py.import("frappe.client")?.getattr("get_list")?;
+            f.getattr("call")?
+                .call((get_list, doctype), Some(form.cast::<PyDict>()?))?
+        }
         Route::ExecuteDocMethod(..) => {
             return Err(not_built(
                 "POST /api/resource/<doctype>/<name> (run_method)",
@@ -1301,8 +1292,20 @@ fn request_form_data<'py>(
     }
 }
 
-/// Frappe's whitelisted methods RFrappe has (python/frappe/client.py).
-const BUILT_METHODS: [&str; 2] = ["frappe.client.submit", "frappe.client.cancel"];
+/// Frappe's whitelisted methods RFrappe has (python/frappe/client.py; BOT-03 batch 5a: the desk
+/// query helpers and notification counts, python/frappe/desk).
+const BUILT_METHODS: [&str; 10] = [
+    "frappe.client.submit",
+    "frappe.client.cancel",
+    "frappe.client.get_list",
+    "frappe.desk.search.search_link",
+    "frappe.desk.search.search_widget",
+    "frappe.desk.reportview.get",
+    "frappe.desk.reportview.delete_items",
+    "frappe.desk.calendar.get_events",
+    "frappe.desk.notifications.get_notifications",
+    "frappe.desk.doctype.event.event.get_events",
+];
 
 /// `execute_cmd` (frappe:frappe/handler.py:69-89) with `is_whitelisted` and
 /// `is_valid_http_method` (frappe:frappe/__init__.py:493-511, handler.py:102-113).
@@ -1678,14 +1681,17 @@ fn handle_request<'py>(py: Python<'py>, request: Bound<'py, PyAny>) -> PyResult<
         Err(e) => {
             let r = if is_instance(py, &e, "werkzeug.exceptions", "HTTPException")? {
                 e.value(py)
-                    .call_method1("get_response", (request.getattr("environ")?,))?
+                    .call_method1("get_response", (request.getattr("environ")?,))
             } else {
-                handle_exception(py, e)?
+                handle_exception(py, e)
             };
+            // Stock rolls back after handle_exception (app.py:172-175). When RFrappe's
+            // handle_exception refuses (a path not built), the rollback still runs before the
+            // refusal leaves, and frappe.app.application closes the connection (frappe.destroy).
             if let Some(db) = crate::current_db_opt(py)? {
                 db.get().rollback(py, None, true)?;
             }
-            r
+            r?
         }
     };
     // after_request hooks (app.py:182-187): failures are logged and swallowed.

@@ -45,6 +45,8 @@ CALLS = [
 	{"step": "arc04-setup-job", "site": "X", "user": "admin", "method": "POST", "path": "/api/method/qa_m5.p3.arc04_setup", "body": {"tag": "job"}, "expect": 200},
 	{"step": "enqueue-arc04", "site": "X", "user": "clerk", "method": "POST", "path": "/api/method/qa_m5.p3.enqueue_one", "body": {"step": "arc04-job", "title": "p3-arc04-job", "amount": 2, "method": "save", "timeout": 10}, "expect": 200},
 	{"step": "conn-y", "site": "Y", "user": "clerk", "method": "GET", "path": "/api/method/qa_m5.p3.connection", "expect": 200},
+	# ARC-03 on the error path: an unhandled exception (500); the checks run right after it.
+	{"step": "arc03-500", "site": "X", "user": "admin", "method": "POST", "path": "/api/method/qa_m5.p3.boom", "expect": 500},
 	{"step": "die", "site": "X", "user": "admin", "method": "POST", "path": "/api/method/qa_m5.p3.die", "kind": "die"},
 	{"step": "after-die", "site": "X", "user": "admin", "method": "GET", "path": ORDER + "/p3-o1", "expect": 200, "seek_new_pid": True},
 	{"step": "enqueue", "site": "X", "user": "admin", "method": "POST", "path": "/api/method/qa_m5.p3.enqueue_jobs", "body": {"step": "jobs"}, "expect": 200},
@@ -57,3 +59,76 @@ JOBS = {
 	"X": ["p3-jobs-0-insert", "p3-jobs-1-reentry", "p3-jobs-2-fail", "p3-jobs-3-die", "p3-jobs-4-insert", "p3-jobs-after-commit", "p3-arc04-job", "p3-cross"],
 	"Y": ["p3-trace"],
 }
+
+
+# ---- BOT-03 batch 5a (QA's route calls, internal/qa5a-cases.md in Rbench, CALLS_5A) ---------------
+# Run after CALLS on the same servers. "guest" sends no Authorization. QA's last call (delete_bulk
+# enqueued by dotted string and drained by the other side's worker) is not here: qa_m5.p3's
+# enqueue_one sends only its own job_* methods; the queued payload of delete_bulk is compared in
+# tools/desk5a_corpus.py ("qa5a delete_bulk enqueue payload", "b5a delete_items enqueue").
+SEARCH = "/api/method/frappe.desk.search.search_link"
+GET = "/api/method/frappe.desk.reportview.get"
+
+CALLS_5A = [
+ # search_link (crm:frontend/src/components/Controls/Link.vue:139-143 GET; hrms:frontend/src/components/Link.vue:55-60 POST)
+ {"step": "q5a-sl-get", "site": "X", "user": "admin", "method": "GET", "path": SEARCH + "?doctype=M5 Search Doc&txt=al", "expect": 200},        # Cache-Control: private,max-age=60,stale-while-revalidate=300
+ {"step": "q5a-sl-get-filters", "site": "X", "user": "clerk", "method": "GET", "path": SEARCH + '?doctype=M5 Search Doc&txt=&filters={"kind":"A"}', "expect": 200},
+ {"step": "q5a-sl-post", "site": "X", "user": "clerk", "method": "POST", "path": SEARCH, "body": {"doctype": "M5 Search Doc", "txt": "al", "filters": {"kind": "A"}}, "expect": 200},   # no Cache-Control from http_cache
+ {"step": "q5a-sl-v2", "site": "X", "user": "admin", "method": "GET", "path": "/api/v2/method/frappe.desk.search.search_link?doctype=M5 Search Doc&txt=al", "expect": 200},   # path contains the name
+ {"step": "q5a-sl-guest", "site": "X", "user": "guest", "method": "GET", "path": SEARCH + "?doctype=M5 Search Doc&txt=al", "expect": 403},   # not allow_guest; no Cache-Control
+ {"step": "q5a-sl-404-page", "site": "X", "user": "admin", "method": "GET", "path": SEARCH + "?doctype=M5 Search Doc&txt=a&query=qa_m5.search.query_nowl", "expect": 404},   # HTML page; compare Content-Type, Cache-Control (http_cache vs local.no_cache), title text
+ {"step": "q5a-sl-dataerror", "site": "X", "user": "admin", "method": "GET", "path": SEARCH + "?doctype=M5 Search Doc&txt=a&searchfield=name`", "expect": 417},
+ # QA B1: the whitelist's argument type validation over HTTP (frappe:frappe/utils/typing_validations.py).
+ {"step": "q5a-sl-iup-string", "site": "X", "user": "clerk", "method": "GET", "path": SEARCH + "?doctype=M5 Perm Ref&txt=&ignore_user_permissions=0&reference_doctype=M5 Search Doc&link_fieldname=other_ref", "expect": 200},
+ {"step": "q5a-sl-bad-page-length", "site": "X", "user": "admin", "method": "GET", "path": SEARCH + "?doctype=M5 Search Doc&txt=&page_length=abc", "expect": 417},
+ {"step": "q5a-sl-user", "site": "X", "user": "clerk", "method": "GET", "path": SEARCH + "?doctype=User&txt=m5", "expect": 200},             # user_query (frappe:frappe/hooks.py:219)
+ {"step": "q5a-sl-image", "site": "X", "user": "admin", "method": "POST", "path": SEARCH, "body": {"doctype": "M5 Search Doc", "txt": "al", "include_image": 1, "page_length": "5", "start": "0"}, "expect": 200},
+ {"step": "q5a-sl-missing-doctype", "site": "X", "user": "admin", "method": "GET", "path": SEARCH + "?doctype=Nope&txt=a", "expect": 404},   # DoesNotExistError from get_meta: compare status
+ {"step": "q5a-sl-crm-contact", "site": "X", "user": "admin", "method": "POST", "path": SEARCH, "body": {"txt": "", "doctype": "Contact"}, "expect": 200},  # crm:frontend/src/pages/Deal.vue:620
+ # reportview.get (hrms:frontend/src/components/ListView.vue:218-224, 357-370: POST, 4-element filters, docstatus "!=" "2")
+ {"step": "q5a-get-hrms-form", "site": "X", "user": "clerk", "method": "POST", "path": GET, "body": {"doctype": "M5 Search Doc", "fields": ["name", "label_text", "_assign"], "order_by": "`tabM5 Search Doc`.modified desc",
+   "page_length": 50, "start": 0, "filters": [["M5 Search Doc", "docstatus", "!=", "2"], ["M5 Search Doc", "enabled", "=", 1]]}, "expect": 200},   # keys/values/user_info, user_info for m5-clerk only (nobody@ missing)
+ {"step": "q5a-get-empty", "site": "X", "user": "admin", "method": "POST", "path": GET, "body": {"doctype": "M5 Search Doc", "fields": ["name"], "filters": [["M5 Search Doc", "name", "=", "zz"]]}, "expect": 200},   # message == [] (compress returns data, :374-375)
+ {"step": "q5a-get-json-strings", "site": "X", "user": "admin", "method": "GET", "path": GET + '?doctype=M5 Search Doc&fields=["name","amount"]&filters={"enabled":1}&start=1&page_length=2&order_by=name asc', "expect": 200},
+ {"step": "q5a-get-disallowed", "site": "X", "user": "clerk", "method": "POST", "path": GET, "body": {"doctype": "M5 Search Doc", "fields": ["name", "ref"], "ignore_permissions": 1, "user": "Administrator", "view": "Report", "join": "x", "cmd": "y"}, "expect": 417},   # stripped (:315-318); ref-c row absent
+ {"step": "q5a-get-report-hide", "site": "X", "user": "admin", "method": "POST", "path": GET, "body": {"doctype": "M5 Search Doc", "fields": ["name", "hidden_rep"], "view": "Report"}, "expect": 200},   # view stripped first: hidden_rep KEPT
+ {"step": "q5a-get-permlevel", "site": "X", "user": "clerk", "method": "POST", "path": GET, "body": {"doctype": "M5 Search Doc", "fields": ["name", "secret"]}, "expect": 200},   # secret removed silently
+ {"step": "q5a-get-wildcard", "site": "X", "user": "clerk", "method": "POST", "path": GET, "body": {"doctype": "M5 Search Doc", "fields": "*", "page_length": 1, "order_by": "name asc"}, "expect": 200},
+ {"step": "q5a-get-invalid-field", "site": "X", "user": "admin", "method": "POST", "path": GET, "body": {"doctype": "M5 Search Doc", "fields": ["nope"]}, "expect": 417},   # "Field not permitted in query: nope"
+ {"step": "q5a-get-indexerror", "site": "X", "user": "admin", "method": "POST", "path": GET, "body": {"doctype": "M5 Search Doc", "fields": ["now()"]}, "expect": 500},
+ {"step": "q5a-get-aggregate", "site": "X", "user": "admin", "method": "POST", "path": GET, "body": {"doctype": "M5 Search Doc", "fields": ["kind"], "group_by": "kind", "aggregate_function": "count", "aggregate_on_doctype": "M5 Search Doc", "aggregate_on_field": "name", "order_by": "kind asc"}, "expect": 200},
+ {"step": "q5a-get-comment-count", "site": "X", "user": "admin", "method": "POST", "path": GET, "body": {"doctype": "M5 Search Doc", "fields": ["name"], "with_comment_count": 1, "filters": {"name": "s-alpha"}}, "expect": 200},
+ {"step": "q5a-get-link-titles", "site": "X", "user": "admin", "method": "POST", "path": GET, "body": {"doctype": "User", "fields": ["name", "language"], "filters": {"name": "Administrator"}, "with_link_titles": 1}, "expect": 200},   # top-level _link_titles {"Language::en": ...}
+ {"step": "q5a-get-total-row", "site": "X", "user": "admin", "method": "POST", "path": GET, "body": {"doctype": "M5 Search Doc", "fields": ["name", "amount"], "add_total_row": 1, "order_by": "name asc"}, "expect": 500},   # needs query_report.add_total_row
+ {"step": "q5a-get-guest", "site": "X", "user": "guest", "method": "POST", "path": GET, "body": {"doctype": "M5 Search Doc"}, "expect": 403},
+ {"step": "q5a-get-user-settings", "site": "X", "user": "clerk", "method": "POST", "path": GET, "body": {"doctype": "M5 Note", "fields": ["name"], "user_settings": "{\"x\": 1}"}, "expect": 200},   # _user_settings field written on cold, never updated
+ {"step": "q5a-get-y-tenant", "site": "Y", "user": "admin", "method": "GET", "path": GET + "?doctype=M5 Search Doc&fields=[\"name\"]", "expect": 200},   # Y has no rows: [] ; tenant isolation of the lru/meta caches
+ # frappe.client.get_list and /api/resource (frappe:frappe/api/v1.py:10-30)
+ {"step": "q5a-client-get-list", "site": "X", "user": "clerk", "method": "POST", "path": "/api/method/frappe.client.get_list", "body": {"doctype": "M5 Search Doc", "fields": ["name", "ref"], "limit_page_length": 0}, "expect": 200},
+ {"step": "q5a-client-get-list-get", "site": "X", "user": "admin", "method": "GET", "path": "/api/method/frappe.client.get_list?doctype=M5 Search Doc&as_dict=0&limit_page_length=2", "expect": 200},   # as_dict "0" through whitelist type coercion: compare shape
+ {"step": "q5a-resource-list", "site": "X", "user": "clerk", "method": "GET", "path": "/api/resource/M5 Search Doc?fields=[\"name\",\"secret\"]&limit=2", "expect": 200},
+ {"step": "q5a-client-get-list-expand", "site": "X", "user": "admin", "method": "POST", "path": "/api/method/frappe.client.get_list", "body": {"doctype": "M5 Search Doc", "fields": ["name", "party"], "expand": ["party"], "filters": {"name": "s-alpha"}}, "expect": 200},
+ # calendar.get_events (erpnext task_calendar.js:22 etc.)
+ {"step": "q5a-get-events", "site": "X", "user": "clerk", "method": "GET", "path": "/api/method/frappe.desk.calendar.get_events?doctype=M5 Search Doc&start=2026-11-30&end=2026-12-31&field_map={\"start\":\"starts_on\",\"end\":\"ends_on\",\"title\":\"label_text\"}", "expect": 200},
+ {"step": "q5a-get-events-bad-field", "site": "X", "user": "admin", "method": "POST", "path": "/api/method/frappe.desk.calendar.get_events", "body": {"doctype": "M5 Search Doc", "start": "2026-11-30", "end": "2026-12-31", "field_map": "{\"start\":\"nope\",\"end\":\"ends_on\"}"}, "expect": 417},
+ # notifications
+ {"step": "q5a-get-notifications", "site": "X", "user": "clerk", "method": "GET", "path": "/api/method/frappe.desk.notifications.get_notifications", "expect": 200},   # needs setup complete on m5a/m5b (fixture) and event.get_events
+ {"step": "q5a-get-notifications-guest", "site": "X", "user": "guest", "method": "GET", "path": "/api/method/frappe.desk.notifications.get_notifications", "expect": 403},
+]
+
+# Calls whose answer goes through a path RFrappe has not built (a 5xx response's Error Log
+# snapshot, a web page, /api/v2, RPC through the body's cmd, with_link_titles, expand, argument
+# type coercion): run last, so the connection a failed RFrappe response leaves open until its
+# worker collects it does not show in the calls after it. Each is a recorded deviation
+# (docs/catalog/batch-5a-deviations.txt): its differences and checks are printed, not counted.
+KNOWN_5A = {
+	"arc03-500": "deviation 25: a 5xx response (Error Log snapshot) not built; ARC-03 checked",
+	"q5a-sl-v2": "deviation 25: /api/v2 not built",
+	"q5a-sl-404-page": "deviation 11: respond_as_web_page over HTTP, the open question",
+	"q5a-get-disallowed": "deviation 25: RPC through form_dict.cmd not built",
+	"q5a-get-indexerror": "deviation 25: a 5xx response (Error Log snapshot) not built",
+	"q5a-get-link-titles": "deviation 5: with_link_titles not built",
+	"q5a-get-total-row": "deviation 4 and 25: stock's TypeError, as a 5xx response",
+	"q5a-client-get-list-expand": "deviation 6: expand not built",
+	}
+CALLS_5A = [c for c in CALLS_5A if c["step"] not in KNOWN_5A] + [c for c in CALLS_5A if c["step"] in KNOWN_5A]

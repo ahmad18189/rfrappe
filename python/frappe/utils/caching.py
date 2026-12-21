@@ -1,7 +1,8 @@
 """`request_cache` (frappe:frappe/utils/caching.py:17-75): a function's result kept for the rest of
 the current request, in `frappe.local.request_cache`; `site_cache` (:78-182): per site, for the
 life of the process. Both are decorators, which stay in Python (D8). `redis_cache` (:170-224)
-needs `frappe.cache`, the Redis wrapper, which is not built yet, so it is not here."""
+needs `frappe.cache`, the Redis wrapper, which is not built yet, so it is not here. `http_cache`
+(:212-252) sets the response's Cache-Control header."""
 
 import time
 from collections import defaultdict
@@ -94,3 +95,37 @@ def site_cache(ttl=None, maxsize=None):
 		return time_cache_wrapper(ttl)
 
 	return time_cache_wrapper
+
+
+def http_cache(*, public: bool = False, max_age: int | None = None, stale_while_revalidate: int | None = None):
+	"""frappe:frappe/utils/caching.py:212-252: a decorator, which stays in Python (D8). The
+	header goes out through `frappe.local.response_headers`, which RFrappe's response carries."""
+	from types import NoneType
+
+	assert isinstance(stale_while_revalidate, int | NoneType)
+	assert isinstance(max_age, int | NoneType)
+
+	cache_headers = []
+	if public:
+		cache_headers.append("public")
+	else:
+		cache_headers.append("private")
+	if max_age is not None:
+		cache_headers.append(f"max-age={max_age}")
+	if stale_while_revalidate is not None:
+		cache_headers.append(f"stale-while-revalidate={stale_while_revalidate}")
+	cache_headers = ",".join(cache_headers)
+
+	def outer(func):
+		qualified_name = f"{func.__module__}.{func.__name__}"
+
+		@wraps(func)
+		def inner(*args, **kwargs):
+			ret = func(*args, **kwargs)
+			if frappe.request and frappe.request.method == "GET" and qualified_name in frappe.request.path:
+				frappe.local.response_headers.set("Cache-Control", cache_headers)
+			return ret
+
+		return inner
+
+	return outer

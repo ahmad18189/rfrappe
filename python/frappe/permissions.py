@@ -2,8 +2,8 @@
 
 Every function body is one call into `frappe._core`; app `has_permission` hooks are called from
 Rust as stock calls them. The writers (add_permission, reset_perms, update_permission_property,
-add_user_permission, ...) and get_doctypes_with_read are not built and not defined, so a caller
-fails with AttributeError and tools/bot03-walk keeps them unresolved.
+add_user_permission, ...) are not built and not defined, so a caller fails with AttributeError and
+tools/bot03-walk keeps them unresolved. get_doctypes_with_read is Rust's (batch 5a).
 """
 
 import frappe
@@ -83,6 +83,11 @@ def has_user_permission(doc, user=None, debug=False, *, ptype=None):
 def has_controller_permissions(doc, ptype, user=None, debug=False) -> bool:
 	"""frappe:frappe/permissions.py:483-500."""
 	return _core.perm_has_controller_permissions(doc, ptype, user, debug)
+
+
+def get_doctypes_with_read(user: str | None = None):
+	"""frappe:frappe/permissions.py:503-504."""
+	return _core.perm_get_doctypes_with_read(user)
 
 
 def get_valid_perms(doctype=None, user=None, roles=None):

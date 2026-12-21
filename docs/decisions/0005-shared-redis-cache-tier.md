@@ -284,3 +284,92 @@ deletes counts only; RFrappe does not build it.
 Compared: tools/db-diff --corpus docs4b_corpus, "qa4b notification_config clears counts on save"
 and "qa4b notification_config warm hash" (the hash read back with a plain Redis client, qa_m5's
 notification_config hook merged in), and every save in every corpus.
+
+## Amendment, 2026-12-21 (BOT-03 batch 5a: notification counts, user_doc, domains)
+
+RFrappe now reads and writes four more of stock's shared keys, with stock's names, value types,
+pickle protocol 5 and no TTL. Each value passes the plain-data check of item 1, except `user_doc`
+(below).
+
+- `notification_count:{group}` (hash, one per DocType or module of `for_doctype`/`for_module`):
+  field the session user, value an `int` (a count) or what the configured function returned.
+  Stock: `get_notifications` reads it (frappe:frappe/desk/notifications.py:37-45, `hget` with no
+  generator) and `get_notifications_for_doctypes` writes it (:51-84, `hset`). RFrappe:
+  crates/frappe-py/src/desk_user.rs `notifications_get_notifications` / `notifications_for_doctypes`,
+  through cache.rs `hget`/`hset` (local tier `frappe.local.cache`, then Redis).
+- `user_doc` (hash): field the user, value `frappe.get_doc("User", name).as_dict()` (a
+  `frappe._dict` with `datetime` values and the child rows as `frappe._dict`s), or `None` when
+  the User does not exist. Stock: `UserPermissions.setup_user` (frappe:frappe/utils/user.py:
+  49-66), `hget` with a generator, reached by every `frappe.get_user()`. RFrappe: desk_user.rs
+  `user_perms_init`, through cache.rs `hget` with the same generator (the same statements on a
+  miss: the User row, its child tables, and `active_sessions`, the Sessions read, user.py:160-195).
+  The value is stock's own pickle of a `frappe._dict`, as 4a's document cache is (amendment,
+  batch 4a): not plain data, read and written with stock's classes on both sides.
+- `active_domains` (plain key): a `list` of `str` (the Has Domain rows of Domain Settings, then
+  ""). Stock: `get_active_domains` (frappe:frappe/core/doctype/domain_settings/domain_settings.py:
+  76-91), `frappe.cache.get_value` with a generator. RFrappe: desk_user.rs
+  `domain_settings_get_active_domains`, cache.rs `get_value_or`.
+- `active_modules` (plain key): a `list` of `str`. Stock: `get_active_modules` (:94-105).
+  RFrappe: desk_user.rs `domain_settings_get_active_modules`, cache.rs `get_value_or`.
+
+Stock paths that delete them, and RFrappe's:
+1. `clear_notifications(user)` (frappe:frappe/desk/notifications.py:139-154): `hdel_names` of
+   every `notification_count:{group}` for the user, or `delete_value` of them all. RFrappe:
+   desk_user.rs `notifications_clear_notifications`, cache.rs `hdel_names` / `delete_values`,
+   compared ("qa5a clear_notifications *").
+2. `delete_notification_count_for(doctype)` from `clear_doctype_notifications` (:161-176), on every
+   save of a DocType in `for_doctype`: RFrappe notifications.rs, as in batch 4b.
+3. `clear_user_cache(user)` (frappe:frappe/cache_manager.py:92-106): `clear_notifications(user)`,
+   then `hdel_names(user_cache_keys, user)` with `user_doc` among them (:59-79); without a user
+   `delete_key(user_cache_keys)` and `clear_global_cache` (`global_cache_keys`, :23-57, with
+   `active_domains` and `active_modules`). Stock reaches it from User `on_update`, `on_trash` and
+   rename, session login and logout, and role changes. RFrappe: the User controller's save, delete
+   and rename raise NotImplementedError (python/frappe/core/doctype/user/user.py), sessions are
+   batch 3's (no `clear_user_cache` on login is built: the login route is not built), and
+   `frappe.clear_cache(user=)` raises NotImplementedError; so no delete is missed, each path that
+   would need one fails visibly.
+4. Domain Settings `on_update` (domain_settings.py:32-41) calls `frappe.clear_cache()`. RFrappe:
+   the controller is not built (getting it raises NotImplementedError), so the save fails.
+5. The whole-site `frappe.clear_cache()` (cache_manager.py:297-339): RFrappe's cache.rs
+   `clear_site_cache` deletes every key of the site but the persistent ones, so these four too.
+6. A database restore and an asset build (flushall of the site's keys), as above.
+7. `frappe.sessions.clear` (frappe:frappe/sessions.py:43-48, whitelisted): `clear_user_cache` of
+   the session user. RFrappe: frappe.sessions is not built (no module; the route is not in
+   serve.rs BUILT_METHODS, so the call fails visibly).
+8. DocType `on_update` (frappe:frappe/core/doctype/doctype/doctype.py:603, with
+   `delete_notification_count_for`, `frappe.clear_cache(doctype=)` and `clear_user_cache`):
+   RFrappe has no DocType controller module (saving a DocType is not built) and
+   `frappe.clear_cache(doctype=)` raises NotImplementedError.
+9. `clear_permissions_cache(doctype)` (doctype.py:1961-1967: `frappe.clear_cache(doctype=)`,
+   `delete_notification_count_for`, `clear_user_cache()`), from the permission manager
+   (frappe:frappe/core/page/permission_manager/permission_manager.py:182, `reset`, and its other
+   writers): the permission manager is not built, and `frappe.clear_cache(doctype=)` raises.
+10. `frappe.defaults._clear_cache(parent)` (frappe:frappe/defaults.py:276-279), on every default
+    set or cleared: `frappe.clear_cache(user=)`. RFrappe: frappe.defaults is not built (no
+    module), and `frappe.clear_cache(user=)` raises NotImplementedError.
+11. Login (frappe:frappe/auth.py:159, `frappe.clear_cache(user=self.user)`): the login route is
+    not built (serve.rs, "login (/api/method/login)").
+12. Website Settings, Website Script and Portal Settings saves (frappe:frappe/website/doctype/
+    website_settings/website_settings.py:147, website_script/website_script.py:24,
+    portal_settings/portal_settings.py:78, `frappe.clear_cache(user="Guest")`): RFrappe has no
+    frappe.website package, so their controllers are not built and `frappe.clear_cache(user=)`
+    raises in any case.
+13. Migrate (frappe:frappe/migrate.py:106, `clear_notifications()` after the schema update):
+    RFrappe has no frappe.migrate (rbench's migrate is not built on an RFrappe site);
+    `clear_notifications` itself is built (path 1).
+14. Built with this amendment's QA review: `delete_notification_count_for(doctype)`
+    (notifications.py:161-162, `delete_key`, both tiers) and `clear_notification_config(user)`
+    (:157-158, `hdel`) as callable names, through cache.rs `delete_value` and `hdel_names`
+    ("b5a notifications helpers").
+
+`_user_settings` (batch 4b) gains readers: `reportview.execute` and `frappe.client.get_list` with
+`save_user_settings` (stock's reportview uses the qb DatabaseQuery, frappe:frappe/desk/
+reportview.py:19, and its `save_user_settings` tail with `_save_user_settings`, frappe:frappe/
+model/qb_query.py:239-306, through engine.rs `save_user_settings_of`), the same fields and
+swallowed errors.
+
+Compared: tools/db-diff --corpus desk5a_corpus, the cases "qa5a clear_notifications *",
+"qa5a get_notifications *", "qa5a notification_count cross read" (the hash read back with a plain
+Redis client and a count written by a plain client read by RFrappe), "b5a user_doc written by
+get_user", "qa5a get_can_read A C G" (active_domains, active_modules) and "qa5a execute
+save_user_settings", cold and warm (evidence/bot03-5a/db-diff-desk5a_corpus.txt).

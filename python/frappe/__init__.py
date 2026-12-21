@@ -6,6 +6,7 @@ yet, and fails visibly when used. Importing this module opens no connection and 
 thread, so it is safe to preload before fork.
 """
 
+import functools
 import importlib
 import json
 import os
@@ -802,7 +803,7 @@ def msgprint(
 	allow_dangerous_html=False,
 ):
 	"""frappe:frappe/utils/messages.py:11-131. The message is sanitised by `clean_html` (nh3, as
-	stock); realtime publishing is not built."""
+	stock); `realtime=True` publishes it as the `msgprint` event instead of logging it."""
 	import inspect
 	from collections.abc import Sequence
 
@@ -848,8 +849,6 @@ def msgprint(
 			else:
 				terminal_msg = _strip_html_tags(msg)
 		print(f"Message: {terminal_msg}")
-	if realtime:
-		raise NotImplementedError("msgprint(realtime=True) is not built in RFrappe yet")
 	out.title = title or _("Message", context="Default title of the message dialog")
 	if not indicator and raise_exception:
 		indicator = "red"
@@ -866,7 +865,10 @@ def msgprint(
 		out.primary_action = primary_action
 	if wide:
 		out.wide = wide
-	local.message_log.append(out)
+	if realtime:
+		publish_realtime(event="msgprint", message=out)
+	else:
+		local.message_log.append(out)
 	_raise_exception()
 
 
@@ -978,10 +980,28 @@ xss_safe_methods = set()
 allowed_http_methods_for_whitelisted_func = {}
 
 
+def _in_request_or_test():
+	"""frappe:frappe/__init__.py:428-435."""
+	return getattr(local, "request", None) or in_test
+
+
+@functools.lru_cache
+def _get_cached_signature_params(fn):
+	"""frappe:frappe/__init__.py:1172-1187."""
+	import inspect
+
+	signature = inspect.signature(fn)
+	variable_kwargs_exist = any(
+		parameter.kind == inspect.Parameter.VAR_KEYWORD for parameter in signature.parameters.values()
+	)
+	return dict(signature.parameters), variable_kwargs_exist
+
+
 def whitelist(allow_guest=False, xss_safe=False, methods=None, rate_limit=None):
 	"""Register a function as callable over HTTP (frappe:frappe/__init__.py:438-490). The sets are
-	the registry Rust checks (`is_whitelisted`, `is_valid_http_method`). Argument type validation
-	(`validate_argument_types`) is not built: arguments reach the function as sent."""
+	the registry Rust checks (`is_whitelisted`, `is_valid_http_method`). The registered function
+	is stock's `validate_argument_types` wrapper, applied in a request or a test
+	(frappe.utils.typing_validations, Rust)."""
 	if rate_limit is not None:
 		raise TypeError(
 			"Use the @rate_limit(...) decorator to rate limit a method; "
@@ -997,6 +1017,11 @@ def whitelist(allow_guest=False, xss_safe=False, methods=None, rate_limit=None):
 		methods = (*methods, "QUERY")
 
 	def innerfn(fn):
+		from frappe.utils.typing_validations import validate_argument_types
+
+		# validate argument types if request is present or in test context
+		fn = validate_argument_types(fn, apply_condition=_in_request_or_test)
+
 		whitelisted.add(fn)
 		allowed_http_methods_for_whitelisted_func[fn] = methods
 		if allow_guest:
@@ -1061,8 +1086,8 @@ def override_whitelisted_method(original_method: str) -> str:
 @whitelist(methods=["POST", "PUT"])
 def rename_doc(
 	doctype: str,
-	old,
-	new,
+	old: str | int,
+	new: str | int,
 	force: bool = False,
 	merge: bool = False,
 	*,
@@ -1096,3 +1121,130 @@ def publish_realtime(
 	"""frappe:frappe/realtime/__init__.py:30-90, in Rust: the payload goes to the bench's
 	`redis_queue` channel `events`, as stock's `emit_via_redis`."""
 	return _core.realtime_publish(event, message, room, user, doctype, docname, task_id, bool(after_commit))
+
+
+# ---- BOT-03 batch 5a ------------------------------------------------------------------------------
+
+
+def get_user():
+	"""frappe:frappe/__init__.py:397-402."""
+	from frappe.utils.user import UserPermissions
+
+	if not local.user_perms:
+		local.user_perms = UserPermissions(local.session.user)
+	return local.user_perms
+
+
+def read_only():
+	"""frappe:frappe/__init__.py:514-539: a decorator, which stays in Python (D8)."""
+	import functools
+
+	def innfn(fn):
+		@functools.wraps(fn)
+		def wrapper_fn(*args, **kwargs):
+			# frappe.read_only could be called from nested functions, in such cases don't swap the
+			# connection again.
+			switched_connection = False
+			if conf.read_from_replica:
+				switched_connection = connect_replica()
+
+			try:
+				retval = fn(*args, **get_newargs(fn, kwargs))
+			finally:
+				if switched_connection and hasattr(local, "primary_db"):
+					local.db.close()
+					local.db = local.primary_db
+
+			return retval
+
+		wrapper_fn.read_only = True
+		return wrapper_fn
+
+	return innfn
+
+
+def respond_as_web_page(
+	title,
+	html,
+	success=None,
+	http_status_code=None,
+	context=None,
+	indicator_color=None,
+	primary_action="/",
+	primary_label=None,
+	fullpage=False,
+	width=None,
+	template="message",
+):
+	"""frappe:frappe/__init__.py:1278-1333, in Rust: the response state. Rendering a response of
+	type "page" over HTTP is not built (the response builder fails visibly)."""
+	return _core.respond_as_web_page(
+		title,
+		html,
+		success,
+		http_status_code,
+		context,
+		indicator_color,
+		primary_action,
+		primary_label,
+		fullpage,
+		width,
+		template,
+	)
+
+
+loggers: dict = {}
+log_level: int | None = None
+
+
+def logger(module=None, with_more_info=False, allow_site=True, filter=None, max_size=100_000, file_count=20):
+	"""frappe:frappe/__init__.py:1501-1514."""
+	from frappe.utils.logger import get_logger
+
+	return get_logger(
+		module=module,
+		with_more_info=with_more_info,
+		allow_site=allow_site,
+		filter=filter,
+		max_size=max_size,
+		file_count=file_count,
+	)
+
+
+def only_for(roles, message=False):
+	"""frappe:frappe/__init__.py:569-592, in Rust."""
+	return _core.only_for(roles, message)
+
+
+def get_active_domains():
+	"""frappe:frappe/__init__.py:1554-1557."""
+	from frappe.core.doctype.domain_settings.domain_settings import get_active_domains
+
+	return get_active_domains()
+
+
+@request_cache
+def is_setup_complete():
+	"""frappe:frappe/__init__.py:1560-1575, in Rust; the request cache stays here."""
+	return _core.is_setup_complete()
+
+
+def validate_and_sanitize_search_inputs(fn):
+	"""frappe:frappe/__init__.py:1583-1598: a decorator, which stays in Python (D8)."""
+	import functools
+
+	@functools.wraps(fn)
+	def wrapper(*args, **kwargs):
+		from frappe.desk.search import sanitize_searchfield
+
+		kwargs.update(dict(zip(fn.__code__.co_varnames, args, strict=False)))
+		sanitize_searchfield(kwargs["searchfield"])
+		kwargs["start"] = cint(kwargs["start"])
+		kwargs["page_len"] = cint(kwargs["page_len"])
+
+		if kwargs["doctype"] and not db.exists("DocType", kwargs["doctype"]):
+			return []
+
+		return fn(**kwargs)
+
+	return wrapper

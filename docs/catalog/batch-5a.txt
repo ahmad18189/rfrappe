@@ -1,0 +1,108 @@
+BOT-03 batch 5a (desk: query helpers and notification counts): the names resolved, with stock's
+source, RFrappe's home and how each was compared. Pair C only (SRS p.3): stock Frappe 16.66.0 on
+m5a.localhost, RFrappe on m5b.localhost (m5c/m5d as the second tenant of p3-serve), bench
+/benches/m5/b, fixture tools/m5-fixture (qa_m5 with M5 Search Doc and M5 Search Item, the rows
+of tools/perm_fixture.py qa5a_fixture, qa_m5/search.py, qa_m5's standard_queries and
+override_whitelisted_methods hooks, and flag-driven modes of its notification_config, all added
+in this batch from QA's list).
+
+Compared by: desk5a = tools/db-diff --corpus desk5a_corpus (tools/desk5a_corpus.py): QA's 114
+cases (internal QA list of 2026-12-21, labels "qa5a ") and 8 of the builder ("b5a "), 10 of
+them run again warm straight after their cold run ("[warm]"), 132 in all, in a cold and a warm
+pass, as Administrator, m5-clerk@example.com and Guest; typed values recursively, exception class
+and args, message log, Redis state (rstate, rq_lengths), and every statement by full text
+(cases that write, desk5a_corpus.LIFECYCLE: writes, locking reads and transaction control);
+p3 = tools/p3-serve with QA's 35 route calls (p3_scenario.CALLS_5A): status, normalised body,
+headers (Content-Type, Cache-Control, Set-Cookie), rows and each call's writes, with gunicorn
+and the ARC-03 probes; walk = tools/bot03-walk resolves it. Stock lines are
+frappe:frappe/<path>:<lines> at the pinned commit (baseline.json).
+Result: see the end of this file. A name is counted only through cases that are the same.
+
+Imports (tools/bot03-walk imports 478 -> 495 of 805; 17 names):
+
+name | stock | RFrappe | compared
+frappe.desk.reportview.execute | desk/reportview.py:124-125 (-> frappe.get_list, DatabaseQuery.execute with save_user_settings, model/qb_query.py:239-245, 270-306) | python/frappe/desk/reportview.py -> crates/frappe-py/src/desk.rs reportview_execute, engine.rs save_user_settings_of | desk5a "qa5a execute *"
+frappe.desk.reportview.get_filters_cond | desk/reportview.py:1035-1079 | desk.rs get_filters_cond (Engine.get_query with stock's explicit ignore_permissions=None, query.py:297) | desk5a "qa5a gfc *"
+frappe.desk.reportview.delete_bulk | desk/reportview.py:819-859 | desk.rs reportview_delete_bulk (deviations 13, 17) | desk5a "qa5a delete_bulk *" (lifecycle; realtime progress and msgprint events)
+frappe.desk.calendar.get_event_conditions | desk/calendar.py:24-31 | desk.rs calendar_get_event_conditions | desk5a "qa5a gec *"
+frappe.desk.treeview.make_tree_args | desk/treeview.py:81-96 | desk.rs treeview_make_tree_args | desk5a "qa5a make_tree_args *"
+frappe.desk.search.get_std_fields_list | desk/search.py:482-497 | crates/frappe-py/src/desk_search.rs search_get_std_fields_list | desk5a "qa5a get_std_fields_list *"
+frappe.desk.search.search_widget | desk/search.py:126-348 | desk_search.rs search_widget (standard_queries, override_whitelisted_methods, translated DocTypes, relevance sort, ignore_user_permissions forms; deviations 11, 14) | desk5a "qa5a sw *"
+frappe.desk.search.search_link | desk/search.py:39-73 (@http_cache max_age 60, swr 300) | python/frappe/desk/search.py -> desk_search.rs search_link, build_for_autosuggest | desk5a "qa5a sl *"; p3 "q5a-sl-*"
+frappe.desk.notifications.get_notifications | desk/notifications.py:20-48, get_notifications_for_doctypes :51-86, for_targets :106-136 | crates/frappe-py/src/desk_user.rs notifications_get_notifications (shared notification_count:{group}, decision 0005 amendment batch 5a) | desk5a "qa5a get_notifications *", "qa5a notification_count cross read"; p3 "q5a-get-notifications*"
+frappe.desk.notifications.clear_notifications | desk/notifications.py:139-154 | desk_user.rs notifications_clear_notifications | desk5a "qa5a clear_notifications *"
+frappe.desk.doctype.dashboard_chart.dashboard_chart.get_result | desk/doctype/dashboard_chart/dashboard_chart.py:306-322 | desk.rs dashboard_chart_get_result (int 0 kept for empty buckets) | desk5a "qa5a get_result *"
+frappe.desk.doctype.event.event.get_events | desk/doctype/event/event.py:342-525 (@http_cache max_age 300, swr 3600) | crates/frappe-py/src/desk_event.rs event_get_events, events_sql (frappe_core::desk) | desk5a "b5a event get_events", "b5a get_things_todo and get_todays_events"
+frappe.client.get_list | client.py:26-75 | python/frappe/client.py -> desk_user.rs client_get_list (deviation 6) | desk5a "qa5a client.get_list *"; p3 "q5a-client-get-list*", "q5a-resource-list"
+frappe.get_active_domains | __init__.py:1554-1557, domain_settings.py:76-91 | desk_user.rs domain_settings_get_active_domains (shared active_domains) | desk5a "qa5a get_can_read A C G"
+frappe.logger | __init__.py:1501-1514, utils/logger.py | python/frappe/__init__.py, python/frappe/utils/logger.py (stock's module, deviation 16) | import only
+frappe.only_for | __init__.py:569-592 | desk_event.rs only_for | desk5a "b5a only_for"
+frappe.validate_and_sanitize_search_inputs | __init__.py:1583-1598 | python/frappe/__init__.py (stock's decorator) | desk5a "qa5a sw query whitelisted", "qa5a sw query Guest"
+
+Routes (3; tools/bot03-walk routes 9 -> 12 of 65): frappe.desk.reportview.get (desk/reportview.py:
+30-46, @read_only | desk.rs reportview_get, compress, get_form_params with clean_params,
+validate_args with sql_metadata.Parser kept in Python where stock calls it | desk5a "qa5a client.get_list
+validate_fields", "qa5a client.get_list group_by aggregate"; p3 "q5a-get-*"),
+frappe.desk.search.search_link (above; p3 "q5a-sl-*", Cache-Control compared), frappe.client.get_list
+(above; p3 "q5a-client-get-list", GET /api/resource/<doctype> lists, frappe:frappe/api/v1.py:10-30,
+built in serve.rs for "q5a-resource-list"). Also built and compared, not walk routes:
+frappe.desk.calendar.get_events (desk/calendar.py:34-77 | desk.rs calendar_get_events | desk5a
+"qa5a get_events *"; p3 "q5a-get-events*"), frappe.desk.reportview.delete_items
+(reportview.py:804-816: more than 10 names enqueue "frappe.desk.reportview.delete_bulk" | desk.rs
+reportview_delete_items | desk5a "b5a delete_items *"); serve.rs BUILT_METHODS lists the 10 Frappe
+methods RFrappe answers over HTTP.
+
+Prerequisites built with this batch and compared through the names above (not walk names):
+frappe.read_only (__init__.py:514-539, drops unknown kwargs through get_newargs; replica off);
+frappe.model.db_query.get_order_by (model/db_query.py:1382-1403; the rest of the module raises);
+frappe.utils.caching.http_cache (utils/caching.py:212-255, stock's decorator, Cache-Control through
+frappe.local.response_headers, which serve.rs merges, serve.rs:1781; "qa5a http_cache *",
+p3 "q5a-sl-get" and "q5a-sl-post"); frappe.get_user and UserPermissions with get_can_read,
+build_permissions and the shared user_doc hash (utils/user.py:22-108 | desk_user.rs); the User
+controller's load and active_sessions, the User child-table controllers, user_query
+(core/doctype/user/user.py:160-199, 1454-1485 | desk_event.rs user_query); frappe.respond_as_web_page
+(the direct-call state, __init__.py:1278-1333 | desk_search.rs; HTTP page: deviation 11);
+frappe.utils.add_user_info (utils/__init__.py:1213-1237); Meta.get_search_fields and get_high_permlevel_fields
+(model/meta.py); desk.form.linked_with.get_parent_doctypes (desk/form/linked_with.py:953-969); share.get_shared_doctypes;
+utils.dateutils.get_dates_from_timegrain; is_setup_complete (request_cache); the permission
+handlers of Event, Communication, Workflow Action, Contact and Address, and
+permissions.get_doctypes_with_read (deviation 9); the save_user_settings branch of
+DatabaseQuery.execute with its swallowed errors (model/qb_query.py:270-306, trap 5); msgprint(realtime=True) as a "msgprint"
+realtime event; sql_metadata 3.0.1 and sqlglot 30.22.0 pinned in python/pyproject.toml
+(frappe:pyproject.toml:84,86).
+
+Built in QA's review and compared through the names above (not walk names): the whitelist's
+argument type validation (frappe:frappe/__init__.py:428-435, 470-477; frappe:frappe/utils/
+typing_validations.py:31-182 | crates/frappe-py/src/typing_validations.rs
+transform_parameter_types, qualified_name, raise_type_error; python/frappe/utils/
+typing_validations.py keeps pydantic's TypeAdapter, pydantic 2.12.5 pinned as
+frappe:pyproject.toml:68 | desk5a "req *", 17 cases over every whitelisted function RFrappe
+defines, 4a/4b's frappe.client, rename, mapper, user_settings and workflow routes among them;
+p3 "q5a-sl-iup-string", "q5a-sl-bad-page-length", "q5a-client-get-list-get"), with stock's
+annotations restored on those functions; frappe._get_cached_signature_params
+(__init__.py:1172-1187); notifications get_filters_for, delete_notification_count_for,
+clear_notification_config, get_notification_info (desk/notifications.py:157-162, 179-202,
+234-238 | notifications.rs | desk5a "b5a notifications helpers"); search.get_order_by imported
+as stock (search.py:14 | "qa5a sl module identity"); System Settings loaded as stock's Document
+(deviation 15); delete_doc's is_virtual from the meta (deviation 19); the refused 500's rollback
+and connection close (deviation 25, p3 "arc03-500").
+
+Result (evidence/bot03-5a, 2026-12-21, after QA's review):
+- desk5a: 150 cases in each pass (QA's 114, the builder's 9, the 17 request-mode "req *" cases,
+  10 run again warm); cold 145 the same, warm 145 the same (290 of 300), 0 harness errors, 0
+  NotImplementedError. The 5 that differ in each pass are module-surface cases listing stock
+  names not built here: "qa5a dashboard_chart module import", "qa5a client.get_list expand",
+  "qa5a db_query module surface", "qa5a utils.user module surface" and "qa5a notifications
+  module import" (enqueue_create_notification, get_title; deviations 1, 2, 3, 6, 7). Every name
+  above is counted through cases that are the same.
+- p3: 70 calls the same; 21 counted differences or failed checks: the 8 known calls
+  (deviations 4, 5, 6, 11, 25, "arc03-500" among them) and 13 failed checks on them (status, no
+  X-QA-Pid on gunicorn's own 500). No ARC check fails: on every 500, Threads_connected is back
+  at baseline and the Guest probes on every live worker are clean. QA's delete_bulk enqueue
+  call over HTTP is left out (deviation 23).
+- Not regressed: db_corpus 364/364, docs_corpus 276/276, docs4b_corpus 420/454 (the 34 known
+  NotImplementedError of batch 4b), query-diff 498/498, utils-diff 4,408/4,408, m5-lifecycle
+  33/33, meta-invalidation 3/3, cache-0005 all but arc06 (known), proto-test 42 passed.
+- Walk: imports 805 required, 310 unresolved (495 resolved); routes 65 required, 53
+  unresolved (12 resolved; each of the 12 is compared with string arguments in a request);
+  BOT-03 still fails.

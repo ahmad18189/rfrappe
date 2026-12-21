@@ -1,8 +1,12 @@
 """frappe:frappe/database/schema.py: column names and definitions. The table sync (`DBTable`,
 `DbColumn`, schema.py:23-398) is not built yet."""
 
+import re
+
 import frappe
 from frappe import _core
+
+SPECIAL_CHAR_PATTERN = re.compile(r"[\W]", flags=re.UNICODE)  # schema.py:9
 
 CONFIGURABLE_DECIMAL_TYPES = ("Currency", "Float", "Percent")
 DEFAULT_DECIMAL_LENGTH = 21

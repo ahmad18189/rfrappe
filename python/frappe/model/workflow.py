@@ -2,8 +2,16 @@
 (`rust:workflow`). Transition conditions and expression values (`frappe.safe_eval`), transition
 tasks, background submission, bulk approval and emails are not built and fail visibly."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 import frappe
 from frappe import _core
+
+if TYPE_CHECKING:
+	from frappe.model.document import Document
+	from frappe.workflow.doctype.workflow.workflow import Workflow
 
 
 class WorkflowStateError(frappe.ValidationError):
@@ -24,13 +32,15 @@ def get_workflow_name(doctype):
 
 
 @frappe.whitelist()
-def get_transitions(doc, workflow=None, raise_exception: bool = False):
+def get_transitions(
+	doc: Document | str | dict, workflow: Workflow | None = None, raise_exception: bool = False
+) -> list[dict]:
 	"""workflow.py:44-78."""
 	return _core.workflow_get_transitions(doc, workflow, bool(raise_exception))
 
 
 @frappe.whitelist()
-def apply_workflow(doc, action: str):
+def apply_workflow(doc: Document | str | dict, action: str):
 	"""workflow.py:119-122."""
 	return _core.workflow_apply_workflow(doc, action)
 

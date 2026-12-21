@@ -32,6 +32,19 @@ dependencies = [
 	# Frappe's PyPika fork at the reference's commit (frappe:pyproject.toml:28): the renderer of
 	# frappe.qb (decision 0006).
 	"PyPika @ git+https://github.com/frappe/pypika@7ef6e40215d46cd531e8c4e58650b84c11abbd04",
+	# frappe:pyproject.toml:84,86: the SQL parser `frappe.desk.reportview.extract_fieldnames` calls
+	# (reportview.py:278-294), at the versions the reference bench runs (sql_metadata 3.0.1
+	# requires sqlglot 30.22.0).
+	"sql_metadata==3.0.1",
+	"sqlglot==30.22.0",
+	# The whitelist's argument type validation (frappe:frappe/utils/typing_validations.py)
+	# validates with pydantic's TypeAdapter (frappe:pyproject.toml:68), at the reference
+	# bench's versions.
+	"pydantic==2.12.5",
+	"pydantic-core==2.41.5",
+	"typing-extensions==4.16.0",
+	"annotated-types==0.8.0",
+	"typing-inspection==0.4.5",
 ]
 
 [tool.maturin]

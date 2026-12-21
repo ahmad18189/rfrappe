@@ -3,6 +3,7 @@ these are stock's signatures and whitelisting."""
 
 import frappe
 from frappe import _core
+from frappe.model.document import Document
 
 
 @frappe.whitelist()
@@ -12,7 +13,7 @@ def make_mapped_doc(method: str, source_name: str, selected_children: str | None
 
 
 @frappe.whitelist()
-def map_docs(method: str, source_names: str, target_doc, args: str | None = None):
+def map_docs(method: str, source_names: str, target_doc: Document | dict | str, args: str | None = None):
 	"""mapper.py:36-52."""
 	return _core.mapper_map_docs(method, source_names, target_doc, args)
 

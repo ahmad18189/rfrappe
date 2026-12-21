@@ -1,0 +1,169 @@
+{
+ "actions": [],
+ "autoname": "field:code",
+ "creation": "2026-12-21 12:00:00.000000",
+ "custom": 0,
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "code",
+  "label_text",
+  "city",
+  "kind",
+  "notes",
+  "enabled",
+  "amount",
+  "secret",
+  "hidden_rep",
+  "image",
+  "colour",
+  "starts_on",
+  "ends_on",
+  "ref",
+  "other_ref",
+  "ro_ref",
+  "party",
+  "lines"
+ ],
+ "fields": [
+  {
+   "fieldname": "code",
+   "fieldtype": "Data",
+   "label": "Code"
+  },
+  {
+   "fieldname": "label_text",
+   "fieldtype": "Data",
+   "label": "Label Text"
+  },
+  {
+   "fieldname": "city",
+   "fieldtype": "Data",
+   "label": "City"
+  },
+  {
+   "fieldname": "kind",
+   "fieldtype": "Select",
+   "label": "Kind",
+   "options": "A\nB"
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Notes"
+  },
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled"
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Int",
+   "label": "Amount"
+  },
+  {
+   "fieldname": "secret",
+   "fieldtype": "Data",
+   "label": "Secret",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "hidden_rep",
+   "fieldtype": "Data",
+   "label": "Hidden Rep",
+   "report_hide": 1
+  },
+  {
+   "fieldname": "image",
+   "fieldtype": "Attach Image",
+   "label": "Image"
+  },
+  {
+   "fieldname": "colour",
+   "fieldtype": "Color",
+   "label": "Colour"
+  },
+  {
+   "fieldname": "starts_on",
+   "fieldtype": "Datetime",
+   "label": "Starts On"
+  },
+  {
+   "fieldname": "ends_on",
+   "fieldtype": "Datetime",
+   "label": "Ends On"
+  },
+  {
+   "fieldname": "ref",
+   "fieldtype": "Link",
+   "label": "Ref",
+   "options": "M5 Perm Ref"
+  },
+  {
+   "fieldname": "other_ref",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "Other Ref",
+   "options": "M5 Perm Ref"
+  },
+  {
+   "fieldname": "ro_ref",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "RO Ref",
+   "options": "M5 Perm Ref",
+   "read_only": 1
+  },
+  {
+   "fieldname": "party",
+   "fieldtype": "Link",
+   "label": "Party",
+   "options": "User"
+  },
+  {
+   "fieldname": "lines",
+   "fieldtype": "Table",
+   "label": "Lines",
+   "options": "M5 Search Item"
+  }
+ ],
+ "image_field": "image",
+ "modified": "2026-12-21 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "QA M5",
+ "name": "M5 Search Doc",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "report": 1,
+   "role": "M5 Clerk",
+   "write": 1
+  }
+ ],
+ "search_fields": "city, label_text ,kind, city",
+ "show_title_field_in_link": 1,
+ "sort_field": "amount",
+ "sort_order": "ASC",
+ "states": [],
+ "title_field": "label_text",
+ "track_changes": 0,
+ "track_seen": 0
+}

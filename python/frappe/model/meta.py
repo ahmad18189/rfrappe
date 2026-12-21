@@ -75,6 +75,23 @@ class Meta:
 	def get_valid_columns(self):
 		return list(self._valid_columns)
 
+	def get_search_fields(self):
+		"""frappe:frappe/model/meta.py:330-336."""
+		search_fields = self.__dict__.get("search_fields") or "name"
+		search_fields = [d.strip() for d in search_fields.split(",")]
+		if "name" not in search_fields:
+			search_fields.append("name")
+
+		return search_fields
+
+	def get_high_permlevel_fields(self):
+		"""frappe:frappe/model/meta.py:680-686."""
+		return self.high_permlevel_fields
+
+	@cached_property
+	def high_permlevel_fields(self):
+		return [df for df in self.fields if (df.permlevel or 0) > 0]
+
 	def get_title_field(self):
 		"""frappe:frappe/model/meta.py:375-384: `title_field`, else a `title` field, else name."""
 		title_field = self.__dict__.get("title_field")

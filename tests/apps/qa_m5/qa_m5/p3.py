@@ -173,6 +173,14 @@ def probe(hold=None, types=None):
 
 
 @frappe.whitelist(methods=["POST"])
+def boom():
+	"""ARC-03 on the error path: write, then raise an unhandled exception (a 500). The write must
+	be rolled back and the request's connection closed, as after any other request."""
+	frappe.get_doc({"doctype": "M5 Note", "note": "p3-boom-request"}).insert()
+	raise ZeroDivisionError("p3 boom")
+
+
+@frappe.whitelist(methods=["POST"])
 def die():
 	"""ARC-05: write, then SIGKILL this worker before the response."""
 	frappe.get_doc({"doctype": "M5 Note", "note": "p3-die-request"}).insert()
