@@ -52,6 +52,7 @@ from sql_normal import normalise  # noqa: E402
 
 KEYS = "/benches/m5/.api-keys.json"
 CLERK = "m5-clerk@example.com"
+CLERK2 = "m5-clerk2@example.com"
 # Both cross payloads go to `long`: each is drained by the other implementation's worker before
 # the next side enqueues its own (main). `default` holds only delete_dynamic_links jobs.
 SIDES = {
@@ -143,7 +144,7 @@ class Server:
 		self.log.close()
 
 
-def request(port, host, method, path, body, auth, step, trace=None, timeout=120):
+def request(port, host, method, path, body, auth, step, trace=None, timeout=120, form=None):
 	conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
 	headers = {"Host": host, "Accept": "application/json", "X-QA-Step": step, "Connection": "close"}
 	if auth:
@@ -154,6 +155,12 @@ def request(port, host, method, path, body, auth, step, trace=None, timeout=120)
 	if body is not None:
 		data = json.dumps(body)
 		headers["Content-Type"] = "application/json"
+	elif form is not None:
+		# As frappe's desk sends a call (frappe.call / xcall): application/x-www-form-urlencoded.
+		from urllib.parse import urlencode
+
+		data = urlencode(form)
+		headers["Content-Type"] = "application/x-www-form-urlencoded; charset=UTF-8"
 	from urllib.parse import quote
 
 	try:
@@ -195,6 +202,26 @@ def probe_pair(port, host, marker):
 	second = request(port, host, "GET", "/api/method/qa_m5.p3.probe", None, None, marker)
 	t.join()
 	return [(held["r"], 1), (second, 2)]
+
+
+# A hash name inside a longer string (a realtime room "doc:ToDo/<name>", a `_comments` JSON):
+# ten base32hex characters with a digit among them, between non-alphanumerics.
+HASH_IN = re.compile(r"(?<![0-9A-Za-z])(?=[0-9a-v]{0,9}[0-9])[0-9a-v]{10}(?![0-9A-Za-z])")
+# ... and a realtime room's document name ("doc:<DocType>/<name>"), digits or not.
+HASH_ROOM = re.compile(r"(?<=^doc:)([^/]+/)[0-9a-v]{10}$")
+# ... and a name in a `_comments` JSON ({"name": "<name>"}), digits or not.
+HASH_NAMED = re.compile(r'("name": ")[0-9a-v]{10}(")')
+
+
+def normal5b(value):
+	"""normal(), then the hash names inside strings (the 5b rows, jobs and realtime messages)."""
+	if isinstance(value, dict):
+		return {k: normal5b(v) for k, v in value.items()}
+	if isinstance(value, list):
+		return [normal5b(v) for v in value]
+	if isinstance(value, str):
+		return HASH_NAMED.sub(r"\1<hash>\2", HASH_ROOM.sub(r"\1<hash>", HASH_IN.sub("<hash>", value)))
+	return value
 
 
 def normal(value, names):
@@ -247,6 +274,167 @@ def clean(cur, db):
 						 ("tabM5 Note", "note like 'p3-%%' or note like 'step=%%' or note like 'user=%%'"), ("tabError Log", "method like 'qa_m5.%%'"),
 						 ("tabDeleted Document", "deleted_name like 'p3-%%' or deleted_doctype='M5 Note'")):
 		cur.execute(f"delete from `{db}`.`{table}` where {where}")
+
+
+def rows5b(cur, db):
+	"""Everything the 5b calls write on the q5b references (QA's drows over the whole set), random
+	names left out, in a fixed order. A site without the 5b DocTypes (none, after m5-fixture) has
+	no rows."""
+	q = {
+		"todo": "select reference_name, allocated_to, assigned_by, status, description, priority, owner from `{db}`.tabToDo"
+				" where reference_name like 'q5b-%%' order by reference_name, allocated_to, status, description",
+		"comment": "select reference_name, comment_type, comment_email, comment_by, content, owner, name like 'q5b-c-%%' from `{db}`.tabComment"
+				   " where reference_name like 'q5b-%%' order by reference_name, comment_type, content, owner",
+		"ref": "select name, _assign, _user_tags, _liked_by, _comments, assigned_to from `{db}`.`tabM5 Assign Doc` where name like 'q5b-%%' order by name",
+		"share": "select share_name, user, everyone, `read`, `write`, `share`, submit, owner from `{db}`.tabDocShare"
+				 " where share_name like 'q5b-%%' order by share_name, user",
+		"follow": "select ref_docname, user, owner from `{db}`.`tabDocument Follow` where ref_docname like 'q5b-%%' order by ref_docname, user",
+		"tag": "select name from `{db}`.tabTag where name like 'q5b%%' order by name",
+		"tag_link": "select document_name, tag, title, owner from `{db}`.`tabTag Link` where document_name like 'q5b-%%' order by document_name, tag",
+		"nlog": "select document_name, for_user, from_user, type, subject, email_content, `read`, app, link from `{db}`.`tabNotification Log`"
+				" where document_name like 'q5b-%%' order by document_name, for_user, type, subject",
+		"version": "select ref_doctype, docname like 'q5b-%%', data from `{db}`.tabVersion where docname like 'q5b-%%'"
+				   " or (ref_doctype in ('ToDo', 'Comment') and docname in (select name from `{db}`.tabToDo where reference_name like 'q5b-%%'"
+				   " union select name from `{db}`.tabComment where reference_name like 'q5b-%%')) order by ref_doctype, data",
+		"deleted": "select deleted_doctype, data like '%%q5b-%%' from `{db}`.`tabDeleted Document` where data like '%%\"q5b-%%' order by deleted_doctype",
+		"seen": "select name, seen from `{db}`.`tabNotification Settings` where name like 'm5-%%' and seen=0 order by name",
+	}
+	out = {}
+	for k, sql in q.items():
+		try:
+			cur.execute(sql.format(db=db))
+		except Exception as e:  # noqa: BLE001 - a missing table on a site reads as no rows
+			if "1146" not in str(e):
+				raise
+			out[k] = []
+			continue
+		out[k] = [list(r) for r in cur.fetchall()]
+	return out
+
+
+def clean5b(cur, db, cache_url):
+	"""Every row a 5b call can leave on the q5b references, the cached copies of what they change,
+	and the Notification Settings seen flags (tools/desk5b_qa_prelude.py wipe5b)."""
+	import redis
+
+	for table, where in (
+		("tabToDo", "reference_name like 'q5b-%%'"), ("tabComment", "reference_name like 'q5b-%%'"),
+		("tabDocShare", "share_name like 'q5b-%%'"), ("tabDocument Follow", "ref_docname like 'q5b-%%'"),
+		("tabTag Link", "document_name like 'q5b-%%'"), ("tabTag", "name like 'q5b%%'"),
+		("tabNotification Log", "document_name like 'q5b-%%' or subject like '%%q5b%%'"),
+		("tabVersion", "docname like 'q5b-%%' or ref_doctype in ('ToDo', 'Comment')"),
+		("tabDeleted Document", "data like '%%\"q5b-%%'"), ("tabEmail Queue", "message like '%%q5b-%%'")):
+		try:
+			cur.execute(f"delete from `{db}`.`{table}` where {where}")
+		except Exception as e:  # noqa: BLE001
+			if "1146" not in str(e):
+				raise
+	try:
+		cur.execute(f"update `{db}`.`tabM5 Assign Doc` set _assign=null, _user_tags=null, _liked_by=null, _comments=null, assigned_to=null")
+		cur.execute(f"update `{db}`.`tabNotification Settings` set seen=1 where name like 'm5-%%' or name='Administrator'")
+	except Exception as e:  # noqa: BLE001
+		if "1146" not in str(e):
+			raise
+	cur.connection.commit()
+	r = redis.from_url(cache_url)
+	for pattern in (f"{db}|doctype_has_tags::*", f"{db}|document_cache::M5 Assign Doc::*", f"{db}|document_cache::Comment::*",
+					f"{db}|document_cache::ToDo::*", f"{db}|document_cache::Notification Settings::*"):
+		for k in r.scan_iter(pattern, count=1000):
+			r.unlink(k)
+	r.unlink(f"{db}|notification_config")
+
+
+def seed5b(cur, db):
+	"""The rows QA's 5b calls start from (p3_scenario CALLS_5B), by SQL with fixed names."""
+	ts = "'2026-01-02 00:00:00'"
+	for name, owner, content in (("q5b-c-admin", "Administrator", "q5b admin"), ("q5b-c-clerk", CLERK, "<p>q5b clerk</p>")):
+		cur.execute(f"insert into `{db}`.tabComment (name, creation, modified, modified_by, owner, docstatus, idx, comment_type, comment_email,"
+					f" published, seen, reference_doctype, reference_name, content) values (%s, {ts}, {ts}, %s, %s, 0, 0, 'Comment', %s, 0, 0,"
+					" 'M5 Assign Doc', 'q5b-a1', %s)", (name, owner, owner, owner, content))
+	cur.execute(f"insert into `{db}`.tabToDo (name, creation, modified, modified_by, owner, docstatus, idx, status, priority, `date`, allocated_to,"
+				f" description, reference_type, reference_name, assigned_by) values ('q5b-todo-a2', {ts}, {ts}, 'Administrator', 'Administrator',"
+				" 0, 0, 'Open', 'Medium', '2026-01-02', 'm5-other@example.com', 'q5b seed', 'M5 Assign Doc', 'q5b-a2', 'Administrator')")
+	cur.execute(f"update `{db}`.`tabM5 Assign Doc` set _assign='[\"m5-other@example.com\"]' where name='q5b-a2'")
+	cur.execute(f"insert into `{db}`.tabTag (name, creation, modified, modified_by, owner, docstatus, idx) values ('q5b-t1', {ts}, {ts}, 'Administrator', 'Administrator', 0, 0)")
+	for i, dn in enumerate(("q5b-a1", "q5b-a2"), 1):
+		cur.execute(f"insert into `{db}`.`tabTag Link` (name, creation, modified, modified_by, owner, docstatus, idx, document_type, document_name, tag, title)"
+					f" values (%s, {ts}, {ts}, 'Administrator', 'Administrator', 0, 0, 'M5 Assign Doc', %s, 'q5b-t1', %s)", (f"q5b-tl-{i}", dn, f"{dn} subject"))
+		cur.execute(f"update `{db}`.`tabM5 Assign Doc` set _user_tags=',q5b-t1' where name=%s", (dn,))
+	cur.connection.commit()
+
+
+def queue_jobs(queue_url, bench_id, queue="default"):
+	import redis
+
+	return [x.decode() for x in redis.from_url(queue_url).lrange(f"rq:queue:{bench_id}:{queue}", 0, -1)]
+
+
+def jobview5b(queue_url, jid, names):
+	"""A job a 5b call pushed, as a worker would see it (QA's jobview, tools/desk5b_qa_prelude.py):
+	rq fields, kwargs and the pickle's class references."""
+	import pickletools
+	import zlib
+
+	import redis
+	from rq.job import Job
+
+	c = redis.from_url(queue_url)
+	job = Job.fetch(jid, connection=c)
+	raw = zlib.decompress(c.hget(f"rq:job:{jid}", "data"))
+	globs, strs = set(), []
+	for op, arg, _ in pickletools.genops(raw):
+		if op.name in ("SHORT_BINUNICODE", "BINUNICODE", "UNICODE"):
+			strs.append(arg)
+		if op.name == "GLOBAL":
+			globs.add(arg.replace(" ", "."))
+		if op.name == "STACK_GLOBAL" and len(strs) >= 2:
+			globs.add(f"{strs[-2]}.{strs[-1]}")
+	kw = dict(job.kwargs)
+	inner = dict(kw.pop("kwargs", {}))
+	doc = inner.get("doc")
+	if isinstance(doc, dict):
+		inner["doc"] = [f"{type(doc).__module__}.{type(doc).__qualname__}", [list(kv) for kv in sorted(doc.items())]]
+	if "users" in inner:
+		inner["users"] = sorted(map(str, inner.get("users") or []))
+	return normal({"func_name": job.func_name, "origin": job.origin.split(":")[-1], "timeout": job.timeout, "result_ttl": job.result_ttl,
+				   "failure_ttl": job.failure_ttl, "on_failure": job._failure_callback_name, "kwargs": kw, "inner": inner,
+				   "globals": sorted(globs), "id_has_site": "||" in jid}, names)
+
+
+def drop_job(queue_url, bench_id, jid, queue="default"):
+	import redis
+	from rq.job import Job
+
+	c = redis.from_url(queue_url)
+	c.lrem(f"rq:queue:{bench_id}:{queue}", 0, jid)
+	Job.fetch(jid, connection=c).delete()
+
+
+def forward_job(queue_url, bench_id, jid, queue):
+	"""Move a queued job, payload untouched, from `default` to `queue`, where the other
+	implementation's worker drains it (cross_one)."""
+	import redis
+
+	c = redis.from_url(queue_url)
+	c.lrem(f"rq:queue:{bench_id}:default", 0, jid)
+	c.hset(f"rq:job:{jid}", "origin", f"{bench_id}:{queue}")
+	c.rpush(f"rq:queue:{bench_id}:{queue}", jid)
+	c.sadd("rq:queues", f"rq:queue:{bench_id}:{queue}")
+
+
+def drain_events(pubsub):
+	"""The realtime messages published since the last drain (frappe:frappe/realtime/__init__.py:
+	107-122: PUBLISH on the queue Redis's `events` channel)."""
+	out = []
+	while True:
+		m = pubsub.get_message(timeout=0.2)
+		if m is None:
+			return out
+		if m.get("type") == "message":
+			try:
+				out.append(json.loads(m["data"]))
+			except ValueError:
+				out.append({"<non-json>": m["data"][:300]})
 
 
 def connections(cur):
@@ -437,6 +625,15 @@ def run_http(side, python, bench, env, root, out, auths, common):
 	cur = root.cursor()
 	for db in dbs.values():
 		clean(cur, db)
+		clean5b(cur, db, common["redis_cache"])
+	seed5b(cur, dbs["X"])
+	steps5b = {c["step"] for c in p3_scenario.CALLS_5B}
+	bench_id = common["bench_id"]
+	import redis as _redis
+
+	events = _redis.from_url(common["redis_queue"]).pubsub(ignore_subscribe_messages=True)
+	events.subscribe("events")
+	forwarded = []
 	baseline = threads(cur)
 	server = Server(side, python, bench, env, os.path.join(out, f"gunicorn-{side}.log"))
 	# Production runs warm: one Guest call per site and worker fills stock's client cache
@@ -453,11 +650,12 @@ def run_http(side, python, bench, env, root, out, auths, common):
 	redis, live, conn_delta, coverage_done, rounds = {}, set(), None, False, 0
 	coverage_probes, live_after = [], set()
 	try:
-		for call in p3_scenario.CALLS + p3_scenario.CALLS_5A:
+		for call in p3_scenario.ALL_CALLS:
 			tenant = call["site"]
 			other_tenant = "Y" if tenant == "X" else "X"
 			site, db = cfg[tenant], dbs[tenant]
-			auth = {"admin": auths[site]["Administrator"], "clerk": auths[site][CLERK], "bad": "nokey:nosecret", "guest": None}[call["user"]]
+			auth = {"admin": auths[site]["Administrator"], "clerk": auths[site][CLERK], "clerk2": auths[site].get(CLERK2),
+					"bad": "nokey:nosecret", "guest": None}[call["user"]]
 			body = call.get("body")
 			if call.get("doc_from"):
 				body = {"doc": json.dumps(by_step[call["doc_from"]]["raw"].get("body", {}).get("data", {}))}
@@ -470,6 +668,8 @@ def run_http(side, python, bench, env, root, out, auths, common):
 			before_keys = redis_keys(common["redis_cache"])
 			workers_before = workers_of(server.proc.pid)
 			marker, attempts = call["step"], 1
+			drain_events(events)
+			jobs_before = set(queue_jobs(common["redis_queue"], bench_id)) if call["step"] in steps5b else set()
 			if call.get("kind") == "die":
 				pre_crash |= workers_before
 			while True:
@@ -491,7 +691,7 @@ def run_http(side, python, bench, env, root, out, auths, common):
 							cfg["port"], site, "GET", "/api/method/qa_m5.p3.probe?hold=1", None, None, h["marker"])))
 						hold["thread"].start()
 						time.sleep(0.3)
-				r = request(cfg["port"], site, call["method"], call["path"], body, auth, marker, trace, call.get("timeout", 120))
+				r = request(cfg["port"], site, call["method"], call["path"], body, auth, marker, trace, call.get("timeout", 120), call.get("form"))
 				served.append((r.get("_pid"), tenant, marker))
 				if hold:
 					hold["thread"].join()
@@ -527,6 +727,19 @@ def run_http(side, python, bench, env, root, out, auths, common):
 				"_raw_notes": raw_rows["notes"],
 				"_raw_message": (r.get("body") or {}).get("message") if isinstance(r.get("body"), dict) else None,
 			}
+			if call["step"] in steps5b:
+				entry["rows5b"] = normal5b(normal(rows5b(cur, db), names))
+				entry["realtime"] = normal5b(normal(drain_events(events), names))
+				pushed = [j for j in queue_jobs(common["redis_queue"], bench_id) if j not in jobs_before]
+				entry["jobs"] = sorted((normal5b(jobview5b(common["redis_queue"], j, names)) for j in pushed), key=lambda j: json.dumps(j, sort_keys=True, default=str))
+				for j in pushed:
+					view = jobview5b(common["redis_queue"], j, names)
+					if call["step"] == p3_scenario.FORWARD_5B and view["inner"].get("doc") and view["kwargs"].get("method", "").endswith(".make_notification_logs") and not forwarded:
+						# Its payload runs in the other implementation's worker (main: forward5b).
+						forward_job(common["redis_queue"], bench_id, j, cfg["cross_queue"])
+						forwarded.append(j)
+					else:
+						drop_job(common["redis_queue"], bench_id, j)
 			if call.get("seek_new_pid"):
 				entry["served_by_replacement_worker"] = r.get("_pid") not in pre_crash
 			if "expect" in call and r.get("status") != call["expect"]:
@@ -626,6 +839,9 @@ def run_http(side, python, bench, env, root, out, auths, common):
 	finally:
 		server.stop()
 		general_log(root, False)
+		events.close()
+		for db in dbs.values():
+			clean5b(cur, db, common["redis_cache"])
 	sql, tids, unmarked = statements_by_marker(root, harness_threads(root))
 	outside = outside_connections(root, harness_threads(root))
 	for entry in results:
@@ -635,7 +851,7 @@ def run_http(side, python, bench, env, root, out, auths, common):
 			entry["_probe_outside"] = outside(f"{entry['step']}-probe.{entry['_probe_tries']}")
 	for c in coverage_probes:
 		c["outside"] = outside(c["marker"])
-	return {"calls": results, "served": served, "first_workers": sorted(first_workers), "live_workers": sorted(live), "unmarked": unmarked,
+	return {"calls": results, "forwarded": forwarded, "served": served, "first_workers": sorted(first_workers), "live_workers": sorted(live), "unmarked": unmarked,
 			"redis_clients": redis, "baseline": baseline, "names": names, "connections": conn_delta,
 			"coverage": {"done": coverage_done, "rounds": rounds, "probes": coverage_probes,
 						 "live_before": sorted(live), "live_after": sorted(live_after)}}
@@ -729,6 +945,25 @@ def cross_one(runner, origin, bench, pythons, envs, root, queue_url, out):
 	state["row_committed"] = cur.fetchone()[0] == 1
 	state.pop("origin", None)
 	return f"{origin}-enqueued, {runner}-worker", normal(state, {site: "<site-X>"})
+
+
+def forward5b(runner, origin, ids, bench, root, common):
+	"""The make_notification_logs job `origin`'s q5b-add-desk call pushed (forwarded to the cross
+	queue by run_http, payload untouched), run by `runner`'s worker in cross_one: its state and the
+	Notification Log it wrote on the origin's site. Then the origin site is wiped (clean5b)."""
+	site = SIDES[origin]["X"]
+	db = site_db(bench, site)
+	cur = root.cursor()
+	label = f"{origin}-enqueued make_notification_logs ({p3_scenario.FORWARD_5B}), {runner}-worker"
+	if not ids:
+		return label, {"status": "not forwarded: the call pushed no make_notification_logs job"}
+	state = job_state(common["redis_queue"], None, ids)[ids[0]]
+	state.pop("origin", None)
+	cur.execute(f"select for_user, type, document_name from `{db}`.`tabNotification Log` where document_name='q5b-a1' and type='Assignment' order by for_user")
+	state["rows"] = [list(r) for r in cur.fetchall()]
+	state["row_committed"] = bool(state["rows"])
+	clean5b(cur, db, common["redis_cache"])
+	return label, normal(state, {site: "<site-X>"})
 
 
 def differences(a, b, path=""):
@@ -1067,6 +1302,8 @@ def main():
 			runner = "rfrappe" if side == "stock" else "stock"
 			label, state = cross_one(runner, side, a.bench, pythons, envs, root, common["redis_queue"], a.out)
 			crossed[label] = state
+			label, state = forward5b(runner, side, http[side]["forwarded"], a.bench, root, common)
+			crossed[label] = state
 	results = {side: checks(side, http[side], jobs[side], default[side]) for side in sides}
 	traces = {}
 	control = None
@@ -1087,7 +1324,7 @@ def main():
 	failures = 0
 	print("p3-serve: pair C: stock (m5a + m5c) vs RFrappe framework (m5b + m5d), gunicorn -w 2 --preload, rq burst workers\n")
 	compared = lambda e: {k: v for k, v in e.items() if k != "step" and not k.startswith("_")}  # noqa: E731
-	known = getattr(p3_scenario, "KNOWN_5A", {})
+	known = getattr(p3_scenario, "KNOWN", {})
 	known_count = 0
 	for s, r in zip(http["stock"]["calls"], http["rfrappe"]["calls"]):
 		d = differences(compared(s), compared(r))

@@ -44,6 +44,16 @@ def get_fullname(user=None):
 	return _u.get_fullname(user)
 
 
+def get_email_address(user=None):
+	"""frappe:frappe/utils/__init__.py:82-90 (BOT-03 batch 5b)."""
+	return _core.utils_get_email_address(user)
+
+
+def get_user_display_id(user: str | None = None) -> str:
+	"""frappe:frappe/utils/__init__.py:93-105 (BOT-03 batch 5b)."""
+	return _core.utils_get_user_display_id(user)
+
+
 def get_formatted_email(user, mail=None):
 	"""frappe:frappe/utils/__init__.py:146-163."""
 	return _u.get_formatted_email(user, mail)

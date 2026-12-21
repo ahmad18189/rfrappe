@@ -53,3 +53,20 @@ notification_config = "qa_m5.notifications.get_notification_config"
 # frappe:frappe/desk/search.py:178-181) and an overridden query method (:187).
 standard_queries = {"M5 Toggle": ["qa_m5.search.query_first", "qa_m5.search.query_ok"]}
 override_whitelisted_methods["qa_m5.search.query_old"] = "qa_m5.search.query_ok"
+
+# BOT-03 batch 5b (tools/desk5b_corpus.py): the clerk is refused q5b-a2 of M5 Assign Doc; hooks on
+# the desk DocTypes in CRM's forms (crm:crm/hooks.py:261-284), recorded in frappe.flags.qa5b_calls;
+# a self-notify Notification Type.
+has_permission["M5 Assign Doc"] = "qa_m5.perm.assign_has_permission"
+for _dt, _events in (
+	("ToDo", ("validate", "after_insert", "on_update")),
+	("Comment", ("after_insert", "on_update")),
+	("Notification Log", ("before_insert",)),
+	("Tag Link", ("after_insert",)),
+	("DocShare", ("after_insert",)),
+	("Document Follow", ("after_insert",)),
+):
+	doc_events.setdefault(_dt, {})
+	for _event in _events:
+		doc_events[_dt][_event] = "qa_m5.trace.qa5b_event"
+notification_self_notify_types = ["QA5B Self"]

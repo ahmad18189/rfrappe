@@ -37,6 +37,24 @@ fn shared_client(py: Python<'_>) -> PyResult<Option<Bound<'_, PyAny>>> {
     Ok((!cache.is_none()).then_some(cache))
 }
 
+/// `frappe.cache.lpush(key, value)` (redis_wrapper.py:196-197): a site key. A connection error
+/// is raised as Python's ConnectionError, for the caller's fallback.
+pub(crate) fn lpush(py: Python<'_>, key: &str, value: &Bound<'_, PyAny>) -> PyResult<()> {
+    let Some(client) = shared_client(py)? else {
+        return Err(pyo3::exceptions::PyConnectionError::new_err(
+            "no redis_cache",
+        ));
+    };
+    let name = PyBytes::new(py, &make_key(py, key)?);
+    match client.call_method1("lpush", (name, value)) {
+        Ok(_) => Ok(()),
+        Err(e) if connection_error(py, &e) => {
+            Err(pyo3::exceptions::PyConnectionError::new_err(e.to_string()))
+        }
+        Err(e) => Err(e),
+    }
+}
+
 fn local_cache(py: Python<'_>) -> PyResult<Bound<'_, PyDict>> {
     Ok(py
         .import("frappe")?

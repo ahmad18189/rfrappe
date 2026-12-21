@@ -1,14 +1,19 @@
 """`frappe.desk.notifications` (frappe:frappe/desk/notifications.py): the notification config and
-its count cache as document saves use them, in Rust (`rust:notifications`), and the counts
-(`get_notifications`, `clear_notifications`, `rust:desk_user`, BOT-03 batch 5a). The notification
-log (enqueue_create_notification, get_title, get_title_html, imported from
-frappe.desk.doctype.notification_log, notifications.py:9-13), get_open_count and the rest are
-not built and fail visibly."""
+its count cache as document saves use them, in Rust (`rust:notifications`), the counts
+(`get_notifications`, `clear_notifications`, `rust:desk_user`, BOT-03 batch 5a), and mentions
+(`notify_mentions`, `extract_mentions`, `rust:desk_form`, batch 5b) with the notification log
+names stock imports here (notifications.py:9-13). get_open_count and the rest are not built and
+fail visibly."""
 
 import frappe
 from frappe import _core
+from frappe.desk.doctype.notification_log.notification_log import (  # noqa: F401
+	enqueue_create_notification,
+	get_title,
+	get_title_html,
+)
 from frappe.desk.doctype.notification_settings.notification_settings import get_subscribed_documents  # noqa: F401
-from frappe.utils import unique  # noqa: F401
+from frappe.utils import get_fullname, unique  # noqa: F401
 
 
 @frappe.whitelist()
@@ -52,6 +57,16 @@ def get_notification_config():
 def clear_doctype_notifications(doc, method=None, *args, **kwargs):
 	"""notifications.py:165-176."""
 	return _core.notifications_clear_doctype_notifications(doc, method)
+
+
+def notify_mentions(ref_doctype, ref_name, content, source_doctype=None, source_name=None, previous_content=None):
+	"""notifications.py:460-505."""
+	return _core.notifications_notify_mentions(ref_doctype, ref_name, content, source_doctype, source_name, previous_content)
+
+
+def extract_mentions(txt):
+	"""notifications.py:507-523."""
+	return _core.notifications_extract_mentions(txt)
 
 
 def __getattr__(name):

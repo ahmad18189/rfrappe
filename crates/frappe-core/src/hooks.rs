@@ -222,8 +222,6 @@ pub const NOT_BUILT: &[&str] = &[
     "global_search_doctypes",
     "has_website_permission",
     "jinja",
-    "notification_self_notify_types",
-    "notification_skip_email_types",
     "on_login",
     "on_logout",
     "on_session_creation",
@@ -443,7 +441,8 @@ const FRAPPE_PERMISSION_QUERY_CONDITIONS: &[(&str, &str)] = &[
 /// batch 5a: frappe:frappe/desk/doctype/event/event.py:286-308,
 /// frappe:frappe/core/doctype/communication/communication.py:539-560,
 /// frappe:frappe/workflow/doctype/workflow_action/workflow_action.py:59-81,
-/// frappe:frappe/contacts/address_and_contact.py:92-139).
+/// frappe:frappe/contacts/address_and_contact.py:92-139; batch 5b: Notification Log,
+/// Notification Settings, Document Follow and Tag Link, frappe:frappe/hooks.py:145-194).
 pub const BUILT_PERMISSION_HANDLERS: &[&str] = &[
     "frappe.core.doctype.user.user.get_permission_query_conditions",
     "frappe.core.doctype.user.user.has_permission",
@@ -455,6 +454,13 @@ pub const BUILT_PERMISSION_HANDLERS: &[&str] = &[
     "frappe.workflow.doctype.workflow_action.workflow_action.get_permission_query_conditions",
     "frappe.contacts.address_and_contact.get_permission_query_conditions_for_contact",
     "frappe.contacts.address_and_contact.get_permission_query_conditions_for_address",
+    "frappe.desk.doctype.notification_log.notification_log.get_permission_query_conditions",
+    "frappe.desk.doctype.notification_log.notification_log.has_permission",
+    "frappe.desk.doctype.notification_settings.notification_settings.get_permission_query_conditions",
+    "frappe.desk.doctype.notification_settings.notification_settings.has_permission",
+    "frappe.email.doctype.document_follow.document_follow.get_permission_query_conditions",
+    "frappe.email.doctype.document_follow.document_follow.has_permission",
+    "frappe.desk.doctype.tag_link.tag_link.get_permission_query_conditions",
 ];
 
 /// `has_permission` doctypes of `frappe:frappe/hooks.py:174-204`.
@@ -651,6 +657,9 @@ pub fn frappe_hooks(version: &str) -> Vec<(String, HookValue)> {
             "notification_config".into(),
             H::str("frappe.core.notifications.get_notification_config"),
         ),
+        // frappe:frappe/hooks.py:104, 109, read by rust:desk_assign (BOT-03 batch 5b).
+        ("notification_self_notify_types".into(), list(&["Alert"])),
+        ("notification_skip_email_types".into(), list(&["Alert"])),
         (
             "override_whitelisted_methods".into(),
             dict(
@@ -829,6 +838,32 @@ mod tests {
         assert!(
             BUILT_PERMISSION_HANDLERS.contains(&"frappe.desk.doctype.event.event.has_permission")
         );
+    }
+
+    #[test]
+    fn bot03_5b_notification_type_hooks_and_handlers_are_frappes() {
+        // frappe:frappe/hooks.py:104 and 109: Alert is self-notified and never emailed.
+        let hooks = frappe_hooks("16.66.0");
+        for name in [
+            "notification_self_notify_types",
+            "notification_skip_email_types",
+        ] {
+            assert!(!NOT_BUILT.contains(&name));
+            let v = &hooks.iter().find(|(k, _)| k == name).unwrap().1;
+            assert_eq!(v.strings(), vec!["Alert"], "{name}");
+        }
+        // The 5b handlers built as Rust (frappe:frappe/hooks.py:140-204).
+        for (doctype, method, pqc) in [
+            ("Notification Log", "frappe.desk.doctype.notification_log.notification_log.get_permission_query_conditions", true),
+            ("Notification Log", "frappe.desk.doctype.notification_log.notification_log.has_permission", false),
+            ("Notification Settings", "frappe.desk.doctype.notification_settings.notification_settings.get_permission_query_conditions", true),
+            ("Notification Settings", "frappe.desk.doctype.notification_settings.notification_settings.has_permission", false),
+            ("Tag Link", "frappe.desk.doctype.tag_link.tag_link.get_permission_query_conditions", true),
+        ] {
+            let table = if pqc { FRAPPE_PERMISSION_QUERY_CONDITIONS } else { FRAPPE_HAS_PERMISSION };
+            assert!(table.contains(&(doctype, method)), "{doctype} {method}");
+            assert!(BUILT_PERMISSION_HANDLERS.contains(&method), "{method}");
+        }
     }
 
     #[test]

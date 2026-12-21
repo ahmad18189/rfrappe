@@ -636,7 +636,10 @@ def normalise(text):
 	text = _normalise(text).replace("m5a.localhost", "<site>").replace("m5b.localhost", "<site>")
 	# A realtime room of a document named by hash (`doc:Comment/<hash>`, notify_update): the
 	# hash is unquoted inside the room string, so sql_normal's quoted-hash rule does not see it.
-	return re.sub(r'(doc:[^/"\\]+/)[0-9a-v]{10}(?=["\\])', r"\1<hash>", text)
+	text = re.sub(r'(doc:[^/"\\]+/)[0-9a-v]{10}(?=["\\])', r"\1<hash>", text)
+	# The delete feed's subject, "ToDo <hash>" (frappe:frappe/model/delete_doc.py:611), now that
+	# the feed is built (BOT-03 batch 5b): "qa4b rename merge assignments" deletes a ToDo.
+	return re.sub(r"'ToDo [0-9a-v]{10}'", "'ToDo <hash>'", text)
 
 
 def keep(sql):

@@ -107,6 +107,27 @@ Rust Bench CLI, on 2026-12-19, with its history.
       legacy `DatabaseQuery`, `add_total_row` (DuckDB), `with_link_titles`, `expand`, a
       `respond_as_web_page` page over HTTP (an open question on RFrappe's request cycle), the
       User controller's writes.
+    - Batch 5b, desk: assignments, notification log, comments, tags and likes:
+      `frappe.desk.form.assign_to` (`add`, `_add`, `remove`, `clear`, `close_all_assignments`,
+      `set_status`, `close`), `enqueue_create_notification` (stock's RQ payload) and
+      `make_notification_logs`, `notify_mentions`, `add_tag`, `form.utils.add_comment`,
+      `EventNotifications`, `share.add_docshare` (its share check as the session user), with the
+      ToDo, Notification Log, Notification Settings, Tag, Tag Link, DocShare, Document Follow and
+      Version controllers and permission handlers, and on the save path `fetch_from`,
+      `_sanitize_content`, `reset_seen`, the shared `global_search_queue`, the delete feed and a
+      Comment's website cache clear; 16 import names and 8 routes (walk 511 of 805 imports, 20 of
+      65 routes): `tools/db-diff --corpus desk5b_corpus`, 175 cases (QA's 154, the builder's 14
+      with 7 run again warm), 169 the same in each of a cold and a warm pass (338 of 350), 0
+      harness errors; `tools/p3-serve`, 103 calls the same (all 38 of QA's 5b calls, 5 of them
+      known calls whose stock answer is a 5xx), 13 known calls counted as differences with their
+      failed checks, make_notification_logs run by the other implementation's worker on both
+      sides (decision 0005's batch 5b amendment) ([batch-5b.txt](catalog/batch-5b.txt),
+      [deviations](catalog/batch-5b-deviations.txt)). Pair C only. Closes batch 4b's "qa4b
+      rename merge assignments". Not built: the notification email (fails visibly when an
+      outgoing account exists), File (data URIs in comments), Version's `get_formatted` for
+      Time, numeric and Markdown types. Final QA review 2026-12-21: commit-ready, no
+      blockers; it reproduced the evidence and found no ARC-03 leak after the 5xx calls (one
+      gunicorn worker per side, 0 DB sockets after every call).
     - Next: DuckDB and the rest of desk.
   - Site context (BOT-05) and package identity (ARC-02) are recorded (2026-12-20,
     [decision 0004](decisions/0004-site-context-and-package-identity.md),

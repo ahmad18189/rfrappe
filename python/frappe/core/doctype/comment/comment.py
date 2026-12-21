@@ -1,8 +1,9 @@
 """The Comment controller (frappe:frappe/core/doctype/comment/comment.py:15-121): each method is
 one call into Rust (`rust:comment`). The whitelisted helpers and `on_doctype_update` are not
-built; mentions in a comment's content fail visibly."""
+built."""
 
 from frappe import _core
+from frappe.desk.notifications import notify_mentions  # noqa: F401 (called by name from Rust)
 from frappe.model.document import Document
 
 

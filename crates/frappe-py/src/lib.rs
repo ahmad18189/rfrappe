@@ -25,7 +25,9 @@ mod context;
 mod db;
 mod delete;
 mod desk;
+mod desk_assign;
 mod desk_event;
+mod desk_form;
 mod desk_search;
 mod desk_user;
 mod doc;
@@ -50,6 +52,7 @@ mod translate;
 mod typing_validations;
 mod utils;
 mod utils_date;
+mod version;
 mod workflow;
 
 /// `TRANSACTION_DISABLED_MSG` (frappe:frappe/database/database.py:81-83).
@@ -2015,6 +2018,9 @@ fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     desk_event::register(module)?;
     desk_search::register(module)?;
     desk_user::register(module)?;
+    desk_assign::register(module)?;
+    desk_form::register(module)?;
+    version::register(module)?;
     typing_validations::register(module)?;
     let utils = PyModule::new(py, "utils")?;
     utils::register_utils(&utils)?;

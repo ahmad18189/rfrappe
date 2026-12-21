@@ -273,6 +273,10 @@ class Document:
 			None,
 		)
 
+	def get_db_value(self, key):
+		"""document.py:2425-2426."""
+		return frappe.db.get_value(self.doctype, self.name, key)
+
 	def get_doc_before_save(self):
 		return getattr(self, "_doc_before_save", None)
 

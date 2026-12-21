@@ -718,8 +718,65 @@ fn builtin_has_permission(
             }
             Ok(false)
         }
+        // frappe:frappe/desk/doctype/notification_log/notification_log.py:115-118.
+        "frappe.desk.doctype.notification_log.notification_log.has_permission" => {
+            Ok(user == "Administrator" || get_str(doc, "for_user")?.as_deref() == Some(user))
+        }
+        // frappe:frappe/desk/doctype/notification_settings/notification_settings.py:175-187.
+        "frappe.desk.doctype.notification_settings.notification_settings.has_permission" => {
+            if user == "Administrator" {
+                return Ok(true);
+            }
+            let name = doc.getattr("name")?;
+            if get_roles(ctx, user)?.iter().any(|r| r == "System Manager") {
+                return Ok(!name.eq("Administrator")?);
+            }
+            name.eq(user)
+        }
+        // frappe:frappe/email/doctype/document_follow/document_follow.py:18-24.
+        "frappe.email.doctype.document_follow.document_follow.has_permission" => {
+            if get_roles(ctx, user)?.iter().any(|r| r == "System Manager") {
+                return Ok(true);
+            }
+            doc.getattr("user")?.eq(user)
+        }
         _ => Err(not_built(method, "frappe:frappe/hooks.py")),
     }
+}
+
+/// A built `has_permission` handler called by its hooks name (`doc, ptype="read", user=None`),
+/// for the Python modules that keep stock's function.
+#[pyfunction]
+#[pyo3(signature = (method, doc, ptype=None, user=None))]
+fn perm_builtin_has_permission(
+    py: Python<'_>,
+    method: &str,
+    doc: Bound<'_, PyAny>,
+    ptype: Option<String>,
+    user: Option<Bound<'_, PyAny>>,
+) -> PyResult<bool> {
+    let ctx = Ctx::new(py)?;
+    let user = session_user(&ctx, opt_str(&user)?.as_deref())?;
+    builtin_has_permission(
+        &ctx,
+        method,
+        &doc,
+        Some(ptype.as_deref().unwrap_or("read")),
+        &user,
+    )
+}
+
+/// A built `permission_query_conditions` handler called by its hooks name.
+#[pyfunction]
+#[pyo3(signature = (method, user=None))]
+fn perm_builtin_query_conditions<'py>(
+    py: Python<'py>,
+    method: &str,
+    user: Option<Bound<'py, PyAny>>,
+) -> R<'py> {
+    let ctx = Ctx::new(py)?;
+    let user = opt_str(&user)?.unwrap_or_default();
+    Ok(builtin_query_conditions(&ctx, method, &user)?.unwrap_or_else(|| py.None().into_bound(py)))
 }
 
 /// `has_child_permission` (frappe:frappe/permissions.py:823-917).
@@ -1765,6 +1822,52 @@ pub(crate) fn builtin_query_conditions<'py>(
                 &format!("(`tabUser`.name not in ({}))", users.join(", ")),
             )))
         }
+        // frappe:frappe/desk/doctype/notification_log/notification_log.py:105-112.
+        "frappe.desk.doctype.notification_log.notification_log.get_permission_query_conditions" => {
+            let user = if user.is_empty() { ctx.user()? } else { user.to_string() };
+            if user == "Administrator" {
+                return Ok(Some(py.None().into_bound(py)));
+            }
+            Ok(Some(s(py, &format!("(`tabNotification Log`.for_user = {})", escape(&user)?))))
+        }
+        // frappe:frappe/desk/doctype/notification_settings/notification_settings.py:161-172.
+        "frappe.desk.doctype.notification_settings.notification_settings.get_permission_query_conditions" => {
+            let user = if user.is_empty() { ctx.user()? } else { user.to_string() };
+            if user == "Administrator" {
+                return Ok(Some(py.None().into_bound(py)));
+            }
+            if get_roles(ctx, &user)?.iter().any(|r| r == "System Manager") {
+                return Ok(Some(s(py, "(`tabNotification Settings`.name != 'Administrator')")));
+            }
+            Ok(Some(s(py, &format!("(`tabNotification Settings`.name = {})", escape(&user)?))))
+        }
+        // frappe:frappe/email/doctype/document_follow/document_follow.py:8-15.
+        "frappe.email.doctype.document_follow.document_follow.get_permission_query_conditions" => {
+            let user = if user.is_empty() { ctx.user()? } else { user.to_string() };
+            if get_roles(ctx, &user)?.iter().any(|r| r == "System Manager") {
+                return Ok(Some(py.None().into_bound(py)));
+            }
+            Ok(Some(s(py, &format!("`tabDocument Follow`.`user` = {}", escape(&user)?))))
+        }
+        // frappe:frappe/desk/doctype/tag_link/tag_link.py:35-45: Python's repr of each name,
+        // in get_doctypes_with_read's order.
+        "frappe.desk.doctype.tag_link.tag_link.get_permission_query_conditions" => {
+            let user = if user.is_empty() { ctx.user()? } else { user.to_string() };
+            if user == "Administrator" {
+                return Ok(Some(s(py, "")));
+            }
+            let names: Vec<String> = doctypes_with_read(ctx, Some(&user))?
+                .iter()
+                .map(|dt| Ok(PyString::new(py, dt).repr()?.to_string()))
+                .collect::<PyResult<_>>()?;
+            if names.is_empty() {
+                return Ok(Some(s(py, " 1 = 0 ")));
+            }
+            Ok(Some(s(
+                py,
+                &format!(" `tabTag Link`.`document_type` in ({}) ", names.join(", ")),
+            )))
+        }
         // frappe:frappe/desk/doctype/todo/todo.py:149-161.
         "frappe.desk.doctype.todo.todo.get_permission_query_conditions" => {
             let user = if user.is_empty() {
@@ -2509,6 +2612,8 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(perm_get_doc_permissions, module)?)?;
     module.add_function(wrap_pyfunction!(perm_has_user_permission, module)?)?;
     module.add_function(wrap_pyfunction!(perm_has_controller_permissions, module)?)?;
+    module.add_function(wrap_pyfunction!(perm_builtin_has_permission, module)?)?;
+    module.add_function(wrap_pyfunction!(perm_builtin_query_conditions, module)?)?;
     module.add_function(wrap_pyfunction!(perm_get_user_permissions, module)?)?;
     module.add_function(wrap_pyfunction!(perm_get_roles, module)?)?;
     module.add_function(wrap_pyfunction!(perm_is_system_user, module)?)?;

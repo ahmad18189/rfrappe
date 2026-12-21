@@ -129,9 +129,39 @@ pub fn has_html_tags(text: &str) -> bool {
     })
 }
 
+/// `escape_unfinished_tags(text)` (`frappe:frappe/utils/html_utils.py:143-148`): every `<`
+/// before an ASCII letter becomes `&lt;` (`UNFINISHED_TAG_START_PATTERN`, :14). Document
+/// `_sanitize_content` applies it to an editor field's value that has no complete tag
+/// (`frappe:frappe/model/document.py:3481-3482`).
+pub fn escape_unfinished_tags(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '<' && chars.peek().is_some_and(char::is_ascii_alphabetic) {
+            out.push_str("&lt;");
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bot03_5b_escape_unfinished_tags_is_stocks() {
+        // re.compile(r"<(?=[a-zA-Z])").sub("&lt;", text): ASCII letters only.
+        assert_eq!(
+            escape_unfinished_tags("q5b a <b and 1 < 2"),
+            "q5b a &lt;b and 1 < 2"
+        );
+        assert_eq!(escape_unfinished_tags("<<a"), "<&lt;a");
+        assert_eq!(escape_unfinished_tags("<é <1 <Z"), "<é <1 &lt;Z");
+        assert_eq!(escape_unfinished_tags("plain"), "plain");
+        assert!(!has_html_tags("q5b a <b and 1 < 2"));
+    }
 
     #[test]
     fn doc_cint_flt_cstr_follow_stock() {

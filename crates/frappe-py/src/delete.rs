@@ -354,7 +354,7 @@ fn add_to_deleted_document(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
     Ok(())
 }
 
-/// `insert_feed` (delete_doc.py:590-606): the delete feed is a Comment insert, not built yet.
+/// `insert_feed` (delete_doc.py:595-614): the delete feed, a "Deleted" Comment.
 fn insert_feed(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
     if ctx.flag_on("in_install")?
         || ctx.flag_on("in_uninstall")?
@@ -366,7 +366,38 @@ fn insert_feed(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
     {
         return Ok(());
     }
-    Err(ctx.not_built("the delete feed (insert_feed Comment)", &doc.doctype()?))
+    let py = ctx.py;
+    let doctype = doc.doctype()?;
+    let values = PyDict::new(py);
+    values.set_item("doctype", "Comment")?;
+    values.set_item("comment_type", "Deleted")?;
+    values.set_item("reference_doctype", &doctype)?;
+    let translated = ctx.frappe.getattr("_")?.call1((&doctype,))?;
+    values.set_item(
+        "subject",
+        format!("{} {}", translated.str()?, doc.name()?.str()?),
+    )?;
+    values.set_item(
+        "full_name",
+        py.import("frappe.utils")?
+            .getattr("get_fullname")?
+            .call1((doc.get("owner")?,))?,
+    )?;
+    ctx.frappe
+        .getattr("get_doc")?
+        .call1((values,))?
+        .call_method(
+            "insert",
+            (),
+            Some(&crate::utils::kw(
+                py,
+                &[(
+                    "ignore_permissions",
+                    pyo3::types::PyBool::new(py, true).to_owned().into_any(),
+                )],
+            )?),
+        )?;
+    Ok(())
 }
 
 /// `frappe.model.delete_doc.delete_dynamic_links(doctype, name)`, the job's entry point.

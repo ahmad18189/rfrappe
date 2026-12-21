@@ -373,3 +373,83 @@ Compared: tools/db-diff --corpus desk5a_corpus, the cases "qa5a clear_notificati
 Redis client and a count written by a plain client read by RFrappe), "b5a user_doc written by
 get_user", "qa5a get_can_read A C G" (active_domains, active_modules) and "qa5a execute
 save_user_settings", cold and warm (evidence/bot03-5a/db-diff-desk5a_corpus.txt).
+
+## Amendment, 2026-12-21 (BOT-03 batch 5b: assignments, notification logs, tags, comments)
+
+RFrappe now reads, writes or deletes these of stock's shared keys, with stock's names, value
+types, pickle protocol 5 and no TTL. Each value passes the plain-data check of item 1.
+
+- `doctype_modules` (plain key): a `dict` of DocType name to Module Def name. Read with a
+  generator by `get_doctype_module` (frappe:frappe/modules/utils.py:293-303), which
+  `_resolve_app_for_doctype` calls for every new Notification Log's `app`. RFrappe:
+  crates/frappe-py/src/desk_assign.rs (`get_doctype_module`), cache.rs `get_value_or`, the same
+  `SELECT name, module FROM tabDocType` on a miss. Deleted by stock in
+  `_clear_doctype_cache_from_redis` (frappe:frappe/cache_manager.py:152), reached from
+  `frappe.clear_cache(doctype=)` (raises NotImplementedError in RFrappe) and the whole-site
+  clear (cache.rs `clear_site_cache` deletes every non-persistent key, this one too).
+- `doctype_has_tags::{doctype}` (client-cache key): a `str` (the Tag Link name) or `None`, from
+  `has_tags` (frappe:frappe/desk/doctype/tag_link/tag_link.py:48-54), read by Tag Link's
+  `clear_cache` (:25-28), which deletes it with `client_cache.delete_value` when it is set.
+  RFrappe: desk_form.rs `tag_link_has_tags` / `tag_link_clear_cache`, cache.rs `get_shared`,
+  `set_shared` and `delete_shared`. Stock's ClientCache keeps the value it set in its process
+  tier, `None` included, so a second read in the same request does not go to Redis
+  (frappe:frappe/utils/redis_wrapper.py:567-620); RFrappe keeps it for the request in
+  `frappe.local.cache` under the same key (`delete_shared` drops it), so the reads match
+  ("qa5b add_tag doctype_has_tags key"). A `None` in Redis is a miss on both sides.
+- `notification_config` (hash; batch 4b amendment): Notification Settings `on_update`
+  (frappe:frappe/desk/doctype/notification_settings/notification_settings.py:49-51) now runs, as
+  `clear_notification_config(session user)` (`hdel` of the session user's field, :157-158).
+  RFrappe: desk_assign.rs `notification_settings_on_update`.
+- `user_groups` (plain key): deleted (`delete_key`) by User Group `after_insert` and `on_trash`
+  (frappe:frappe/core/doctype/user_group/user_group.py:23-27). RFrappe: desk_form.rs
+  `user_group_clear_cache`, cache.rs `delete_values` (the site key, both tiers). RFrappe does not
+  read it (`get_names_for_mentions`, frappe:frappe/desk/search.py:563-580, is not built).
+- `global_search_queue` (list, a persistent key, frappe:frappe/hooks.py:622-632): `update_global_search`
+  (frappe:frappe/utils/global_search.py:244-289, `sync_value_in_queue` :444-451) LPUSHes the
+  `json.dumps` of {doctype, name, content, published, title, route} for every saved document with
+  an indexed field (ToDo and Comment have them). RFrappe: doc.rs `update_global_search`, cache.rs
+  `lpush`, the same value text (`get_formatted_value` :358-370: Text and Text Editor unescaped and
+  stripped of script/style, then every tag removed; the title cut to `frappe.db.VARCHAR_LEN`). The reader
+  is stock's scheduled `sync_global_search` (:373-441); RFrappe has no scheduler, so on a site
+  served by RFrappe the queue is drained only by a stock scheduler. A website-published document
+  of a DocType with `allow_guest_to_view` (the `published` and route branch, :273-281) raises
+  NotImplementedError. Without Redis, stock writes the row directly (`sync_value`, :449-451):
+  RFrappe raises NotImplementedError there.
+- The website cache of a commented document's `route` (Comment `on_update` with a route,
+  frappe:frappe/core/doctype/comment/comment.py:298-299, `frappe.website.utils.clear_cache(path)`,
+  frappe:frappe/website/utils.py:408-441): deleted, as stock does, `home_page`
+  (`clear_routing_cache`, frappe:frappe/website/router.py:323), the `website_redirects` hash's
+  field for the path, `website_page::{path}`, and `website_generator_routes`, `website_pages`,
+  `website_full_index`, `languages_with_name`, `languages`, `website_404`; then the
+  `website_clear_cache` hooks. RFrappe: comment.rs `website_clear_cache`, cache.rs
+  `delete_value`, `hdel_names`, `delete_values`. `clear_routing_cache` also clears four
+  per-process `site_cache` tables of functions RFrappe does not build (none to clear). RFrappe
+  reads none of these keys.
+- `flow_doctype_triggers::{doctype}` and `assignment_rule_map::{doctype}` (client-cache keys,
+  read by stock on every save of a ToDo, Comment, Tag, Tag Link, Notification Log, DocShare,
+  Document Follow and Version): RFrappe does not read or write them; its save checks each with
+  its own `SELECT ... LIMIT 1` (decision 0002, batch 4a deviations). Listed because
+  tools/desk5b_corpus.py `cold5b()` drops them on both sides.
+
+Document cache reads (stock's `document_cache::{doctype}::{name}`, which RFrappe does not read
+or write: decision 0005 item 2, batch-4a-deviations.txt 8). Each 5b site where stock reads the
+document cache, and RFrappe reads the row once per request instead (its request row cache):
+`get_cached_value("User", session user, "full_name")` in `_add` (frappe:frappe/desk/form/
+assign_to.py); `get_cached_value("User", user, "follow_shared_documents")` in `add_docshare`
+(frappe:frappe/share.py); `get_cached_value("User", ..., "follow_commented_documents" /
+"follow_liked_documents")` in `add_comment` and `toggle_like` (frappe:frappe/desk/form/utils.py,
+frappe:frappe/desk/like.py); `get_cached_doc("Notification Settings", user)` in
+`is_email_notifications_enabled_for_type` (notification_settings.py:70-98);
+`get_cached_doc("User Group", ...)` in `notify_mentions` (frappe:frappe/desk/notifications.py);
+`get_cached_value("User", user, "email")` in `get_email_address` (frappe:frappe/utils/
+__init__.py:82-90); `frappe.db.get_value("User", user, "document_follow_notify", cache=True)` in
+`_follow_document` (frappe:frappe/desk/form/document_follow.py); `get_cached_value(ref_doctype,
+ref_name, "route")` in Comment `on_update` (comment.py:296-299); `is_system_user`'s
+`get_cached_value("User", user, "user_type")` (frappe:frappe/permissions.py:920-921) for a user
+other than the session's. The corpus warms these on both sides where a case's window would
+otherwise depend on an earlier case (SETUP of "qa5b follow conditions" and "qa5b nlog get_list C").
+
+Compared: tools/db-diff --corpus desk5b_corpus, cold and warm, including the Redis state of
+the cases that read it back ("qa5b add_tag doctype_has_tags key", "qa5b nsettings on_update
+clears notification_config", the group C jobs and realtime messages)
+(evidence/bot03-5b/db-diff-desk5b_corpus.txt), and tools/p3-serve's 5b calls.

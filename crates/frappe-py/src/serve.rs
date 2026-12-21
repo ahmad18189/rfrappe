@@ -1293,8 +1293,9 @@ fn request_form_data<'py>(
 }
 
 /// Frappe's whitelisted methods RFrappe has (python/frappe/client.py; BOT-03 batch 5a: the desk
-/// query helpers and notification counts, python/frappe/desk).
-const BUILT_METHODS: [&str; 10] = [
+/// query helpers and notification counts, python/frappe/desk; batch 5b: assignments, comments,
+/// likes and tagged documents).
+const BUILT_METHODS: [&str; 20] = [
     "frappe.client.submit",
     "frappe.client.cancel",
     "frappe.client.get_list",
@@ -1305,6 +1306,16 @@ const BUILT_METHODS: [&str; 10] = [
     "frappe.desk.calendar.get_events",
     "frappe.desk.notifications.get_notifications",
     "frappe.desk.doctype.event.event.get_events",
+    "frappe.desk.form.assign_to.add",
+    "frappe.desk.form.assign_to.add_multiple",
+    "frappe.desk.form.assign_to.remove",
+    "frappe.desk.form.assign_to.remove_multiple",
+    "frappe.desk.form.assign_to.close",
+    "frappe.desk.form.utils.add_comment",
+    "frappe.desk.form.utils.update_comment",
+    "frappe.desk.like.toggle_like",
+    "frappe.desk.doctype.tag.tag.get_tagged_docs",
+    "frappe.desk.doctype.tag.tag.add_tag",
 ];
 
 /// `execute_cmd` (frappe:frappe/handler.py:69-89) with `is_whitelisted` and

@@ -132,3 +132,77 @@ KNOWN_5A = {
 	"q5a-client-get-list-expand": "deviation 6: expand not built",
 	}
 CALLS_5A = [c for c in CALLS_5A if c["step"] not in KNOWN_5A] + [c for c in CALLS_5A if c["step"] in KNOWN_5A]
+
+
+# ---- BOT-03 batch 5b (QA's route calls, internal/qa5b-cases.md in Rbench, CALLS_5B) ---------------
+# Run after CALLS_5A on the same servers. p3-serve seeds the X site before the calls (seed5b: the
+# comments q5b-c-admin and q5b-c-clerk on q5b-a1, an assignment of m5-other on q5b-a2, the tag
+# q5b-t1 on q5b-a1 and q5b-a2) and wipes every q5b row before and after (clean5b). "form" bodies go
+# form-encoded, as frappe's desk sends them; "clerk2" is m5-clerk2 (User Permissions on User).
+# Per call p3-serve also compares the 5b rows (rows5b), the jobs the call pushed onto `default`
+# (read from Redis, then dropped so the default phase sees only its delete_dynamic_links jobs) and
+# the realtime messages it published (the `events` channel).
+ASSIGN = "/api/method/frappe.desk.form.assign_to."
+CALLS_5B = [
+ # assign_to.add: frappe desk xcall sends form-encoded with assign_to JSON-stringified; frappe-ui call sends JSON
+ {"step": "q5b-add-desk", "site": "X", "user": "admin", "method": "POST", "path": ASSIGN + "add", "form": {"doctype": "M5 Assign Doc", "name": "q5b-a1", "assign_to": '["m5-clerk@example.com"]', "description": "q5b r1"}, "expect": 200},
+ {"step": "q5b-add-crm", "site": "X", "user": "admin", "method": "POST", "path": ASSIGN + "add", "body": {"doctype": "M5 Assign Doc", "name": "q5b-a1", "assign_to": ["m5-follow@example.com"]}, "expect": 200},   # follow toast in _server_messages
+ {"step": "q5b-add-dup", "site": "X", "user": "admin", "method": "POST", "path": ASSIGN + "add", "body": {"doctype": "M5 Assign Doc", "name": "q5b-a1", "assign_to": ["m5-clerk@example.com"]}, "expect": 200},   # "Already in ..." msgprint, not alert
+ {"step": "q5b-add-share", "site": "X", "user": "admin", "method": "POST", "path": ASSIGN + "add", "body": {"doctype": "M5 Assign Doc", "name": "q5b-a3", "assign_to": ["m5-other@example.com"]}, "expect": 200},   # DocShare row
+ {"step": "q5b-add-clerk-noshare", "site": "X", "user": "clerk", "method": "POST", "path": ASSIGN + "add", "body": {"doctype": "M5 Assign Doc", "name": "q5b-a1", "assign_to": ["m5-other@example.com"]}, "expect": 403},  # SECURITY: no DocShare, no ToDo (rolled back)
+ {"step": "q5b-add-clerk-noread", "site": "X", "user": "clerk", "method": "POST", "path": ASSIGN + "add", "body": {"doctype": "M5 Assign Doc", "name": "q5b-a2", "assign_to": ["m5-clerk@example.com"]}, "expect": 403},
+ {"step": "q5b-add-clerk2-hidden", "site": "X", "user": "clerk2", "method": "POST", "path": ASSIGN + "add", "body": {"doctype": "M5 Assign Doc", "name": "q5b-a1", "assign_to": ["m5-other@example.com"]}, "expect": 417},   # validate_assignees on the route: "Could not find Allocated To: ..."
+ {"step": "q5b-add-args-string", "site": "X", "user": "admin", "method": "POST", "path": ASSIGN + "add", "form": {"args": '{"doctype": "M5 Assign Doc", "name": "q5b-a1", "assign_to": ["m5-clerk@example.com"]}'}, "expect": 417},   # dict annotation: FrappeTypeError on a str
+ {"step": "q5b-add-plain-string", "site": "X", "user": "admin", "method": "POST", "path": ASSIGN + "add", "form": {"doctype": "M5 Assign Doc", "name": "q5b-a1", "assign_to": "m5-clerk@example.com"}, "expect": 500},  # orjson decode error; compare status as stock answers; ARC-03 after
+ {"step": "q5b-add-guest", "site": "X", "user": "guest", "method": "POST", "path": ASSIGN + "add", "body": {"doctype": "M5 Assign Doc", "name": "q5b-a1", "assign_to": ["m5-clerk@example.com"]}, "expect": 403},
+ {"step": "q5b-add-y-tenant", "site": "Y", "user": "admin", "method": "POST", "path": ASSIGN + "add", "body": {"doctype": "M5 Assign Doc", "name": "q5b-a1", "assign_to": ["m5-clerk@example.com"]}, "expect": 200},   # Y has no q5b rows; nothing written on X. QA expected 404; stock answers 200 (p3-serve, 2026-12-21), so the contract is 200; the rows it leaves on Y are compared (rows5b)
+ # add_multiple (crm AssignmentModal.vue:160; frappe bulk_operations.js:251)
+ {"step": "q5b-addm-crm", "site": "X", "user": "admin", "method": "POST", "path": ASSIGN + "add_multiple", "body": {"doctype": "M5 Assign Doc", "name": '["q5b-a1","q5b-a3"]', "assign_to": ["m5-other@example.com"], "bulk_assign": True, "re_assign": True}, "expect": 200},   # message null
+ {"step": "q5b-addm-clerk", "site": "X", "user": "clerk", "method": "POST", "path": ASSIGN + "add_multiple", "body": {"doctype": "M5 Assign Doc", "name": '["q5b-a1","q5b-a2"]', "assign_to": ["m5-clerk@example.com"]}, "expect": 403},   # whole request rolled back: no ToDo on q5b-a1
+ {"step": "q5b-addm-noname", "site": "X", "user": "admin", "method": "POST", "path": ASSIGN + "add_multiple", "body": {"doctype": "M5 Assign Doc", "assign_to": ["m5-clerk@example.com"]}, "expect": 500},   # KeyError 'name'
+ # remove / close / remove_multiple
+ {"step": "q5b-remove", "site": "X", "user": "admin", "method": "POST", "path": ASSIGN + "remove", "form": {"doctype": "M5 Assign Doc", "name": "q5b-a1", "assign_to": "m5-clerk@example.com"}, "expect": 200},   # returns remaining assignees
+ {"step": "q5b-remove-clerk-other", "site": "X", "user": "clerk", "method": "POST", "path": ASSIGN + "remove", "body": {"doctype": "M5 Assign Doc", "name": "q5b-a1", "assign_to": "m5-follow@example.com"}, "expect": 200},   # read suffices
+ {"step": "q5b-remove-missing", "site": "X", "user": "admin", "method": "POST", "path": ASSIGN + "remove", "body": {"doctype": "M5 Assign Doc", "name": "q5b-nope", "assign_to": "m5-clerk@example.com"}, "expect": 404},
+ {"step": "q5b-close-not-assignee", "site": "X", "user": "clerk", "method": "POST", "path": ASSIGN + "close", "body": {"doctype": "M5 Assign Doc", "name": "q5b-a3", "assign_to": "m5-other@example.com"}, "expect": 417},
+ {"step": "q5b-removem-crm", "site": "X", "user": "clerk", "method": "POST", "path": ASSIGN + "remove_multiple", "body": {"doctype": "M5 Assign Doc", "names": '["q5b-a3"]', "ignore_permissions": True}, "expect": 200},   # ignore_permissions dropped; clerk can read a3
+ {"step": "q5b-removem-noread", "site": "X", "user": "clerk", "method": "POST", "path": ASSIGN + "remove_multiple", "body": {"doctype": "M5 Assign Doc", "names": '["q5b-a2"]', "ignore_permissions": True}, "expect": 403},   # the seed assigns q5b-a2; remove() checks read as the clerk: ignore_permissions is not honoured
+ {"step": "q5b-removem-list", "site": "X", "user": "admin", "method": "POST", "path": ASSIGN + "remove_multiple", "body": {"doctype": "M5 Assign Doc", "names": ["q5b-a3"]}, "expect": 417},   # names: str, a JSON list -> FrappeTypeError
+ # add_comment (erpnext sales_order.js:1855 form-encoded; frappe footer.js:60) and update_comment
+ {"step": "q5b-comment-erpnext", "site": "X", "user": "clerk", "method": "POST", "path": "/api/method/frappe.desk.form.utils.add_comment", "form": {"reference_doctype": "M5 Assign Doc", "reference_name": "q5b-a1", "content": "Reason for hold: q5b", "comment_email": "spoof@example.com", "comment_by": "Spoof"}, "expect": 200},   # comment_email m5-clerk in the returned doc
+ {"step": "q5b-comment-mention", "site": "X", "user": "admin", "method": "POST", "path": "/api/method/frappe.desk.form.utils.add_comment", "body": {"reference_doctype": "M5 Assign Doc", "reference_name": "q5b-a1", "content": "<p>q5b <span class=\"mention\" data-id=\"m5-other@example.com\" data-value=\"M5 Other\">@M5 Other</span></p>", "comment_email": "x", "comment_by": "x"}, "expect": 200},   # Mention job on default
+ {"step": "q5b-comment-get", "site": "X", "user": "admin", "method": "GET", "path": "/api/method/frappe.desk.form.utils.add_comment?reference_doctype=M5 Assign Doc&reference_name=q5b-a1&content=x&comment_email=x&comment_by=x", "expect": 403},   # methods=POST,PUT. QA expected 405; stock answers 403 (the method check raises PermissionError, frappe:frappe/handler.py:102-113)
+ {"step": "q5b-comment-put", "site": "X", "user": "admin", "method": "PUT", "path": "/api/method/frappe.desk.form.utils.add_comment", "body": {"reference_doctype": "M5 Assign Doc", "reference_name": "q5b-a1", "content": "q5b put", "comment_email": "x", "comment_by": "x"}, "expect": 200},
+ {"step": "q5b-comment-noread", "site": "X", "user": "clerk", "method": "POST", "path": "/api/method/frappe.desk.form.utils.add_comment", "body": {"reference_doctype": "M5 Assign Doc", "reference_name": "q5b-a2", "content": "q5b", "comment_email": "x", "comment_by": "x"}, "expect": 403},
+ {"step": "q5b-comment-missing-arg", "site": "X", "user": "admin", "method": "POST", "path": "/api/method/frappe.desk.form.utils.add_comment", "body": {"reference_doctype": "M5 Assign Doc", "reference_name": "q5b-a1", "content": "q5b"}, "expect": 500},   # comment_email/comment_by are required parameters. QA expected 417; stock answers 500 (a TypeError from the call, not a validation error)
+ {"step": "q5b-comment-guest", "site": "X", "user": "guest", "method": "POST", "path": "/api/method/frappe.desk.form.utils.add_comment", "body": {"reference_doctype": "M5 Assign Doc", "reference_name": "q5b-a1", "content": "q5b", "comment_email": "x", "comment_by": "x"}, "expect": 403},
+ {"step": "q5b-comment-nodataid", "site": "X", "user": "admin", "method": "POST", "path": "/api/method/frappe.desk.form.utils.add_comment", "body": {"reference_doctype": "M5 Assign Doc", "reference_name": "q5b-a1", "content": "<span class=\"mention\">@x</span>", "comment_email": "x", "comment_by": "x"}, "expect": 500},   # KeyError in after_insert; rolled back; ARC-03 after
+ {"step": "q5b-update-comment-other", "site": "X", "user": "clerk", "method": "POST", "path": "/api/method/frappe.desk.form.utils.update_comment", "body": {"name": "q5b-c-admin", "content": "x"}, "expect": 403},   # seed step inserts q5b-c-admin owned by Administrator
+ {"step": "q5b-update-comment-own", "site": "X", "user": "clerk", "method": "POST", "path": "/api/method/frappe.desk.form.utils.update_comment", "body": {"name": "q5b-c-clerk", "content": "<p>q5b edited</p>"}, "expect": 200},   # message null; Version row
+ # toggle_like (crm ViewControls.vue:1851 add "Yes"/"No"; frappe ui/like.js)
+ {"step": "q5b-like-yes", "site": "X", "user": "clerk", "method": "POST", "path": "/api/method/frappe.desk.like.toggle_like", "body": {"doctype": "M5 Assign Doc", "name": "q5b-a1", "add": "Yes"}, "expect": 200},
+ {"step": "q5b-like-bool", "site": "X", "user": "clerk", "method": "POST", "path": "/api/method/frappe.desk.like.toggle_like", "body": {"doctype": "M5 Assign Doc", "name": "q5b-a1", "add": True}, "expect": 200},   # True != "Yes": unlike; Deleted Document row
+ {"step": "q5b-like-noread", "site": "X", "user": "clerk", "method": "POST", "path": "/api/method/frappe.desk.like.toggle_like", "body": {"doctype": "M5 Assign Doc", "name": "q5b-a2", "add": "Yes"}, "expect": 403},
+ {"step": "q5b-like-nocol", "site": "X", "user": "admin", "method": "POST", "path": "/api/method/frappe.desk.like.toggle_like", "body": {"doctype": "M5 NoCols", "name": "q5b-n1", "add": "Yes"}, "expect": 500},   # OperationalError 1054, no DDL; ARC-03 after
+ # get_tagged_docs (erpnext request_for_quotation.js:562, GET)
+ {"step": "q5b-tagged-get", "site": "X", "user": "clerk", "method": "GET", "path": "/api/method/frappe.desk.doctype.tag.tag.get_tagged_docs?doctype=M5 Assign Doc&tag=%25q5b-t1%25", "expect": 200},   # [[name], ...]: q5b-a2 included (stock)
+ {"step": "q5b-tagged-guest", "site": "X", "user": "guest", "method": "GET", "path": "/api/method/frappe.desk.doctype.tag.tag.get_tagged_docs?doctype=M5 Assign Doc&tag=%25", "expect": 403},
+ {"step": "q5b-add-tag-route", "site": "X", "user": "clerk", "method": "POST", "path": "/api/method/frappe.desk.doctype.tag.tag.add_tag", "body": {"tag": 123, "dt": "M5 Assign Doc", "dn": "q5b-a1"}, "expect": 417},   # tag: str, JSON number -> FrappeTypeError
+]
+
+# The calls whose stock answer is a 5xx (an Error Log snapshot, not built: batch-5a-deviations.txt
+# 25). Run last, as KNOWN_5A.
+KNOWN_5B = {
+	"q5b-add-plain-string": "5a deviation 25: a 5xx response (Error Log snapshot) not built",
+	"q5b-addm-noname": "5a deviation 25: a 5xx response (Error Log snapshot) not built",
+	"q5b-comment-nodataid": "5a deviation 25: a 5xx response (Error Log snapshot) not built",
+	"q5b-like-nocol": "5a deviation 25: a 5xx response (Error Log snapshot) not built",
+	"q5b-comment-missing-arg": "5a deviation 25: a 5xx response (Error Log snapshot) not built",
+	}
+KNOWN = KNOWN_5A | KNOWN_5B
+# The order p3-serve sends them in: every known call after every other one.
+ALL_CALLS = (CALLS + [c for c in CALLS_5A if c["step"] not in KNOWN_5A] + [c for c in CALLS_5B if c["step"] not in KNOWN_5B]
+	+ [c for c in CALLS_5A if c["step"] in KNOWN_5A] + [c for c in CALLS_5B if c["step"] in KNOWN_5B])
+# The stock make_notification_logs job of this step is forwarded to RFrappe's worker, and RFrappe's
+# to stock's (p3-serve: forward5b, on the cross queue).
+FORWARD_5B = "q5b-add-desk"

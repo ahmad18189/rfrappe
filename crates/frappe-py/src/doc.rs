@@ -839,8 +839,22 @@ fn kernel<'py>(
         "set_title_field" => unit(set_title_field(&ctx, &doc)),
         "reset_seen" => {
             let meta = doc_meta(&ctx, &doc)?;
+            // frappe:frappe/model/document.py:1813-1822.
             if meta.meta.track_seen && !meta.meta.issingle && !doc.is_new()? {
-                return Err(ctx.not_built("track_seen (reset_seen)", &meta.meta.name));
+                let seen = py
+                    .import("json")?
+                    .call_method1("dumps", (PyList::new(py, [ctx.user()?])?,))?;
+                ctx.frappe.getattr("db")?.call_method(
+                    "set_value",
+                    (doc.doctype()?, doc.name()?, "_seen", seen),
+                    Some(&crate::utils::kw(
+                        py,
+                        &[(
+                            "update_modified",
+                            PyBool::new(py, false).to_owned().into_any(),
+                        )],
+                    )?),
+                )?;
             }
             Ok(none(py))
         }
@@ -2048,22 +2062,49 @@ fn get_invalid_links<'py>(
         let Some((_, issingle, is_virtual, target_submittable)) = ctx.target_flags(&target)? else {
             return Err(ctx.throw(&format!("DocType {target} not found"), "DoesNotExistError"));
         };
-        if meta.fetch_from_fields().iter().any(|f| {
-            f.fetch_from
-                .as_deref()
-                .is_some_and(|s| s.split('.').next() == Some(df.fieldname.as_str()))
-        }) {
-            return Err(ctx.not_built("fetch_from fields", &meta.name));
+        // `_get_link_values_to_fetch` (:3176-3189): the fields whose fetch_from names this link
+        // (frappe:frappe/model/meta.py:338-358, 1069-1074), unless fetch_if_empty and set.
+        let mut fields_to_fetch = Vec::new();
+        for f in meta.fetch_from_fields() {
+            let Some(from) = f.fetch_from.as_deref() else {
+                continue;
+            };
+            if frappe_core::meta::NO_VALUE_FIELDS.contains(&f.fieldtype.as_str())
+                || !from.contains('.')
+            {
+                continue;
+            }
+            if from.split('.').next() != Some(df.fieldname.as_str()) {
+                continue;
+            }
+            if f.fetch_if_empty && doc.truthy(&f.fieldname)? {
+                continue;
+            }
+            fields_to_fetch.push(f);
         }
         if is_virtual {
             return Err(ctx.not_built("links to virtual DocTypes", &meta.name));
         }
+        if issingle && !fields_to_fetch.is_empty() {
+            return Err(ctx.not_built("fetch_from a Single DocType", &meta.name));
+        }
         let with_status = is_submittable && target_submittable;
-        let columns = if with_status {
-            "`name`, `docstatus`"
-        } else {
-            "`name`"
-        };
+        let mut cols = vec!["`name`".to_string()];
+        for f in &fields_to_fetch {
+            let src = f
+                .fetch_from
+                .as_deref()
+                .unwrap_or_default()
+                .rsplit('.')
+                .next()
+                .unwrap_or_default();
+            cols.push(quote_identifier(src)?);
+        }
+        if with_status {
+            cols.push("`docstatus`".into());
+        }
+        let columns = cols.join(", ");
+        let fetched = PyDict::new(py);
         let table = quote_identifier(&format!("tab{target}"))?;
         let found = if issingle {
             Some((pystr(py, &target), none(py)))
@@ -2075,8 +2116,11 @@ fn get_invalid_links<'py>(
             match rows.try_iter()?.next() {
                 Some(r) => {
                     let r = r?;
+                    for (i, f) in fields_to_fetch.iter().enumerate() {
+                        fetched.set_item(f.fieldname.as_str(), r.get_item(i + 1)?)?;
+                    }
                     let status = if with_status {
-                        r.get_item(1)?
+                        r.get_item(fields_to_fetch.len() + 1)?
                     } else {
                         none(py)
                     };
@@ -2091,6 +2135,43 @@ fn get_invalid_links<'py>(
             .unwrap_or_else(|| none(py));
         if !df.is_virtual {
             doc.set(&df.fieldname, &found_name)?;
+        }
+        // `set_fetch_from_value` (:3209-3230), for a new or unsubmitted document.
+        for f in &fields_to_fetch {
+            if !(doc.is_new()? || doc.docstatus()? != 1 || f.allow_on_submit) {
+                continue;
+            }
+            let src = f
+                .fetch_from
+                .as_deref()
+                .unwrap_or_default()
+                .rsplit('.')
+                .next()
+                .unwrap_or_default();
+            let mut value = fetched
+                .get_item(f.fieldname.as_str())?
+                .unwrap_or_else(|| none(py));
+            if ["Small Text", "Text", "Data"].contains(&f.fieldtype.as_str()) {
+                let default_df = frappe_core::meta::default_df_fieldtype(src);
+                let target_meta = ctx.meta(&target)?;
+                let source_type = match default_df {
+                    Some(t) => Some(t.to_string()),
+                    None => target_meta.meta.field(src).map(|d| d.fieldtype.clone()),
+                };
+                let Some(source_type) = source_type else {
+                    return Err(ctx.throw(
+                        &format!("Please check the value of \"Fetch From\" set for field <strong>{}</strong>", f.label.as_deref().unwrap_or_default()),
+                        "ValidationError",
+                    ));
+                };
+                if source_type == "Text Editor" && value.is_truthy()? {
+                    let utils = py.import("frappe.utils")?;
+                    value = utils
+                        .getattr("unescape_html")?
+                        .call1((utils.getattr("strip_html")?.call1((&value,))?,))?;
+                }
+            }
+            doc.set(&f.fieldname, &value)?;
         }
         let message = validate::link_message(df, &docname.str()?.to_string(), row);
         match found {
@@ -2107,7 +2188,6 @@ fn get_invalid_links<'py>(
 
 /// `run_before_save_methods` (:1720-1750).
 fn run_before_save_methods(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
-    doc.call0("reset_seen")?;
     doc.call0("reset_seen")?;
     let action = parse_action(ctx, doc)?;
     let (before_validate, events) = lifecycle::before_save_methods(action);
@@ -2289,8 +2369,8 @@ fn field_dict<'py>(
     json_to_py(ctx.py, &Value::Object(loaded.fields[i].clone()))
 }
 
-/// `_sanitize_content` (:3441-3484): HTML sanitising is not rebuilt yet, so a value it would
-/// change fails visibly.
+/// `_sanitize_content` (:3441-3484): stock's `sanitize_html` (frappe.utils.html_utils) and
+/// `escape_unfinished_tags`, called on the same fields and in the same order as stock.
 fn sanitize_content(
     ctx: &Ctx<'_>,
     doc: &Doc<'_>,
@@ -2340,11 +2420,37 @@ fn sanitize_content(
                 "Text Editor" | "HTML Editor" | "Markdown Editor"
             )
         });
-        if has_html_tags(&value) || editor {
-            return Err(ctx.not_built(
-                "HTML sanitising of field values (sanitize_html)",
-                &meta.meta.name,
-            ));
+        // document.py:3478-3484.
+        if has_html_tags(&value) {
+            let linkify = df.map(|d| d.fieldtype == "Text Editor");
+            let sanitized = py
+                .import("frappe.utils.html_utils")?
+                .getattr("sanitize_html")?
+                .call(
+                    (value.as_str(),),
+                    Some(&crate::utils::kw(
+                        py,
+                        &[(
+                            "linkify",
+                            match linkify {
+                                Some(l) => pybool(py, l),
+                                None => none(py),
+                            },
+                        )],
+                    )?),
+                )?;
+            doc.call1("set", (fieldname.as_str(), sanitized))?;
+            continue;
+        }
+        if editor {
+            doc.call1(
+                "set",
+                (
+                    fieldname.as_str(),
+                    frappe_core::value::escape_unfinished_tags(&value),
+                ),
+            )?;
+            continue;
         }
         doc.call1("set", (fieldname.as_str(), value))?;
     }
@@ -2789,8 +2895,9 @@ fn run_post_save_methods(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
     Ok(())
 }
 
-/// `update_global_search` (frappe:frappe/utils/global_search.py:244-289): not rebuilt yet, so a
-/// document it would index fails visibly.
+/// `update_global_search` (frappe:frappe/utils/global_search.py:244-289): the document's indexed
+/// values pushed to the shared `global_search_queue`, which stock's scheduler drains
+/// (sync_global_search, :373-441).
 fn update_global_search(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
     let conf = ctx.frappe.getattr("local")?.getattr("conf")?;
     if conf
@@ -2807,32 +2914,103 @@ fn update_global_search(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
     {
         return Ok(());
     }
-    let indexed = |m: &DocMeta, d: &Doc<'_>| -> PyResult<bool> {
-        if m.show_name_in_global_search && d.truthy("name")? {
-            return Ok(true);
-        }
-        for f in &m.fields {
-            if f.in_global_search
-                && !f.is_table()
-                && !frappe_core::meta::NO_VALUE_FIELDS.contains(&f.fieldtype.as_str())
-                && d.truthy(&f.fieldname)?
-            {
-                return Ok(true);
+    let py = ctx.py;
+    let re = py.import("re")?;
+    // `get_formatted_value(value, field)` (global_search.py:358-370).
+    let formatted =
+        |value: &Bound<'_, PyAny>, fieldtype: &str, label: &Bound<'_, PyAny>| -> PyResult<String> {
+            let mut value = value.clone();
+            if fieldtype == "Text" || fieldtype == "Text Editor" {
+                let decoded = ctx.frappe.getattr("safe_decode")?.call1((&value,))?;
+                let unescaped = py.import("html")?.call_method1("unescape", (decoded,))?;
+                let stripped = re
+                    .call_method1(
+                        "subn",
+                        (r"(?s)<[\s]*(script|style).*?</\1>", "", unescaped.str()?),
+                    )?
+                    .get_item(0)?;
+                value = crate::utils::s(py, " ")
+                    .call_method1("join", (stripped.call_method0("split")?,))?;
             }
-        }
-        Ok(false)
-    };
-    let mut content = indexed(m, doc)?;
+            let tags = re.call_method1("sub", (r"\<[^>]*\>", "", value.str()?))?;
+            label.add(" : ")?.add(tags)?.extract()
+        };
+    // `get_global_search_fields` (frappe:frappe/model/meta.py:247-253), with their values.
+    let collect =
+        |m: &DocMeta, d: &Doc<'_>, out: &mut Vec<String>, skip_tables: bool| -> PyResult<()> {
+            let mut fields: Vec<(String, String, Bound<'_, PyAny>)> = Vec::new();
+            for f in &m.fields {
+                if f.in_global_search
+                    && !frappe_core::meta::NO_VALUE_FIELDS.contains(&f.fieldtype.as_str())
+                {
+                    let label = match &f.label {
+                        Some(l) => crate::utils::s(py, l),
+                        None => none(py),
+                    };
+                    fields.push((f.fieldname.clone(), f.fieldtype.clone(), label));
+                }
+            }
+            if m.show_name_in_global_search {
+                fields.push(("name".into(), "Data".into(), crate::utils::s(py, "Name")));
+            }
+            for (fieldname, fieldtype, label) in fields {
+                if skip_tables && ["Table", "Table MultiSelect"].contains(&fieldtype.as_str()) {
+                    continue;
+                }
+                let value = d.get(&fieldname)?;
+                if value.is_truthy()? {
+                    out.push(formatted(&value, &fieldtype, &label)?);
+                }
+            }
+            Ok(())
+        };
+    let mut content = Vec::new();
+    collect(m, doc, &mut content, true)?;
     for t in m.table_fields(false) {
         let child = ctx.meta(t.options.as_deref().unwrap_or(""))?;
         for d in doc.rows(&t.fieldname)? {
-            if d.get("parent")?.eq(doc.name()?)? && indexed(&child.meta, &d)? {
-                content = true;
+            if d.get("parent")?.eq(doc.name()?)? {
+                collect(&child.meta, &d, &mut content, false)?;
             }
         }
     }
-    if content {
-        return Err(ctx.not_built("global search (update_global_search)", &m.name));
+    if !content.is_empty() {
+        let pymeta = ctx.frappe.getattr("get_meta")?.call1((m.name.as_str(),))?;
+        if doc.0.hasattr("is_website_published")?
+            && pymeta.getattr("allow_guest_to_view")?.is_truthy()?
+        {
+            return Err(ctx.not_built("global search of a website-published document", &m.name));
+        }
+        let title = ctx
+            .frappe
+            .getattr("utils")?
+            .getattr("cstr")?
+            .call1((doc.call0("get_title")?,))?;
+        let title: String = title.extract()?;
+        let varchar_len: usize = ctx
+            .frappe
+            .getattr("db")?
+            .getattr("VARCHAR_LEN")?
+            .call_method0("__int__")?
+            .extract()?;
+        let title: String = title.chars().take(varchar_len).collect();
+        let value = PyDict::new(py);
+        value.set_item("doctype", doc.doctype()?)?;
+        value.set_item("name", doc.name()?)?;
+        value.set_item("content", content.join(" ||| "))?;
+        value.set_item("published", 0)?;
+        value.set_item("title", title)?;
+        value.set_item("route", doc.get("route")?)?;
+        let dumped = py.import("json")?.call_method1("dumps", (value,))?;
+        // `sync_value_in_queue` (:444-451): the shared `global_search_queue` list (decision
+        // 0005, batch 5b amendment).
+        crate::cache::lpush(py, "global_search_queue", &dumped).map_err(|e| {
+            if e.is_instance_of::<pyo3::exceptions::PyConnectionError>(py) {
+                ctx.not_built("global search without Redis (sync_value)", &m.name)
+            } else {
+                e
+            }
+        })?;
     }
     Ok(())
 }
@@ -2852,13 +3030,7 @@ fn save_version(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
     {
         return Ok(());
     }
-    if before.is_none() && doc.truthy("amended_from")? {
-        return Err(ctx.not_built("track_changes of amended documents", &meta.meta.name));
-    }
-    if before.is_none() && !doc.flag("updater_reference")? {
-        return Ok(());
-    }
-    Err(ctx.not_built("track_changes (Version documents)", &meta.meta.name))
+    crate::version::save_version_tail(ctx.py, &doc.0, before)
 }
 
 /// `check_if_locked` (:768-792) with `is_locked` (:481-489) and `get_signature` (:2152-2154).

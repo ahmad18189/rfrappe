@@ -75,24 +75,26 @@ fn comment_validate(py: Python<'_>, doc: Bound<'_, PyAny>) -> PyResult<()> {
     doc.setattr("content", sanitized)
 }
 
-/// `notify_mentions` (frappe:frappe/desk/notifications.py:460-505) up to `extract_mentions`
-/// (:507-523): a content with no `mention` class has no mentions, so nothing is sent. Content
-/// that may hold one is not built.
-fn notify_mentions(doc: &Bound<'_, PyAny>, _previous: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
-    let content = doc.getattr("content")?;
-    if !(doc.getattr("reference_doctype")?.is_truthy()?
-        && doc.getattr("reference_name")?.is_truthy()?
-        && content.is_truthy()?)
-    {
-        return Ok(());
+/// `notify_mentions(...)` as `Comment.after_insert` and `on_update` call it (comment.py:59-88):
+/// the name `frappe.core.doctype.comment.comment` imported from `frappe.desk.notifications`.
+fn notify_mentions(doc: &Bound<'_, PyAny>, previous: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
+    let py = doc.py();
+    let kwargs = pyo3::types::PyDict::new(py);
+    kwargs.set_item("source_doctype", doc.getattr("doctype")?)?;
+    kwargs.set_item("source_name", doc.getattr("name")?)?;
+    if let Some(previous) = previous {
+        kwargs.set_item("previous_content", previous.getattr("content")?)?;
     }
-    let text = content.str()?.to_string();
-    if text.contains("mention") {
-        return Err(crate::utils::not_built(
-            "@mentions in a Comment (notify_mentions)",
-            "frappe:frappe/desk/notifications.py:460-505",
-        ));
-    }
+    py.import("frappe.core.doctype.comment.comment")?
+        .getattr("notify_mentions")?
+        .call(
+            (
+                doc.getattr("reference_doctype")?,
+                doc.getattr("reference_name")?,
+                doc.getattr("content")?,
+            ),
+            Some(&kwargs),
+        )?;
     Ok(())
 }
 
@@ -325,10 +327,40 @@ fn update_comments_in_parent(
         "route",
     ))?;
     if route.is_truthy()? {
-        return Err(crate::utils::not_built(
-            "clearing the website cache of a route (frappe.website.utils.clear_cache)",
-            "frappe:frappe/core/doctype/comment/comment.py:298-299",
-        ));
+        website_clear_cache(py, &route)?;
+    }
+    Ok(())
+}
+
+/// `frappe.website.utils.clear_cache(path)` (frappe:frappe/website/utils.py:408-441) for one
+/// route, as comment.py:298-299 calls it. `clear_routing_cache` (frappe:frappe/website/
+/// router.py:313-323) clears four per-process `site_cache` tables that RFrappe does not have
+/// (none of those functions is built), then the shared `home_page` key; then the route's
+/// `website_redirects` field and page key, the fixed keys, and the `website_clear_cache` hooks.
+/// Shared keys: decision 0005, batch 5b amendment.
+fn website_clear_cache(py: Python<'_>, path: &Bound<'_, PyAny>) -> PyResult<()> {
+    let path_s = path.str()?.to_string();
+    crate::cache::delete_value(py, "home_page")?;
+    crate::cache::hdel_names(py, &["website_redirects".to_string()], &path_s)?;
+    crate::cache::delete_value(py, &format!("website_page::{path_s}"))?;
+    let keys: Vec<String> = [
+        "website_generator_routes",
+        "website_pages",
+        "website_full_index",
+        "languages_with_name",
+        "languages",
+        "website_404",
+    ]
+    .iter()
+    .map(|k| k.to_string())
+    .collect();
+    crate::cache::delete_values(py, &keys)?;
+    let f = frappe(py)?;
+    for method in f
+        .call_method1("get_hooks", ("website_clear_cache",))?
+        .try_iter()?
+    {
+        f.call_method1("get_attr", (method?,))?.call1((path,))?;
     }
     Ok(())
 }

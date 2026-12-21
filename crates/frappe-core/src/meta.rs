@@ -59,6 +59,19 @@ pub const DEFAULT_FIELDS: &[&str] = &[
     "idx",
 ];
 pub const CHILD_TABLE_FIELDS: &[&str] = &["parent", "parentfield", "parenttype"];
+
+/// The fieldtype of `get_default_df(fieldname)` (`frappe:frappe/model/meta.py:970-981`): a
+/// default or child-table field's, `None` for any other name. `get_invalid_links` reads it for a
+/// `fetch_from` source that is not a DocField (`frappe:frappe/model/document.py:3109-3230`).
+pub fn default_df_fieldtype(fieldname: &str) -> Option<&'static str> {
+    match fieldname {
+        "creation" | "modified" => Some("Datetime"),
+        "idx" | "docstatus" => Some("Int"),
+        "owner" | "modified_by" => Some("Link"),
+        "doctype" | "name" | "parent" | "parentfield" | "parenttype" => Some("Data"),
+        _ => None,
+    }
+}
 /// `frappe:frappe/model/__init__.py` `optional_fields`.
 pub const OPTIONAL_FIELDS: &[&str] = &["_user_tags", "_assign", "_liked_by", "_seen"];
 pub const TABLE_FIELDTYPES: &[&str] = &["Table", "Table MultiSelect"];
@@ -99,6 +112,7 @@ pub struct DocField {
     pub permlevel: i64,
     pub is_virtual: bool,
     pub fetch_from: Option<String>,
+    pub fetch_if_empty: bool,
     pub in_global_search: bool,
     pub ignore_xss_filter: bool,
     pub oldfieldtype: Option<String>,
@@ -124,6 +138,7 @@ impl DocField {
             permlevel: int(row, "permlevel"),
             is_virtual: int(row, "is_virtual") != 0,
             fetch_from: text(row, "fetch_from"),
+            fetch_if_empty: int(row, "fetch_if_empty") != 0,
             in_global_search: int(row, "in_global_search") != 0,
             ignore_xss_filter: int(row, "ignore_xss_filter") != 0,
             oldfieldtype: text(row, "oldfieldtype"),
@@ -621,6 +636,32 @@ pub fn sort_fields(
 
 #[cfg(test)]
 pub(crate) mod tests {
+    #[test]
+    fn bot03_5b_default_df_fieldtypes_are_stocks() {
+        // frappe:frappe/model/meta.py:970-981 over default_fields + child_table_fields
+        // (frappe:frappe/model/__init__.py).
+        for (f, ft) in [
+            ("creation", "Datetime"),
+            ("modified", "Datetime"),
+            ("idx", "Int"),
+            ("docstatus", "Int"),
+            ("owner", "Link"),
+            ("modified_by", "Link"),
+            ("doctype", "Data"),
+            ("name", "Data"),
+            ("parent", "Data"),
+            ("parentfield", "Data"),
+            ("parenttype", "Data"),
+        ] {
+            assert_eq!(default_df_fieldtype(f), Some(ft), "{f}");
+        }
+        for f in DEFAULT_FIELDS.iter().chain(CHILD_TABLE_FIELDS) {
+            assert!(default_df_fieldtype(f).is_some(), "{f}");
+        }
+        assert_eq!(default_df_fieldtype("full_name"), None);
+        assert_eq!(default_df_fieldtype("_assign"), None);
+    }
+
     fn frow(name: &str, ft: &str, custom: Option<&str>) -> Map<String, Value> {
         let mut m = Map::new();
         m.insert("fieldname".into(), Value::from(name));

@@ -21,6 +21,10 @@ def doc_event(doc, method):
 def any_event(doc, method):
 	if doc.doctype in ("M5 Order", "M5 Order Item", "M5 Note"):
 		record("doc_events *", doc, method)
+	# BOT-03 batch 5b: every DocType's "*" hook, in the order it runs.
+	seen = frappe.flags.get("qa5b_calls")
+	if isinstance(seen, list):
+		seen.append(["*", doc.doctype, method])
 
 
 def has_permission(doc, ptype=None, user=None, debug=False):
@@ -51,3 +55,14 @@ def qa4b_event(doc, method, *args):
 def qa4b_any_event(doc, method, *args):
 	if doc.doctype in ("M5 Map Target", "M5 Rename Doc"):
 		qa4b_record(["doc_events * " + method, doc.doctype] + [getattr(a, "name", a) for a in args])
+
+
+# BOT-03 batch 5b (tools/desk5b_corpus.py): desk DocType hooks record [doctype, method, status or
+# comment_type] in frappe.flags.qa5b_calls while a case's trace5b has set it to a list. The
+# Notification Log hook sets `link` for "QA5B Self", as CRM's before_insert does.
+def qa5b_event(doc, method, *args):
+	seen = frappe.flags.get("qa5b_calls")
+	if isinstance(seen, list):
+		seen.append([doc.doctype, method, doc.get("status") or doc.get("comment_type")])
+	if doc.doctype == "Notification Log" and method == "before_insert" and doc.get("type") == "QA5B Self":
+		doc.link = "/app/qa5b"

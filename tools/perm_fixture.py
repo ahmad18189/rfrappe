@@ -200,6 +200,7 @@ def workflow_fixture():
 	stamp("Workflow", "M5 Flow", 42)
 	qa4b_fixture()
 	qa5a_fixture()
+	qa5b_fixture()
 
 
 QA4B_STATES = ("S Draft", "S A", "S B", "S Approved", "S Revised", "S Expr", "S Broken", "S Clerk")
@@ -345,6 +346,91 @@ def qa5a_fixture():
 	frappe.db.sql(
 		"update `tabDocField` set name = concat('qa-', parent, '-', fieldname)"
 		" where parent in ('M5 Search Doc', 'M5 Search Item') and name not like 'qa-%'"
+	)
+	frappe.clear_cache()
+	frappe.db.commit()
+
+
+BASE4 = "2026-12-20 01:03:{:02d}.000000"
+QA5B_DOCTYPES = ("m5_assign_doc", "m5_assign_single", "m5_plain_doc", "m5_nocols", "m5_event_holder")
+# email, first_name, roles, extra User fields
+QA5B_USERS = (
+	("m5-other@example.com", "M5 Other", (), {"language": "de"}),
+	("m5-follow@example.com", "M5 Follow", ("M5 Clerk",), {"follow_assigned_documents": 1, "follow_commented_documents": 1,
+		"follow_liked_documents": 1, "follow_shared_documents": 1, "document_follow_notify": 1}),
+	("m5-off@example.com", "M5 Off", ("M5 Clerk",), {}),
+	("m5-disabled@example.com", "M5 Disabled", ("M5 Clerk",), {}),
+	("m5-web@example.com", "M5 Web", (), {"user_type": "Website User"}),
+	("m5-nomention@example.com", "M5 NoMention", ("M5 Clerk",), {"allowed_in_mentions": 0}),
+	("m5-clerk2@example.com", "M5 Clerk2", ("M5 Clerk",), {}),
+)
+# name, subject, owner, extra
+QA5B_ROWS = (
+	("q5b-a1", "q5b-a1 subject", "Administrator", {}),
+	("q5b-a2", "q5b-a2 subject", "Administrator", {}),
+	("q5b-a3", "q5b-a3 subject", CLERK, {}),
+	("q5b-route", "q5b-route subject", "Administrator", {"route": "qa5b/route"}),
+	("q5b-html", '<i>x</i> & "y"', "Administrator", {}),
+	("q5b-blank", None, "Administrator", {}),
+)
+
+
+def qa5b_fixture():
+	"""QA's batch 5b cases (tools/desk5b_corpus.py, internal/qa5b-cases.md 0.2): M5 Assign Doc
+	(track_changes, assigned_to) and its rows, M5 Assign Single, M5 Plain Doc, M5 NoCols (whose
+	_user_tags, _liked_by, _assign and _comments columns are dropped), M5 Event Holder, the
+	Notification Type "QA5B Self", and seven users made through stock's User controller (so each
+	gets its Notification Settings), with fixed timestamps. m5-clerk2 has User Permissions on User
+	for itself and m5-follow only."""
+	for dt in QA5B_DOCTYPES:
+		frappe.reload_doc("qa_m5", "doctype", dt)
+	frappe.db.commit()
+	for n, (email, first_name, roles, extra) in enumerate(QA5B_USERS, 1):
+		if not frappe.db.exists("User", email):
+			frappe.get_doc({"doctype": "User", "email": email, "first_name": first_name, "send_welcome_email": 0,
+				"roles": [{"role": r} for r in roles], **{k: v for k, v in extra.items() if k != "user_type"}}).insert(ignore_permissions=True)
+		if extra.get("user_type"):
+			frappe.db.set_value("User", email, "user_type", extra["user_type"])
+		ts = BASE4.format(n)
+		frappe.db.sql("update tabUser set creation=%s, modified=%s where name=%s", (ts, ts, email))
+	frappe.db.set_value("User", "m5-disabled@example.com", "enabled", 0)
+	frappe.db.set_value("Notification Settings", "m5-off@example.com", "enabled", 0)
+	frappe.db.sql("update `tabNotification Settings` set seen=1")
+	for i, allowed in enumerate(("m5-clerk2@example.com", "m5-follow@example.com"), 20):
+		name = f"qa5b-up-{i}"
+		if not frappe.db.exists("User Permission", name):
+			frappe.db.sql(
+				"insert into `tabUser Permission` (name, user, allow, for_value, apply_to_all_doctypes, is_default,"
+				" hide_descendants, creation, modified, owner, modified_by, docstatus)"
+				" values (%s, 'm5-clerk2@example.com', 'User', %s, 1, 0, 0, %s, %s, 'Administrator', 'Administrator', 0)",
+				(name, allowed, BASE4.format(i), BASE4.format(i)),
+			)
+	if not frappe.db.exists("Notification Type", "QA5B Self"):
+		frappe.db.sql(
+			"insert into `tabNotification Type` (name, type_name, enabled, creation, modified, owner, modified_by, docstatus)"
+			" values ('QA5B Self', 'QA5B Self', 1, %s, %s, 'Administrator', 'Administrator', 0)",
+			(BASE4.format(30), BASE4.format(30)),
+		)
+	for n, (name, subject, owner, extra) in enumerate(QA5B_ROWS, 31):
+		if not frappe.db.exists("M5 Assign Doc", name):
+			ts = BASE4.format(n)
+			values = {"name": name, "code": name, "subject": subject, "creation": ts, "modified": ts, "owner": owner,
+				"modified_by": "Administrator", "docstatus": 0, **extra}
+			values = {k: v for k, v in values.items() if v is not None}
+			cols = ", ".join(f"`{k}`" for k in values)
+			frappe.db.sql(f"insert into `tabM5 Assign Doc` ({cols}) values ({', '.join(['%s'] * len(values))})", tuple(values.values()))
+	for dt, name, n in (("M5 Plain Doc", "q5b-p1", 40), ("M5 NoCols", "q5b-n1", 41)):
+		if not frappe.db.exists(dt, name):
+			ts = BASE4.format(n)
+			frappe.db.sql(
+				f"insert into `tab{dt}` (name, code, creation, modified, owner, modified_by, docstatus)"
+				" values (%s, %s, %s, %s, 'Administrator', 'Administrator', 0)", (name, name, ts, ts))
+	for col in ("_user_tags", "_liked_by", "_assign", "_comments"):
+		frappe.db.sql_ddl(f"alter table `tabM5 NoCols` drop column if exists {col}")
+	frappe.db.sql(
+		"update `tabDocField` set name = concat('qa-', parent, '-', fieldname)"
+		" where parent in ('M5 Assign Doc', 'M5 Assign Single', 'M5 Plain Doc', 'M5 NoCols', 'M5 Event Holder')"
+		" and name not like 'qa-%'"
 	)
 	frappe.clear_cache()
 	frappe.db.commit()

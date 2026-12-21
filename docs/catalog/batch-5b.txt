@@ -1,0 +1,95 @@
+BOT-03 batch 5b (desk: assignments, notification log, comments, tags and likes): the names
+resolved, with stock's source, RFrappe's home and how each was compared. Pair C only (SRS p.3):
+stock Frappe 16.66.0 on m5a.localhost, RFrappe on m5b.localhost (m5c/m5d as the second tenant of
+p3-serve), bench /benches/m5/b, fixture tools/m5-fixture with tools/perm_fixture.py qa5b_fixture
+(qa_m5's M5 Assign Doc, M5 Assign Single, M5 Plain Doc, M5 NoCols and M5 Event Holder; the users
+m5-follow, m5-other (de), m5-off, m5-disabled, m5-web, m5-nomention and m5-clerk2 with its User
+Permissions; the QA5B Self Notification Type; qa_m5's has_permission, doc_events tracer and
+notification_self_notify_types hooks, all from QA's list).
+
+Compared by: desk5b = tools/db-diff --corpus desk5b_corpus (tools/desk5b_corpus.py with
+tools/desk5b_qa_cases.py and tools/desk5b_qa_prelude.py): QA's 154 cases (internal QA list
+internal/qa5b-cases.md in Rbench, labels "qa5b ", group C's 14 committed cases with the real
+jobs read from Redis, the pickle's class names and the realtime messages, gated by C14's empty
+trail, and group D's 2 DDL cases), one of them split in two (deviations 15), and 13 of the
+builder ("b5b "), 7 run again warm ("[warm]"), 175 in all, in a cold and a warm pass, as
+Administrator, m5-clerk, m5-clerk2 and Guest; typed values, exception class and args, message
+log, Redis state, RQ jobs, realtime payloads, every statement by full text (cases that write,
+desk5b_corpus.LIFECYCLE: writes, locking reads and transaction control). Request-mode cases use
+string arguments with frappe.local.request set.
+p3 = tools/p3-serve with QA's 38 route calls (p3_scenario.CALLS_5B; form-encoded and JSON
+bodies, m5-clerk2's API key): status, normalised body, headers, the 5b rows, the jobs pushed onto
+`default` and the realtime messages per call, each call's writes, with gunicorn and the ARC-03
+probes; and make_notification_logs payloads run by the other implementation's worker.
+walk = tools/bot03-walk resolves it. Stock lines are frappe:frappe/<path>:<lines> at the pinned
+commit (baseline.json). A name is counted only through cases that are the same.
+
+Imports (16; tools/bot03-walk imports 495 -> 511 of 805):
+
+name | stock | RFrappe | compared
+frappe.desk.form.assign_to (module) | desk/form/assign_to.py:13-16 (re-exports get_title, enqueue_create_notification) | python/frappe/desk/form/assign_to.py -> crates/frappe-py/src/desk_assign.rs | desk5b "qa5b assign_to module surface", "qa5b get_title identity", "qa5b patched enqueue seen by assign_to"
+frappe.desk.form.assign_to._add | assign_to.py:72 (is_endpoint_call :63, form_dict mutated, add_docshare without flags) | desk_assign.rs assign_private_add | desk5b "qa5b _add *" (security: "qa5b _add C outsider no share perm")
+frappe.desk.form.assign_to.add | assign_to.py:45 (whitelisted, args: dict) | assign_add | desk5b "qa5b add *", "b5b route assign_to.add *"; p3 "q5b-add-*"
+frappe.desk.form.assign_to.remove | assign_to.py:199 (_remove :203) | assign_remove, assign_private_remove | desk5b "qa5b remove *"; p3 "q5b-remove*"
+frappe.desk.form.assign_to.clear | assign_to.py:282 | assign_clear | desk5b "qa5b clear *"
+frappe.desk.form.assign_to.close_all_assignments | assign_to.py:176 | assign_close_all_assignments | desk5b "qa5b close_all *"
+frappe.desk.form.assign_to.set_status | assign_to.py:229 (a missing reference swallowed) | assign_set_status | desk5b "qa5b set_status *"
+frappe.desk.doctype.notification_log.notification_log.enqueue_create_notification | notification_log.py:133 (RQ payload, enqueue_after_commit) | desk_assign.rs notification_log_enqueue_create_notification | desk5b "qa5b enqueue *", group C jobs; p3 jobs
+frappe.desk.doctype.notification_log.notification_log.make_notification_logs | notification_log.py:166 (email: deviation 3) | notification_log_make_notification_logs | desk5b "qa5b make_logs *"; p3 cross-worker run
+frappe.desk.notifications.notify_mentions | desk/notifications.py:460 (extract_mentions :507; recipients may hold None; a mention without data-id raises KeyError) | crates/frappe-py/src/desk_form.rs notifications_notify_mentions, extract_mentions (bs4 4.13.5) | desk5b "qa5b mentions *"; p3 "q5b-comment-mention", "q5b-comment-nodataid"
+frappe.desk.doctype.tag.tag.add_tag | desk/doctype/tag/tag.py:36 | desk_form.rs tag_add_tag, DocTags | desk5b "qa5b add_tag *", "b5b tag remove_tag and add_tags"; p3 "q5b-add-tag-route"
+frappe.desk.form.utils.add_comment | desk/form/utils.py:28 (methods POST, PUT) | desk_form.rs form_add_comment | desk5b "qa5b add_comment *", "b5b route add_comment strings"; p3 "q5b-comment-*"
+frappe.desk.doctype.event_notifications.event_notifications.EventNotifications | desk/doctype/event_notifications/event_notifications.py:8 | python/frappe/desk/doctype/event_notifications/ (stock's class; deviation 9) | desk5b "qa5b controllers resolve" (this row the same)
+frappe.share.add_docshare | share.py:60 (check_share_permission :244 as the session user) | desk_assign.rs share_add_docshare | desk5b "qa5b share *", "qa5b _add C *"
+frappe.core.doctype.version.version.get_diff | core/doctype/version/version.py:102 (get_formatted: deviation 4) | crates/frappe-py/src/version.rs version_get_diff | desk5b Version rows of every saving case ("qa5b todo validate messages", "qa5b set_status *")
+frappe.toast | utils/messages.py:122 (re-exported as frappe.toast) | python/frappe/__init__.py | desk5b "qa5b follow conditions" message log
+
+Routes (8; tools/bot03-walk routes 12 -> 20 of 65): frappe.desk.form.assign_to.add,
+add_multiple (assign_to.py:165), remove, remove_multiple (:208),
+frappe.desk.form.utils.add_comment, update_comment (form/utils.py:54),
+frappe.desk.like.toggle_like (desk/like.py:16; _toggle_like :30), frappe.desk.doctype.tag.tag.get_tagged_docs
+(tag.py:60, no row filter, as stock): each in serve.rs BUILT_METHODS, compared with string
+arguments in a request (desk5b "b5b route *", "qa5b * route *") and over HTTP (p3 "q5b-*").
+Also built and served, not walk routes: frappe.desk.form.assign_to.close (assign_to.py:222;
+p3 "q5b-close-not-assignee", desk5b "b5b route assign_to.remove and close strings") and
+frappe.desk.doctype.tag.tag.add_tag (tag.py:36; deviations 20).
+
+Prerequisites built with this batch and compared through the names above (not walk names): the
+controllers of ToDo (validate, on_update, on_trash with the Assigned/Assignment Completed
+comments, update_in_reference with add_column after COMMIT, get_owners), Notification Log
+(before_insert, after_insert with the email check, its permission handlers), Notification
+Settings (on_update clears notification_config, has_permission, query conditions,
+is_notifications_enabled, is_email_notifications_enabled_for_type), Tag, Tag Link (has_tags,
+clear_cache, query conditions), DocShare, Document Follow (_follow_document, is_document_followed,
+permission handlers), Version (Version insert from save_version, update_version_info), User Group
+(cache delete); share.validate_user_access, get_share_name, check_share_permission,
+notify_assignment; frappe.utils.get_user_display_id and get_email_address; frappe.database.schema
+add_column (MariaDB); extract_images_from_html (the corrupt data URI; deviation 2); like
+_toggle_like (catches ProgrammingError only, so MariaDB 1054 propagates with no DDL),
+remove_like, add_comment; Comment's @mention path; in the document lifecycle: get_invalid_links'
+fetch_from (ToDo's assigned_by_full_name), _sanitize_content (sanitize_html,
+escape_unfinished_tags), reset_seen (track_seen), update_global_search (the shared
+global_search_queue), the delete feed (insert_feed, a "Deleted" Comment), the route's website
+cache clear of a Comment; Frappe's notification_self_notify_types and
+notification_skip_email_types hooks. Shared Redis keys: decision 0005's batch 5b amendment. The
+4b deviation "qa4b rename merge assignments" (batch-4b-deviations.txt 28) is closed: the ToDo
+controller is built, the case is the same in both passes.
+
+Result (evidence/bot03-5b, 2026-12-21):
+- desk5b: 175 cases in each pass; cold 169 the same, warm 169 the same (338 of 350), 0 harness
+  errors, 2 NotImplementedError per pass. The 6 that differ in each pass: "qa5b desk module
+  imports" (deviation 1), "qa5b controllers resolve" (2, 10), "qa5b make_logs email account" and
+  "qa5b make_logs muted dummy account" (3, NotImplementedError where stock sends mail), "qa5b
+  add_comment data uri" and "qa5b add_comment data uri named and broken" (2).
+- p3: 103 calls the same (33 of them 5b calls; with the 5 known, all 38); 31 counted differences or failed checks: the 13 known calls (8 of batch
+  5a, 5 of 5b whose stock answer is a 5xx, deviations 12) and 18 failed checks on them (status, no
+  X-QA-Pid on gunicorn's own 500). The jobs, the default phase and both cross payloads are the
+  same; make_notification_logs runs to completion in the other implementation's worker on both
+  sides.
+- Not regressed: db_corpus 364/364, docs_corpus 276/276, docs4b_corpus 422/454 (was 420: the
+  rename merge case now the same; 32 NotImplementedError of batch 4b), desk5a_corpus 292/300 (was
+  290: "qa5a notifications module import" now the same), query-diff 498/498, utils-diff
+  4,408/4,408, m5-lifecycle 33/33, meta-invalidation 3/3, cache-0005 all but arc06 (known),
+  proto-test 42 passed, cargo test 121 passed.
+- Walk: imports 805 required, 294 unresolved (511 resolved); routes 65 required, 45 unresolved
+  (20 resolved); BOT-03 still fails.

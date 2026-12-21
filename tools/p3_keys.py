@@ -1,5 +1,5 @@
 """Run with the stock environment from the bench's sites/: generate API keys through stock
-(frappe:frappe/core/doctype/user/user.py:1701-1717) for Administrator and the clerk on each site
+(frappe:frappe/core/doctype/user/user.py:1701-1717) for Administrator, the clerk and (where it exists) m5-clerk2 on each site
 and write them to a mode-600 file outside the repository. Nothing secret is printed."""
 
 import json
@@ -16,7 +16,10 @@ for site in sites:
 	frappe.connect()
 	frappe.set_user("Administrator")
 	keys[site] = {}
-	for user in ("Administrator", "m5-clerk@example.com"):
+	# m5-clerk2 (BOT-03 batch 5b, tools/perm_fixture.py qa5b_fixture) exists where the 5b fixture ran.
+	for user in ("Administrator", "m5-clerk@example.com", "m5-clerk2@example.com"):
+		if not frappe.db.exists("User", user):
+			continue
 		pair = generate_keys(user)
 		keys[site][user] = f"{pair['api_key']}:{pair['api_secret']}"
 	# The sites skip the setup wizard, so System Settings cannot be saved whole (language and

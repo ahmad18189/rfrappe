@@ -1,0 +1,6 @@
+framework package: /rfrappe/python/frappe
+link targets: 28 required, 0 unresolved
+imports     : 805 required, 294 unresolved
+routes      : 65 required, 45 unresolved
+BOT-03: FAIL
+walk: exit 0

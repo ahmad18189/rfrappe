@@ -916,6 +916,11 @@ def clear_messages():
 	local.message_log = []
 
 
+def toast(message: str, indicator=None):
+	"""frappe:frappe/utils/messages.py:122-123 (BOT-03 batch 5b)."""
+	msgprint(message, indicator=indicator, alert=True)
+
+
 def clear_last_message():
 	if len(local.message_log) > 0:
 		local.message_log = local.message_log[:-1]

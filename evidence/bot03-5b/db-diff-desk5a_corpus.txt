@@ -1,0 +1,41 @@
+== cold pass
+stock:   /benches/upd/b/apps/frappe/frappe
+rfrappe: /rfrappe/python/frappe
+
+differences
+- [79] qa5a dashboard_chart module import: value
+    result stock:   ["list", [["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]]]]
+    result rfrappe: ["list", [["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.desk.doctype.dashboard_chart.dashboard_chart.get_permission_query_conditions is not implemented in RFrappe yet"]]], ["str", ""]]], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.desk.doctype.dashboard_chart.dashboard_chart.has_permission is not implemented in RFrappe yet"]]], ["str", ""]]], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.desk.doctype.dashboard_chart.dashboard_chart.DashboardChart is not implemented in RFrappe yet"]]], ["str", ""]]], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.desk.doctype.dashboard_chart.dashboard_chart.get is not implemented in RFrappe yet"]]], ["str", ""]]]]]
+- [87] qa5a client.get_list expand: value
+    result stock:   ["list", [["list", [["list", [["_dict", [[["str", "name"], ["str", "s-alpha"]], [["str", "party"], ["NoneType", null]]]]]], ["str", ""]]], ["list", [["list", [["_dict", [[["str", "name"], ["str", "s-alpha"]], [["str", "party"], ["NoneType", null]]]]]], ["str", ""]]]]]
+    result rfrappe: ["list", [["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.client.get_list with expand (attach_expanded_links, frappe:frappe/client.py:67-73) is not implemented in RFrappe yet"]]], ["str", ""]]], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.client.get_list with expand (attach_expanded_links, frappe:frappe/client.py:67-73) is not implemented in RFrappe yet"]]], ["str", ""]]]]]
+- [93] qa5a db_query module surface: value
+    result stock:   ["list", [["bool", true], ["list", [["type", "frappe.model.db_query.DatabaseQuery"], ["str", ""]]]]]
+    result rfrappe: ["list", [["bool", true], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.model.db_query.DatabaseQuery is not implemented in RFrappe yet"]]], ["str", ""]]]]]
+- [100] qa5a utils.user module surface: value
+    result stock:   ["list", [["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]]]]
+    result rfrappe: ["list", [["list", [["bool", true], ["str", ""]]], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.utils.user.get_user_fullname is not implemented in RFrappe yet"]]], ["str", ""]]], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.utils.user.is_website_user is not implemented in RFrappe yet"]]], ["str", ""]]], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.utils.user.get_system_managers is not implemented in RFrappe yet"]]], ["str", ""]]], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.utils.user.get_users_with_role is not implemented in RFrappe yet"]]], ["str", ""]]]]]
+
+total: 150 cases, 146 same, 4 differ (walk 0, value 4, statements 0, harness error 0), 0 NotImplementedError; statements in the cases that are the same: 687; in all cases: stock 689, rfrappe 689
+== warm pass
+stock:   /benches/upd/b/apps/frappe/frappe
+rfrappe: /rfrappe/python/frappe
+
+differences
+- [79] qa5a dashboard_chart module import: value
+    result stock:   ["list", [["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]]]]
+    result rfrappe: ["list", [["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.desk.doctype.dashboard_chart.dashboard_chart.get_permission_query_conditions is not implemented in RFrappe yet"]]], ["str", ""]]], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.desk.doctype.dashboard_chart.dashboard_chart.has_permission is not implemented in RFrappe yet"]]], ["str", ""]]], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.desk.doctype.dashboard_chart.dashboard_chart.DashboardChart is not implemented in RFrappe yet"]]], ["str", ""]]], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.desk.doctype.dashboard_chart.dashboard_chart.get is not implemented in RFrappe yet"]]], ["str", ""]]]]]
+- [87] qa5a client.get_list expand: value
+    result stock:   ["list", [["list", [["list", [["_dict", [[["str", "name"], ["str", "s-alpha"]], [["str", "party"], ["NoneType", null]]]]]], ["str", ""]]], ["list", [["list", [["_dict", [[["str", "name"], ["str", "s-alpha"]], [["str", "party"], ["NoneType", null]]]]]], ["str", ""]]]]]
+    result rfrappe: ["list", [["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.client.get_list with expand (attach_expanded_links, frappe:frappe/client.py:67-73) is not implemented in RFrappe yet"]]], ["str", ""]]], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.client.get_list with expand (attach_expanded_links, frappe:frappe/client.py:67-73) is not implemented in RFrappe yet"]]], ["str", ""]]]]]
+- [93] qa5a db_query module surface: value
+    result stock:   ["list", [["bool", true], ["list", [["type", "frappe.model.db_query.DatabaseQuery"], ["str", ""]]]]]
+    result rfrappe: ["list", [["bool", true], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.model.db_query.DatabaseQuery is not implemented in RFrappe yet"]]], ["str", ""]]]]]
+- [100] qa5a utils.user module surface: value
+    result stock:   ["list", [["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]]]]
+    result rfrappe: ["list", [["list", [["bool", true], ["str", ""]]], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.utils.user.get_user_fullname is not implemented in RFrappe yet"]]], ["str", ""]]], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.utils.user.is_website_user is not implemented in RFrappe yet"]]], ["str", ""]]], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.utils.user.get_system_managers is not implemented in RFrappe yet"]]], ["str", ""]]], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.utils.user.get_users_with_role is not implemented in RFrappe yet"]]], ["str", ""]]]]]
+
+total: 150 cases, 146 same, 4 differ (walk 0, value 4, statements 0, harness error 0), 0 NotImplementedError; statements in the cases that are the same: 658; in all cases: stock 660, rfrappe 660
+
+total over cold+warm: 300 cases, 292 same, 8 differ, 0 NotImplementedError
+db-diff desk5a_corpus: exit 1

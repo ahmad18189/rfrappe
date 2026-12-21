@@ -31,3 +31,8 @@ def validate_column_length(fieldname):
 def get_definition(fieldtype, precision=None, length=None, *, options=None, duckdb=False):
 	"""schema.py:417-473; the DuckDB map is batch 2c."""
 	return _core.db_get_definition(fieldtype, precision, length, options, duckdb)
+
+
+def add_column(doctype, column_name, fieldtype, precision=None, length=None, default=None, not_null=False):
+	"""schema.py:476-498 (BOT-03 batch 5b): commits, then ALTER TABLE ... ADD COLUMN IF NOT EXISTS."""
+	return _core.db_add_column(doctype, column_name, fieldtype, precision, length, default, not_null)

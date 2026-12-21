@@ -1,0 +1,166 @@
+Batch 5b (desk: assignments, notification log, comments, tags and likes, BOT-03): what is not
+built, what differs from stock, what the comparison normalises and warms. Compared on pair C only
+(stock Frappe 16.66.0 on m5a.localhost, RFrappe on m5b.localhost; m5c/m5d for the second tenant
+of p3-serve; bench /benches/m5/b, fixture tools/m5-fixture with tools/perm_fixture.py
+qa5b_fixture). Nothing here is a claim about pairs A, B or D.
+
+Not resolved (stay unresolved in tools/bot03-walk):
+1. The module surfaces of the 5b modules ("qa5b desk module imports"): each RFrappe module has
+   the names this batch builds and `_core`; stock's other names (notification_log's
+   _get_user_ids, mark_as_read, mark_all_as_read, get_notification_logs, send_notification_email,
+   get_email_header, trigger_indicator_hide and the rest; notification_settings'
+   create_notification_settings, get_subscribed_documents' siblings, is_email_enabled_for_feature
+   ...) are not built. A name that is not built raises NotImplementedError from the module's
+   `__getattr__`, so the case differs on the listing only.
+2. The File controller (frappe.core.doctype.file.file): "qa5b controllers resolve" gets
+   NotImplementedError for File, and so does extract_images_from_html for a valid data URI
+   (frappe:frappe/core/doctype/file/utils.py: save_file inserts a File): "qa5b add_comment data
+   uri", "qa5b add_comment data uri named and broken". A corrupt data URI (the broken-image tag,
+   no File) is built and the same.
+3. The notification email (send_notification_email, frappe:frappe/desk/doctype/notification_log/
+   notification_log.py:65-69, 201-230: frappe.sendmail, an Email Queue row): RFrappe raises
+   NotImplementedError when stock would send, that is when the type's email is enabled for the
+   user and an outgoing account exists: a default outgoing Email Account, `mail_server` in the
+   site config, or, with emails muted, stock's dummy account (EmailAccount.find_default_outgoing
+   -> create_dummy, frappe:frappe/email/doctype/email_account/email_account.py:497-537).
+   "qa5b make_logs email account" and "qa5b make_logs muted dummy account" differ for this
+   (stock writes the Email Queue row and its recipient). Alert never emails on either side
+   (notification_skip_email_types, "qa5b make_logs alert skips email", the same).
+   What apps hit (final QA 2026-12-21): every user's email types default to all enabled types
+   except Alert (frappe:frappe/desk/doctype/notification_settings/notification_settings.py:
+   86-122), so on a site with an outgoing account the assignment, mention or share call itself
+   succeeds, and each make_notification_logs job (one per recipient, after commit) then fails in
+   the worker with NotImplementedError: that recipient gets no bell notification. Under
+   frappe.in_test the job runs inline, so the call itself raises.
+
+Not built inside the resolved names; each raises NotImplementedError naming the stock lines:
+4. The Version diff's get_formatted for Time, Currency, Float, Percent, Markdown Editor, Table
+   MultiSelect and Duration fields, and for a Link with __link_titles
+   (frappe:frappe/utils/formatters.py:65-147). Int, the text types, Text Editor, Link, Select,
+   Date and Datetime are built (Date and Datetime in this batch: a ToDo's `date`).
+5. get_invalid_links' fetch_from for a Single target with fetched fields (document.py:3109-3230):
+   the fetch from a table DocType is built in this batch (ToDo's assigned_by_full_name).
+6. update_global_search of a website-published document of a DocType with allow_guest_to_view,
+   and without Redis (sync_value) (frappe:frappe/utils/global_search.py:273-281, 449-451).
+7. db.add_column on SQLite (frappe:frappe/database/schema.py add_column; MariaDB is built: the
+   commit, then the ALTER, as stock's frappe.db.add_column does).
+8. The Version controller's `onload` (frappe:frappe/core/doctype/version/version.py).
+9. EventNotifications: importable (the class resolves, "qa5b controllers resolve"); only Event
+   uses it at runtime, and Event's save is not built. No FCRM case (QA point 5).
+
+Differences:
+10. Statements: "qa5b controllers resolve" (cold and warm): stock's get_controller imports a
+    DocType's controller once per process and site (frappe.controllers), reading its `module,
+    custom, is_tree` row the first time (frappe:frappe/model/document.py:112-132); RFrappe
+    resolves the controller from the meta it already holds (batch-4a-deviations.txt 10, the meta
+    loader). The case also differs for File (2).
+11. Document cache reads (decision 0005 item 2, batch-4a-deviations.txt 8): the 5b read sites
+    are listed in decision 0005's batch 5b amendment. Stock reads them from its document cache
+    when warm; RFrappe reads the row once per request.
+12. Over HTTP, a call whose stock answer is a 5xx: RFrappe's worker refuses it (the Error Log
+    snapshot is not built, batch-5a-deviations.txt 25) and gunicorn answers its own 500 page:
+    "q5b-add-plain-string", "q5b-addm-noname", "q5b-comment-nodataid", "q5b-like-nocol",
+    "q5b-comment-missing-arg" (p3_scenario.KNOWN_5B, run last, counted as differences with their
+    failed checks).
+
+Changes to QA's cases (internal/qa5b-cases.md), each recorded at the case too:
+13. "qa5b todo missing _assign column" also runs wipe5b() in its finally: the ToDo's "Assigned"
+    Comment on q5b-n1 is committed with it and failed the next case's clean-trail SETUP on both
+    sides.
+14. The writes "qa5b get_tagged_docs forms", "qa5b get_tagged_docs C", "qa5b tag link get_list C"
+    and "qa5b nlog get_list C" need (add_tag, make_notification_logs) moved, unchanged, from the
+    case body into SETUP, which runs in the same transaction before the window: in the body,
+    their inserts brought each implementation's document-lifecycle reads (compared by the
+    writing cases under LIFECYCLE) into these ALL_STATEMENTS cases. "qa5b nlog get_list C"'s
+    SETUP also runs the clerk's get_list once (the User row, stock's document cache; RFrappe's
+    server script map), as 4a/5a's WARM rule.
+15. "qa5b follow conditions" is split: its last two calls (the Document Follow save and the
+    already-followed return) are "qa5b follow conditions save", under LIFECYCLE; the early
+    returns stay ALL_STATEMENTS. SETUP of both reads the users' rows (is_system_user's
+    get_cached_value, frappe:frappe/permissions.py:920-921), so the window does not depend on
+    which earlier case loaded them first.
+16. "qa5b make_logs email account", "qa5b make_logs muted dummy account" and "qa5b make_logs
+    alert skips email" drop frappe.local.outgoing_email_account at the end: find_outgoing keeps
+    the account it found for the process (cache_email_account, email_account.py:32-54), and the
+    rolled-back 'q5b out' row (or the muted dummy) reached "qa5b make_logs cold" on stock, which
+    then sent mail through it.
+17. "qa5b patched enqueue seen by assign_to" is under LIFECYCLE: it writes a ToDo (_add), so
+    QA's rule for writing cases applies.
+18. wipe5b deletes the trail's names sorted: trail5b's reads have no ORDER BY, so the IN list
+    followed each site's row order.
+19. p3_scenario: QA's expected statuses checked against stock; where stock answers otherwise the
+    call keeps stock's status: "q5b-add-y-tenant" 200 (QA: 404), "q5b-comment-get" 403 (QA: 405;
+    is_valid_http_method throws PermissionError, frappe:frappe/handler.py:102-113),
+    "q5b-comment-missing-arg" 500 (QA: 417; a TypeError from the call).
+20. "q5b-add-tag-route" needs frappe.desk.doctype.tag.tag.add_tag served: added to serve.rs
+    BUILT_METHODS (the function is built; its HTTP answer to QA's call is compared).
+
+What the comparison normalises (tools/desk5b_corpus.py normalise; tools/p3-serve normal5b),
+nothing else:
+21. As batch 5a, plus: the order of the names in `tabTag Link`.`document_type` in (...) and
+    `tabComment`.`reference_doctype` in (...) (built from get_doctypes_with_read, a set: QA point
+    11); data-URI file names under /private/files/; the new ToDo's hash name in MandatoryError's
+    "[ToDo, <name>]" (frappe:frappe/model/document.py:1491) and in the delete feed's subject
+    "ToDo <name>" (frappe:frappe/model/delete_doc.py:611); a new Comment's repr in a case value;
+    the hash placeholders of wipe5b's (harness) delete lists, in number order.
+22. p3-serve: a hash name inside a string (a realtime room "doc:ToDo/<name>", a `_comments`
+    JSON, a job's source_name) in the 5b rows, jobs and realtime messages.
+
+Route calls (tools/p3-serve, p3_scenario.CALLS_5B, QA's 38 calls):
+23. Seeded on the X site before the calls, wiped before and after (p3-serve seed5b, clean5b).
+    Per call p3-serve compares the 5b rows, the jobs the call pushed onto `default` (read from
+    Redis with the pickle's class names, then dropped, so the default phase still sees only its
+    delete_dynamic_links jobs) and the realtime messages on the `events` channel.
+24. The cross-worker run of make_notification_logs (QA point 12) is verified: the job stock's
+    "q5b-add-desk" pushed is moved, payload untouched, to the cross queue and run by RFrappe's
+    worker on stock's site, and RFrappe's by stock's worker; both finish and write the clerk's
+    Notification Log (p3-serve forward5b).
+
+Closed by the final QA:
+25. (closed 2026-12-21) One p3-serve run before the evidence run reported, for "q5b-comment-missing-arg" (a known
+    call, gunicorn's own 500), "ARC-03 the probe saw 3 connections, not baseline+1..1" on an
+    RFrappe worker. The evidence run (evidence/bot03-5b/p3-serve.txt) does not show it: every
+    ARC-03 connection check is ok (Redis cache at most 1 per RFrappe worker, warm connections
+    stock 8 / RFrappe 8 for jobs and 3 / 3 for the default phase). The probe after an
+    unidentified worker (no X-QA-Pid) does not subtract outside connections, so the earlier count
+    may include a connection that was not the worker's; a leak after the 500 is not ruled out.
+    Closed by the final QA review: three more p3-serve runs gave the evidence's 31 differences
+    line for line, with threads_back_at_baseline True each time, and a probe with one gunicorn
+    worker per side (the worker never ambiguous) sent each of the five 500 calls and a 200
+    control four times: after every call, 0 DB sockets on the worker and 0 site connections,
+    on both sides. The "3" was the unknown-worker probe path in tools/p3-serve counting
+    connections it does not subtract (the MariaDB healthcheck) or the second probe of
+    probe_pair, sent 0.3 s after the held one: a false fail, never a false pass, so the ARC-03
+    re-sign on evidence/p3-r3 stands. Hardening that path (subtract outside_connections, as the
+    identified-worker path does) is left for the routes batch.
+
+Final QA notes (2026-12-21), not differences in this batch's evidence:
+27. Comment's permission handlers (has_permission, get_permission_query_conditions) are not in
+    BUILT_PERMISSION_HANDLERS: Comment has_permission on a document raises NotImplementedError
+    on RFrappe where stock returns False from role permissions before reaching the hook (QA's
+    scratch case as m5-clerk). Visible; built with Comment's form path (5c).
+28. A direct `import frappe.core.doctype.file.file` gives ModuleNotFoundError, not
+    NotImplementedError (get_controller gives NotImplementedError, deviation 2). Visible, but
+    code catching ImportError would treat File as absent; fixed when File is built.
+29. get_invalid_links' "Please check the value of Fetch From" error (document.py:3176-3230):
+    RFrappe's has no "Wrong Fetch From value" title and no _(), and prints a None label as empty
+    where stock prints <strong>None</strong>. Untested edge; to match when the message path is
+    next touched.
+30. Normalisations to narrow later: the desk5b `/private/files/<file>` regex is global (it
+    would mask a wrong name for a named data URI; narrow it when File is built), and p3's
+    normal5b turns every 10-character hash name into one unnumbered `<hash>` (a room or
+    source_name naming the wrong document would look the same; db-diff group C, numbered
+    `<hash-N>`, covers C2 and C4). The Comment IN-list sort (21) is dead code until Comment's
+    permission condition is built.
+31. Bench state: QA's cross-process global-search check let stock's sync_global_search drain
+    m5b's global_search_queue (1,635 entries left by rolled-back cases); QA deleted the 927
+    `__global_search` rows it wrote. m5a's queue keeps 1,911 entries, m5b's has 0. The only
+    reader ("b5b todo sanitise and global search queue") uses relative lengths: no result
+    changes. RFrappe's lpush matches stock's text, and stock's worker loaded it and wrote the
+    right __global_search row (frappe:frappe/utils/global_search.py:244-289, 358-370).
+
+Earlier batches:
+26. batch-4b-deviations.txt 28 ("qa4b rename merge assignments") is closed: the ToDo controller
+    is built, the case is the same in both passes (docs4b_corpus 422/454, was 420/454). The
+    docs4b normalise also replaces the new ToDo's hash name in the delete feed's subject
+    "ToDo <name>" (frappe:frappe/model/delete_doc.py:611), as deviation 21 for desk5b.

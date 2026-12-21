@@ -25,3 +25,8 @@ def owner_doc_query_conditions(user, doctype=None):
 def perm_doc_has_permission(doc, ptype=None, user=None, debug=False):
 	"""has_permission for M5 Perm Doc: the clerk is refused the document titled hp-denied."""
 	return not (user == CLERK and doc.get("title") == "hp-denied")
+
+
+def assign_has_permission(doc, ptype=None, user=None, debug=False):
+	"""BOT-03 batch 5b: has_permission for M5 Assign Doc, the clerk is refused q5b-a2."""
+	return not (user == CLERK and doc.get("name") == "q5b-a2")
