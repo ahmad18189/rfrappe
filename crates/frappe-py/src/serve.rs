@@ -1334,12 +1334,35 @@ fn execute_cmd<'py>(py: Python<'py>, cmd: &str) -> PyResult<Bound<'py, PyAny>> {
             return Err(throw(py, &msg, "ValidationError"));
         }
     };
+    is_whitelisted(py, &method)?;
+    if !ctx.flag_on("in_safe_exec")? && local(py)?.getattr_opt("job")?.is_none() {
+        let http_method: String = local(py)?
+            .getattr("request")?
+            .getattr("method")?
+            .extract()?;
+        let allowed = f
+            .getattr("allowed_http_methods_for_whitelisted_func")?
+            .get_item(&method)?;
+        if !allowed.contains(http_method)? {
+            f.getattr("throw_permission_error")?.call0()?;
+        }
+    }
+    let form = local(py)?.getattr("form_dict")?;
+    f.getattr("call")?
+        .call((method,), Some(form.cast::<PyDict>()?))
+}
+
+/// `frappe.is_whitelisted(method)` (frappe:frappe/__init__.py:493-511).
+#[pyfunction]
+pub(crate) fn is_whitelisted(py: Python<'_>, method: &Bound<'_, PyAny>) -> PyResult<()> {
+    let f = frappe(py)?;
+    let ctx = Ctx::new(py)?;
     let whitelisted = f.getattr("whitelisted")?;
     let guest = f.getattr("guest_methods")?;
     let user = ctx.user()?;
     let is_guest = user == "Guest";
-    if !whitelisted.contains(&method)? || (is_guest && !guest.contains(&method)?) {
-        if whitelisted.contains(&method)?
+    if !whitelisted.contains(method)? || (is_guest && !guest.contains(method)?) {
+        if whitelisted.contains(method)?
             && is_guest
             && local(py)?
                 .getattr("response")?
@@ -1360,7 +1383,7 @@ fn execute_cmd<'py>(py: Python<'py>, cmd: &str) -> PyResult<Bound<'py, PyAny>> {
         let msg = format!("<p>You are not permitted to access this resource. Login to access</p><div>{detail}</div>");
         return Err(ctx.throw_titled(&msg, "PermissionError", "Method Not Allowed"));
     }
-    if is_guest && !f.getattr("xss_safe_methods")?.contains(&method)? {
+    if is_guest && !f.getattr("xss_safe_methods")?.contains(method)? {
         // frappe:frappe/__init__.py:506-511: sanitize_html on each string argument. It returns
         // JSON and tag-free text unchanged (html_utils.py:175-180); the nh3 cleaning of the
         // rest is not built.
@@ -1378,21 +1401,22 @@ fn execute_cmd<'py>(py: Python<'py>, cmd: &str) -> PyResult<Bound<'py, PyAny>> {
             }
         }
     }
-    if !ctx.flag_on("in_safe_exec")? && local(py)?.getattr_opt("job")?.is_none() {
-        let http_method: String = local(py)?
-            .getattr("request")?
-            .getattr("method")?
-            .extract()?;
-        let allowed = f
-            .getattr("allowed_http_methods_for_whitelisted_func")?
-            .get_item(&method)?;
-        if !allowed.contains(http_method)? {
-            f.getattr("throw_permission_error")?.call0()?;
-        }
-    }
-    let form = local(py)?.getattr("form_dict")?;
-    f.getattr("call")?
-        .call((method,), Some(form.cast::<PyDict>()?))
+    Ok(())
+}
+
+/// `frappe.override_whitelisted_method(original_method)` (frappe:frappe/__init__.py:1601-1604).
+#[pyfunction]
+pub(crate) fn override_whitelisted_method(
+    py: Python<'_>,
+    original_method: &str,
+) -> PyResult<String> {
+    let ctx = Ctx::new(py)?;
+    let overrides = ctx.merged_hook("override_whitelisted_methods")?;
+    Ok(overrides
+        .as_ref()
+        .and_then(|h| h.get(original_method))
+        .and_then(|v| v.strings().last().cloned())
+        .unwrap_or_else(|| original_method.to_string()))
 }
 
 /// `build_response("json")` → `as_json` (frappe:frappe/utils/response.py:91-156).
@@ -1856,5 +1880,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(get_system_settings, module)?)?;
     module.add_function(wrap_pyfunction!(after_response, module)?)?;
     module.add_function(wrap_pyfunction!(fieldlevel_read_unrestricted, module)?)?;
+    module.add_function(wrap_pyfunction!(is_whitelisted, module)?)?;
+    module.add_function(wrap_pyfunction!(override_whitelisted_method, module)?)?;
     Ok(())
 }

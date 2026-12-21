@@ -847,7 +847,7 @@ pub(crate) fn invalidate_distinct_link_doctypes(
 /// `get_dynamic_link_map(for_delete=False)` (dynamic_links.py:28-52).
 #[pyfunction]
 #[pyo3(signature = (for_delete=false))]
-fn get_dynamic_link_map<'py>(py: Python<'py>, for_delete: bool) -> R<'py> {
+pub(crate) fn get_dynamic_link_map<'py>(py: Python<'py>, for_delete: bool) -> R<'py> {
     let _ = for_delete;
     let local = local(py)?;
     let cached = local

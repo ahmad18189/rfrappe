@@ -1,0 +1,85 @@
+{
+ "autoname": "field:title",
+ "creation": "2026-12-21 12:00:00.000000",
+ "custom": 0,
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "title",
+  "target",
+  "other_target",
+  "ref_type",
+  "ref_name",
+  "lines"
+ ],
+ "fields": [
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "label": "Title",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "target",
+   "fieldtype": "Link",
+   "label": "Target",
+   "options": "M5 Rename Doc"
+  },
+  {
+   "fieldname": "other_target",
+   "fieldtype": "Link",
+   "label": "Other Target",
+   "options": "M5 Rename Doc"
+  },
+  {
+   "fieldname": "ref_type",
+   "fieldtype": "Link",
+   "label": "Ref Type",
+   "options": "DocType"
+  },
+  {
+   "fieldname": "ref_name",
+   "fieldtype": "Dynamic Link",
+   "label": "Ref Name",
+   "options": "ref_type"
+  },
+  {
+   "fieldname": "lines",
+   "fieldtype": "Table",
+   "label": "Lines",
+   "options": "M5 Rename Link Item"
+  }
+ ],
+ "modified": "2026-12-21 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "QA M5",
+ "name": "M5 Rename Link",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "M5 Clerk",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0,
+ "track_seen": 0
+}

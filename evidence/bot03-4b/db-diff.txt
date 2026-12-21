@@ -1,0 +1,12 @@
+== cold pass
+stock:   /benches/upd/b/apps/frappe/frappe
+rfrappe: /rfrappe/python/frappe
+
+total: 182 cases, 182 same, 0 differ (walk 0, value 0, statements 0, harness error 0), 0 NotImplementedError; statements in the cases that are the same: 170; in all cases: stock 170, rfrappe 170
+== warm pass
+stock:   /benches/upd/b/apps/frappe/frappe
+rfrappe: /rfrappe/python/frappe
+
+total: 182 cases, 182 same, 0 differ (walk 0, value 0, statements 0, harness error 0), 0 NotImplementedError; statements in the cases that are the same: 164; in all cases: stock 164, rfrappe 164
+
+total over cold+warm: 364 cases, 364 same, 0 differ, 0 NotImplementedError

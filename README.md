@@ -8,13 +8,13 @@ ERPNext, CRM, HRMS and other Frappe apps unmodified, behaving the same way stock
 
 ## Progress
 
-Updated 2026-12-21, at the end of BOT-03 batch 4a (documents, core).
+Updated 2026-12-21, at the end of BOT-03 batch 4b (documents, rest).
 
 ```text
 Milestones to v1   ████████░░░░░░░░░░░░   40%   4 of 10 done (M1, M3, M4, M5)
 G1 gate            ██████████████████░░   91%   21 of 23 requirements passed
-BOT-03 imports     ███████████░░░░░░░░░   56%   452 of 805 framework names
-BOT-03 routes      █░░░░░░░░░░░░░░░░░░░    6%   4 of 65 routes the apps call
+BOT-03 imports     ███████████░░░░░░░░░   59%   478 of 805 framework names
+BOT-03 routes      ██░░░░░░░░░░░░░░░░░░   14%   9 of 65 routes the apps call
 ```
 
 ```mermaid
@@ -30,8 +30,8 @@ flowchart LR
 ```
 
 Green is done, light green partly done, amber in progress, grey not started. The bars count
-names and requirements, not effort: the remaining BOT-03 areas (the rest of documents and
-core, desk, the routes, DuckDB) sit on top of what is built so far.
+names and requirements, not effort: the remaining BOT-03 areas (the rest of core, desk, the
+routes, DuckDB) sit on top of what is built so far.
 
 ## Status
 

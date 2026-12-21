@@ -76,7 +76,11 @@ class Meta:
 		return list(self._valid_columns)
 
 	def get_title_field(self):
-		return self.__dict__.get("title_field") or "name"
+		"""frappe:frappe/model/meta.py:375-384: `title_field`, else a `title` field, else name."""
+		title_field = self.__dict__.get("title_field")
+		if not title_field and self.has_field("title"):
+			title_field = "title"
+		return title_field or "name"
 
 	def get_link_fields(self):
 		"""frappe:frappe/model/meta.py:183-184."""
@@ -105,8 +109,44 @@ class Meta:
 		DocField Documents, which are never shared)."""
 		return _core.meta_get_masked_fields(self.name, parenttype)
 
+	def get_options(self, fieldname):
+		"""frappe:frappe/model/meta.py:318-319."""
+		return self.get_field(fieldname).options
+
+	def get_fields_to_fetch(self, link_fieldname=None):
+		"""frappe:frappe/model/meta.py:338-349."""
+		if link_fieldname:
+			return list(self._fields_to_fetch_by_link.get(link_fieldname, ()))
+		link_fields = {df.fieldname for df in self.get_link_fields()}
+		return [df for df in self.fields if _get_fetch_from_link_fieldname(df) in link_fields]
+
+	@cached_property
+	def _fields_to_fetch_by_link(self):
+		"""frappe:frappe/model/meta.py:351-358."""
+		out = {}
+		for df in self.fields:
+			if link_fieldname := _get_fetch_from_link_fieldname(df):
+				out.setdefault(link_fieldname, []).append(df)
+		return out
+
+	def get_workflow(self):
+		"""frappe:frappe/model/meta.py:396-397."""
+		from frappe.model.workflow import get_workflow_name
+
+		return get_workflow_name(self.name)
+
 	def is_submittable_doctype(self):
 		return bool(self.__dict__.get("is_submittable"))
+
+
+def _get_fetch_from_link_fieldname(df):
+	"""frappe:frappe/model/meta.py:1069-1074."""
+	from frappe.model import no_value_fields
+
+	fetch_from = getattr(df, "fetch_from", None)
+	if df.fieldtype in no_value_fields or not fetch_from or "." not in fetch_from:
+		return None
+	return fetch_from.split(".", 1)[0]
 
 
 def get_meta(doctype, cached=True):

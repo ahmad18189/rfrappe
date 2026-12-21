@@ -61,7 +61,7 @@ fn queues(py: Python<'_>) -> PyResult<Vec<(String, i64)>> {
 }
 
 /// `get_redis_conn` (background_jobs.py:696-733) without RQ auth: one client per process.
-fn redis_conn(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
+pub(crate) fn redis_conn(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
     let url: Option<String> = conf(py, "redis_queue")?.extract()?;
     let Some(url) = url else {
         return Err(pyo3::exceptions::PyException::new_err(
@@ -100,7 +100,7 @@ fn get_queue<'py>(py: Python<'py>, qtype: &str, is_async: bool) -> PyResult<Boun
 /// `frappe.enqueue` (background_jobs.py:124-258).
 #[pyfunction]
 #[pyo3(signature = (method, queue="default", timeout=None, event=None, is_async=true, job_name=None,
-    now=false, enqueue_after_commit=false, *, on_success=None, on_failure=None, at_front=false,
+    now=None, enqueue_after_commit=false, *, on_success=None, on_failure=None, at_front=false,
     job_id=None, deduplicate=false, at_front_when_starved=false, **kwargs))]
 #[allow(clippy::too_many_arguments)]
 fn enqueue<'py>(
@@ -111,7 +111,7 @@ fn enqueue<'py>(
     event: Option<Bound<'py, PyAny>>,
     is_async: bool,
     job_name: Option<String>,
-    now: bool,
+    now: Option<Bound<'py, PyAny>>,
     enqueue_after_commit: bool,
     on_success: Option<Bound<'py, PyAny>>,
     on_failure: Option<Bound<'py, PyAny>>,
@@ -122,6 +122,11 @@ fn enqueue<'py>(
     kwargs: Option<Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let f = frappe(py)?;
+    // `now` is tested for truth (background_jobs.py:200), as callers pass `frappe.flags` values.
+    let now = match now {
+        Some(v) => v.is_truthy()?,
+        None => false,
+    };
     let kwargs = kwargs.unwrap_or_else(|| PyDict::new(py));
     let is_async = match kwargs.get_item("async")? {
         Some(v) => {

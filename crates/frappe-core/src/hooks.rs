@@ -222,14 +222,12 @@ pub const NOT_BUILT: &[&str] = &[
     "global_search_doctypes",
     "has_website_permission",
     "jinja",
-    "notification_config",
     "notification_self_notify_types",
     "notification_skip_email_types",
     "on_login",
     "on_logout",
     "on_session_creation",
     "otp_methods",
-    "override_whitelisted_methods",
     "page_js",
     "page_renderer",
     "pdf_body_html",
@@ -250,6 +248,76 @@ pub const NOT_BUILT: &[&str] = &[
     "website_redirects",
     "website_route_rules",
     "write_file_keys",
+];
+
+/// Frappe's own `override_whitelisted_methods` (`frappe:frappe/hooks.py:478-498`), in stock's
+/// order: the legacy File and OAuth2 method names and what they now call.
+pub const FRAPPE_OVERRIDE_WHITELISTED_METHODS: &[(&str, &str)] = &[
+    ("frappe.utils.file_manager.download_file", "download_file"),
+    (
+        "frappe.core.doctype.file.file.download_file",
+        "download_file",
+    ),
+    (
+        "frappe.core.doctype.file.file.unzip_file",
+        "frappe.core.api.file.unzip_file",
+    ),
+    (
+        "frappe.core.doctype.file.file.get_attached_images",
+        "frappe.core.api.file.get_attached_images",
+    ),
+    (
+        "frappe.core.doctype.file.file.get_files_in_folder",
+        "frappe.core.api.file.get_files_in_folder",
+    ),
+    (
+        "frappe.core.doctype.file.file.get_files_by_search_text",
+        "frappe.core.api.file.get_files_by_search_text",
+    ),
+    (
+        "frappe.core.doctype.file.file.get_max_file_size",
+        "frappe.core.api.file.get_max_file_size",
+    ),
+    (
+        "frappe.core.doctype.file.file.create_new_folder",
+        "frappe.core.api.file.create_new_folder",
+    ),
+    (
+        "frappe.core.doctype.file.file.move_file",
+        "frappe.core.api.file.move_file",
+    ),
+    (
+        "frappe.core.doctype.file.file.zip_files",
+        "frappe.core.api.file.zip_files",
+    ),
+    (
+        "frappe.www.login.login_via_google",
+        "frappe.integrations.oauth2_logins.login_via_google",
+    ),
+    (
+        "frappe.www.login.login_via_github",
+        "frappe.integrations.oauth2_logins.login_via_github",
+    ),
+    (
+        "frappe.www.login.login_via_facebook",
+        "frappe.integrations.oauth2_logins.login_via_facebook",
+    ),
+    (
+        "frappe.www.login.login_via_frappe",
+        "frappe.integrations.oauth2_logins.login_via_frappe",
+    ),
+    (
+        "frappe.www.login.login_via_office365",
+        "frappe.integrations.oauth2_logins.login_via_office365",
+    ),
+    (
+        "frappe.www.login.login_via_salesforce",
+        "frappe.integrations.oauth2_logins.login_via_salesforce",
+    ),
+    (
+        "frappe.www.login.login_via_fairlogin",
+        "frappe.integrations.oauth2_logins.login_via_fairlogin",
+    ),
 ];
 
 /// The Frappe-defined `doc_events["*"]` handler paths (`frappe:frappe/hooks.py:221-269`).
@@ -569,6 +637,20 @@ pub fn frappe_hooks(version: &str) -> Vec<(String, HookValue)> {
             "ignore_links_on_delete".into(),
             list(IGNORE_LINKS_ON_DELETE),
         ),
+        // frappe:frappe/hooks.py:100, read by rust:notifications.
+        (
+            "notification_config".into(),
+            H::str("frappe.core.notifications.get_notification_config"),
+        ),
+        (
+            "override_whitelisted_methods".into(),
+            dict(
+                FRAPPE_OVERRIDE_WHITELISTED_METHODS
+                    .iter()
+                    .map(|(m, o)| (*m, H::str(o)))
+                    .collect(),
+            ),
+        ),
         // Request and job hooks (frappe:frappe/hooks.py:538-568). `frappe-py` runs each as the
         // check that stock's does nothing (`frappe_core::serve::BUILT_IN_HOOKS`).
         (
@@ -648,6 +730,45 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn bot03_4b_override_whitelisted_methods_are_frappes_and_merge_last_wins() {
+        let frappe = ("frappe".to_string(), frappe_hooks("16.66.0"));
+        let qa = app(
+            "qa_m5",
+            vec![(
+                "override_whitelisted_methods",
+                dict(vec![(
+                    "frappe.core.doctype.file.file.get_max_file_size",
+                    H::str("qa_m5.mapping.size"),
+                )]),
+            )],
+        );
+        assert!(!NOT_BUILT.contains(&"override_whitelisted_methods"));
+        assert_eq!(FRAPPE_OVERRIDE_WHITELISTED_METHODS.len(), 17);
+        let merged = merge(&[frappe.clone(), qa]).unwrap();
+        let hook = &merged
+            .iter()
+            .find(|(k, _)| k.as_str() == Some("override_whitelisted_methods"))
+            .unwrap()
+            .1;
+        // Each app's value is appended (frappe:frappe/__init__.py:1601-1604 takes the last).
+        assert_eq!(
+            hook.get("frappe.core.doctype.file.file.get_max_file_size")
+                .unwrap()
+                .strings(),
+            vec![
+                "frappe.core.api.file.get_max_file_size",
+                "qa_m5.mapping.size"
+            ]
+        );
+        assert_eq!(
+            hook.get("frappe.www.login.login_via_google")
+                .unwrap()
+                .strings(),
+            vec!["frappe.integrations.oauth2_logins.login_via_google"]
+        );
     }
 
     #[test]

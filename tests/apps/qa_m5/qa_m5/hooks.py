@@ -35,3 +35,16 @@ permission_query_conditions = {
 	"M5 Perm Doc": "qa_m5.perm.perm_doc_query_conditions",
 	"M5 Owner Doc": "qa_m5.perm.owner_doc_query_conditions",
 }
+
+# BOT-03 batch 4b (tools/docs4b_qa_cases.py): mapping and rename doc_events, the mapper's
+# override_whitelisted_methods, ignore_links_on_delete and importable_doctypes.
+for _dt in ("M5 Map Target", "M5 Rename Doc"):
+	doc_events.setdefault(_dt, {})
+	for _event in ("before_mapping", "after_mapping", "before_rename", "after_rename"):
+		doc_events[_dt][_event] = "qa_m5.trace.qa4b_event"
+for _event in ("before_mapping", "after_mapping", "before_rename", "after_rename"):
+	doc_events["*"][_event] = "qa_m5.trace.qa4b_any_event"
+override_whitelisted_methods = {"qa_m5.mapping.old_make": "qa_m5.mapping.make_map_target"}
+ignore_links_on_delete = ["M5 Rename Log"]
+importable_doctypes = ["M5 Toggle"]
+notification_config = "qa_m5.notifications.get_notification_config"

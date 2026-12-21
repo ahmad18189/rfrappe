@@ -238,6 +238,41 @@ class Document:
 	def reload(self):
 		return self.load_from_db()
 
+	def add_comment(self, comment_type="Comment", text=None, comment_email=None, comment_by=None):
+		"""document.py:2074-2095."""
+		return _core.doc_add_comment(self, comment_type, text, comment_email, comment_by)
+
+	def _rename(self, name, merge=False, force=False, validate_rename=True):
+		"""document.py:1663-1670."""
+		return _core.rename_doc_rename_inner(self, name, merge, force, validate_rename)
+
+	def rename(self, name, merge=False, force=False, validate_rename=True):
+		"""document.py:1703-1707."""
+		return _core.rename_doc_rename(self, name, merge, force, validate_rename)
+
+	def _onload_dict(self):
+		"""The `__onload` property (document.py:2187-2194)."""
+		onload = self.get("__onload")
+		if onload is None:
+			onload = frappe._dict()
+			self.set("__onload", onload)
+		return onload
+
+	def set_onload(self, key, value):
+		"""document.py:2196-2197."""
+		self._onload_dict()[key] = value
+
+	def get_onload(self, key=None):
+		"""document.py:2199-2200."""
+		return self._onload_dict()[key] if key else self._onload_dict()
+
+	def get_parentfield_of_doctype(self, doctype):
+		"""document.py:2820-2828."""
+		return next(
+			(fieldname for fieldname, child_doctype in self._table_fieldnames.items() if child_doctype == doctype),
+			None,
+		)
+
 	def get_doc_before_save(self):
 		return getattr(self, "_doc_before_save", None)
 

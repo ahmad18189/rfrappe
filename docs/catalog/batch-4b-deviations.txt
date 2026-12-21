@@ -1,0 +1,213 @@
+Batch 4b (documents, rest, BOT-03): what is not built, what differs from stock, what the
+comparison normalises and warms. Compared on pair C only (stock Frappe 16.66.0 on m5a.localhost,
+RFrappe on m5b.localhost, bench /benches/m5/b, fixture tools/m5-fixture). Nothing here is a
+claim about pairs A, B or D.
+
+Not resolved (stay unresolved in tools/bot03-walk; as batch 4a deviations 2 and 3):
+1. frappe.model.db_query.DatabaseQuery.
+2. frappe.model.trace.traced_field_context.
+
+Not built inside the resolved names; each raises NotImplementedError naming the stock lines:
+3. Workflow transition conditions and update values evaluated as expressions: frappe.safe_eval
+   is not built (frappe:frappe/model/workflow.py:97-101, 104-116). A transition with a
+   condition, or an update value with evaluate_as_expression, fails visibly.
+4. Workflow transition tasks (frappe:frappe/model/workflow.py:158-209) and submission or
+   cancellation in the background (`queue_in_background`, :218-228).
+5. Workflow action emails (`send_workflow_action_email`, frappe:frappe/workflow/doctype/
+   workflow_action/workflow_action.py:115-127): raised when the Workflow has send_email_alert
+   and the state has send_email.
+6. The Workflow controller's validate, on_update and on_trash (frappe:frappe/workflow/doctype/
+   workflow/workflow.py): saving or deleting a Workflow fails visibly under RFrappe (the fixture
+   creates it with stock). With them, `frappe.clear_cache(doctype=)` stays not built (decision
+   0005 amendment, batch 4b, item 2).
+7. (Built after QA's review, see 47.) clear_doctype_notifications now runs stock's
+   get_notification_config over every app's notification_config hook and the per-user
+   `notification_config` hash (frappe:frappe/desk/notifications.py:165-176, 205-231; decision
+   0005 amendment "QA review: notification_config"). Before, any app's notification_config hook
+   (ERPNext defines one, erpnext/hooks.py:116) made every insert, save, cancel and delete raise
+   NotImplementedError, so no document could be saved on such a site. Still not built:
+   Notification Settings' own save (clear_notification_config), clear_notifications, and the
+   notification counts (get_notifications and the functions configs name).
+8. Comment: @mentions (`notify_mentions`, frappe:frappe/desk/notifications.py:460-505), the
+   route's website cache (frappe:frappe/core/doctype/comment/comment.py:296-299), and
+   is_virtual_doctype during install or migrate (frappe:frappe/model/utils/__init__.py:142-147).
+9. create_entity_file_map (frappe:frappe/model/sync.py:351-376) and get_doc_files (:177-218)
+   walk the app folders on disk. RFrappe's own python/frappe tree ships no module JSON files, so
+   create_entity_file_map raises NotImplementedError when it reaches the frappe app (always: it
+   walks every installed app, frappe first), and get_doc_files raises when its start path is
+   inside RFrappe's frappe tree; before QA's review both returned an empty result there without
+   raising. get_doc_files over another app's folder is built and compared. Reading stock's
+   shipped JSON instead would need a defined path from RFrappe to a stock Frappe tree, a
+   boundary choice not made here.
+10. rename_doc of a DocType (`rename_doctype`, `update_customizations`, frappe:frappe/model/
+    rename_doc.py:184-186); validate_name of an autoincrement int name (set_next_sequence_val,
+    frappe:frappe/model/naming.py:505-510); rename_field's rewrite of Report Builder reports
+    (update_reports, frappe:frappe/model/utils/rename_field.py:85-124), raised when a report of
+    the DocType exists.
+11. Paths that reach Frappe controllers RFrappe has not rebuilt fail at get_controller (batch 4a
+    deviation 22): rename_doc's update_assignments deletes ToDo rows through delete_doc
+    (frappe:frappe/model/rename_doc.py:236-262), so a rename of a document with open
+    assignments fails visibly; saving a Notification, Kanban Board or Desktop Icon likewise.
+    Inserting a document with fetch_from fields stays not built (batch 4a), so the corpus tests
+    update_linked_doctypes through M5 Order.amended_from, not M5 Map Target.
+12. A DocType with an enabled Notification: run_notifications now reads stock's
+    `notifications::{doctype}` key (fixed on the way, 19) and still fails visibly when the list
+    is not empty (evaluate_alert is not built).
+
+Differences:
+13. Document.rename and Document.add_comment are plain methods in RFrappe; stock decorates both
+    with @frappe.whitelist (frappe:frappe/model/document.py:1702, 2073), which makes them callable
+    through run_doc_method. RFrappe's Document methods carry no whitelist marks (as batch 4a);
+    run_doc_method is not built, so nothing reaches them by HTTP.
+14. publish_realtime writes stock's JSON to the `events` channel of redis_queue
+    (frappe:frappe/realtime/__init__.py:107-122) from Rust; when the socket.io server is down
+    both drop the message (ConnectionError suppressed). Only the payloads are compared.
+15. Three more shared Redis keys (`workflow`, `_user_settings`, `notifications::{doctype}`):
+    decision 0005 amendment of 2026-12-21 (batch 4b), with every stock deletion path mapped to
+    RFrappe.
+
+What the comparison normalises (tools/sql_normal.py and tools/docs4b_corpus.py normalise),
+nothing else:
+16. As batch 4a (timestamps, random hash names), plus the site names m5a.localhost and
+    m5b.localhost to `<site>` (LinkExistsError messages and realtime payloads carry the host).
+17. Cases that write (docs4b_corpus.LIFECYCLE, incl. the delete-blocked and the not-allowed
+    apply_workflow cases) compare writes, locking reads and transaction control by full text,
+    not unlocked reads, as batch 4a deviation 14. Read cases compare every statement.
+18. WARM loads the metas and controllers the cases read (M5 parent and child DocTypes, User
+    Permission, M5 Perm Ref), since the meta loader's statements differ (batch 4a deviation 10).
+    FORGET drops `workflow`, `_user_settings`, `document_cache::Workflow::M5 Flow` and
+    `document_cache::M5 Order::mp-l` before the cases that read them, so both sides start from
+    the database. `frappe.enqueue` is captured, not run, in the cases that would queue jobs
+    (rename's delete_dynamic_links and rebuild jobs); the captured calls are compared.
+
+Fixed on the way (were differences, now the same as stock by full text):
+19. Document.run_notifications reads stock's client-cache key `notifications::{doctype}` and runs
+    stock's `frappe.get_all("Notification", ...)` only on a miss (frappe:frappe/model/
+    document.py:1597-1651). RFrappe had run its own predicate query on every run_method; stock
+    sends no statement when the key is warm. Affects every save, as in tools/m5-lifecycle.
+20. get_workflow_name reads and writes stock's `workflow` hash (frappe:frappe/model/
+    workflow.py:35-41) in place of RFrappe's per-save ACTIVE_WORKFLOW predicate, and
+    Document.validate_workflow and set_workflow_state_on_cancel now run stock's logic where they
+    raised NotImplementedError when a Workflow was active.
+21. cache.rs delete_shared also drops frappe.local.cache's copy, as stock's
+    RedisWrapper.delete_value (frappe:frappe/utils/redis_wrapper.py:176-194).
+22. delete_doc enqueues delete_dynamic_links with stock's `now=(frappe.in_test or
+    frappe.flags.in_install or frappe.flags.in_migrate or frappe.flags.in_setup_wizard)` and
+    Python's `or` result (None outside those, frappe:frappe/model/delete_doc.py:214-224), where
+    RFrappe passed False; enqueue
+    takes `now=None` and tests it for truth (frappe:frappe/utils/background_jobs.py:200).
+23. python/tests (proto-test) site fixture now has stock's Notification DocType row and the four
+    fields run_notifications reads (frappe:frappe/email/doctype/notification/notification.json),
+    since run_notifications now loads its meta through frappe.get_all.
+
+QA's independent cases (internal QA list of 2026-12-21; tools/docs4b_qa_cases.py, spliced into
+docs4b_corpus after anchor cases): 104 written cases, 21 fixture-dependent ones and 5 added after
+QA's final review (45-49) (the fixture-dependent ones are QA's 20, with
+the DocType rename case counted on its own; QA's optional workflow transition-task case is not
+written, see 4). The fixture-dependent cases use tools/perm_fixture.py qa4b_fixture and new qa_m5
+DocTypes M5 Map Mirror, M5 Auto Doc, M5 Toggle, M5 Rename Log, M5 Sub Link and M5 Flow Sub, the
+Workflow "M5 Flow 2", controller and doc_events hooks for before/after_mapping and
+before/after_rename, override_whitelisted_methods, ignore_links_on_delete and
+importable_doctypes in qa_m5/hooks.py, and the folders qa_m5/m5_sync_probe and m5_sync_bad.
+
+Expected NotImplementedError (the case is kept; stock succeeds or raises, RFrappe raises
+NotImplementedError naming the stock lines; these count as differences, not as the same):
+24. "qa4b fx apply_workflow condition", "qa4b fx apply_workflow condition false" (amount 1),
+    "qa4b fx apply_workflow condition with frappe.db.get_value", "qa4b fx apply_workflow
+    evaluate_as_expression", "qa4b fx apply_workflow broken expression": safe_eval (3). The condition sits on a transition
+    from S Expr, since stock evaluates every condition of the state a document reaches.
+25. "qa4b fx apply_workflow masked return": fields with permlevel above 0 are not built (batch
+    4a), so copy_with_fieldlevel_read_permissions' copy branch (frappe:frappe/model/
+    workflow.py:122) is not reached; RFrappe fails at the clerk's save.
+26. "qa4b rename_field report json rewritten": update_reports (10).
+27. "qa4b rename_field list settings and property setter", "qa4b rename property setter link":
+    a Property Setter on a DocType's meta is not built (batch 4a). Stock renames in the second.
+28. "qa4b rename merge assignments": the ToDo controller (11). Stock's update_assignments
+    (frappe:frappe/model/rename_doc.py:236-257) succeeds and merges the assignments; RFrappe
+    raises NotImplementedError at the ToDo delete. (An earlier version of this item said stock
+    raised AttributeError: that error came from a broken fixture, see 45.)
+29. "qa4b fx rename autoincrement": autoincrement naming is not built; RFrappe fails at insert.
+30. "qa4b fx rename DocType": the DocType controller and rename_doctype (10).
+31. "create_entity_file_map", "qa4b get_doc_files doctypes skips extras", "qa4b
+    create_entity_file_map frappe entities", "qa4b create_entity_file_map unknown entity",
+    "qa4b fx create_entity_file_map bad json and list json": 9. The last one's qa_m5 entities
+    are no longer compared: create_entity_file_map raises at the frappe app before it reaches
+    qa_m5.
+
+What the QA cases normalise or set up, nothing else:
+32. BEFORE_CASE (tools/db_diff_worker.py, new): `frappe.flags.link_fields` and
+    `frappe.local.dynamic_link_map` are reset before every case on both sides, so a case never
+    reads the previous case's request cache.
+33. Stock's set-order nondeterminism (get_fetch_values' column set, frappe:frappe/model/utils/
+    __init__.py:126; update_assignments' set, rename_doc.py:256-257) needs no normalisation:
+    db-diff runs both sides with PYTHONHASHSEED=0 and RFrappe builds real Python sets, so the
+    order is the same. Recorded as a normalisation of the run, not of the output.
+34. Realtime rooms `doc:{doctype}/{name}` with a random hash name are normalised to `<hash>`,
+    as the hash names elsewhere.
+35. Bench-absolute paths need no normalisation: m5a and m5b share bench /benches/m5/b.
+36. forget_hash pops `frappe.local.cache` as well as Redis; stock's client_cache.delete_value
+    already does (frappe:frappe/utils/redis_wrapper.py:176-194, 649-653), RFrappe's
+    cache_delete_shared too (21). Redis state is read back with a plain redis client (rstate,
+    rttl, rq_lengths), not through either framework.
+37. Rows whose controllers RFrappe has not built are written by SQL in the case or the fixture:
+    Property Setter options rows, a placeholder __Auth row (no real secret), a Version row, and
+    the M5 Flow 2 transition from 1 to 0 that stock's Workflow.validate refuses.
+38. qa_m5 DocField rows are renamed `qa-{parent}-{fieldname}` by the fixture, so both sites list
+    a DocType's Link fields in the same order where stock reads them with no ORDER BY
+    (get_link_fields, frappe:frappe/model/rename_doc.py:458-515).
+
+Fixed on the way through QA's cases (were differences, now the same as stock by full text):
+39. Document.notify_update publishes doc_update and list_update after commit (frappe:frappe/
+    model/document.py:1824-1844); RFrappe had skipped it.
+40. Amended naming (_get_amended_name, frappe:frappe/model/naming.py:560-578, with Amended
+    Document Naming Settings and Document Naming Settings) and validate_amended_from
+    (document.py:861-866); copying an amended document's attachments stays not built and raises
+    when there are any.
+41. meta.get_title_field is stock's (title_field, else "title" when the DocType has it, else
+    "name"; frappe:frappe/model/meta.py:375-384).
+42. delete_doc keeps force and ignore_permissions as passed (force=1 was a TypeError) and sets
+    the raw values on the flags, as stock (frappe:frappe/model/delete_doc.py:24-35, 183, 296-300).
+43. ClientCache.get_value without shared (frappe:frappe/utils/redis_wrapper.py:567; shared=True
+    raises NotImplementedError), user_settings.save and get
+    (frappe:frappe/model/utils/user_settings.py:77-86), client.rename_doc (frappe:frappe/
+    client.py:292-300) and update_document_title (frappe:frappe/model/rename_doc.py:23-106;
+    with enqueue it raises NotImplementedError, :55-80) are built.
+44. Document Naming Settings and Amended Document Naming Settings controller classes; the
+    seven whitelisted form methods of Document Naming Settings raise NotImplementedError.
+
+Fixed after QA's final review (2026-12-21):
+45. The QA harness: calls() in tools/docs4b_qa_cases.py set frappe.flags.qa4b_calls to None
+    when done, and frappe.flags lives as long as the worker, so every later qa_m5 hook and
+    controller that recorded calls raised AttributeError on both sides; 35 cases compared that
+    error as "same". calls() now pops the flag and the hooks record only while it is a list.
+    The comparison now makes such a case a harness error on either side (tools/db_diff_worker.py
+    is_test_code, TestFaults; tools/db-diff docstring): any Python built-in exception (not
+    NotImplementedError) first raised in test code, caught or not, where test code is the corpus
+    prelude, the corpus and case modules under tools/, and the test apps (tests/apps/, the
+    bench's apps/qa_m5). A case's own body, SETUP and blocks are not test code here, since
+    some cases call a name wrongly on purpose to compare the error. Every corpus was rerun under
+    the rule (evidence/bot03-4b: db, docs, docs4b, query); none has a harness error.
+46. "qa4b fx rename after_rename args": the fixture's after_rename reads `self._local` with
+    getattr, since stock sets it only when validate=True (frappe:frappe/model/rename_doc.py:197).
+    "bulk_rename success" (which commits) removes bk-a, bk-b, bk-c and bk-d in SETUP and at the
+    end, so a failed earlier run cannot leave it passing on leftovers; it stays a lifecycle
+    case (its SETUP had taken it out of docs4b_corpus.LIFECYCLE).
+47. B5: rust:notifications builds clear_doctype_notifications and get_notification_config
+    (frappe:frappe/desk/notifications.py:165-176, 205-231, notification_settings.py:145-158),
+    with Frappe's own notification_config hook (frappe:frappe/hooks.py:100, python/frappe/core/
+    notifications.py) and the Notification Settings, Notification Subscribed Document and
+    Notification Type Preference controller classes (Notification Settings' on_update raises
+    NotImplementedError). qa_m5 now has a notification_config hook (qa_m5/notifications.py), so
+    every save in every corpus runs through an app's config.
+48. B3: Frappe's own override_whitelisted_methods (frappe:frappe/hooks.py:478-498) are part of
+    the merged hooks, so frappe.override_whitelisted_method (frappe:frappe/__init__.py:1601-1604)
+    and make_mapped_doc / map_docs apply them as stock does; the hook left
+    hooks::NOT_BUILT. Case "qa4b override_whitelisted_method Frappe's own".
+49. Also from the review: "qa4b fx rename before_rename returns str/dict/None" adds a name where
+    both the controller and a doc_events hook return dicts (merged, the hook's value last,
+    frappe:frappe/model/document.py:1952-1960); "qa4b user_settings save and get" removes the
+    `_user_settings` field it writes, which outlives the rollback; "qa4b set_default key None"
+    and the two new read cases compare every statement (docs4b_qa_cases.ALL_STATEMENTS;
+    "qa4b get_transitions dict input" and "qa4b crm linked docs shape" insert in the case, so
+    they stay lifecycle cases, batch 4a deviation 14); tools/db-diff's total line counts the
+    statements of the cases that are the same apart from all statements.

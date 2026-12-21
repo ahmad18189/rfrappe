@@ -82,7 +82,7 @@ const WORKFLOW: Query = Query {
 /// The predicate of one Frappe `doc_events` handler path.
 pub fn frappe_handler(path: &str) -> Check {
     match path {
-        // desk/notifications.py:165-176: Redis only, and only for notification_config doctypes.
+        // desk/notifications.py:165-176: built in frappe-py (rust:notifications), run before checks.
         "frappe.desk.notifications.clear_doctype_notifications" => Check::NotificationConfig,
         // workflow_action.py:92-95 and model/workflow.py:35-41.
         "frappe.workflow.doctype.workflow_action.workflow_action.process_workflow_actions" => {

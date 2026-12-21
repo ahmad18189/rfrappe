@@ -168,3 +168,119 @@ Every stock path that deletes the key, and RFrappe's:
 Stock writes the key from rows its own transaction can see, rolled back or not, and evicts rather
 than updates it (comment at :97); RFrappe does the same, so both serve the same possibly stale
 list for at most 12 hours. Recorded for QA's check against the pinned source.
+
+## Amendment, 2026-12-21 (BOT-03 batch 4b: workflow, user settings, notifications)
+
+RFrappe also reads and writes three more of stock's shared keys, with stock's key names, value
+types, pickle protocol 5 and no TTL. Each value passes the plain-data check of item 1 (`str`,
+`None`, or a `list` of `frappe._dict` of `str`).
+
+- `workflow` (hash): field the DocType, value the name of its active Workflow or "" for none.
+  Stock: `get_workflow_name` (frappe:frappe/model/workflow.py:35-41), `frappe.cache.hget` then
+  `frappe.db.get_value("Workflow", {"document_type": dt, "is_active": 1}, "name")` and `hset`
+  of the name or "". Every save reaches it (`Document.validate_workflow`,
+  frappe:frappe/model/document.py:1137-1147, frappe:frappe/model/workflow.py:252-300), as does every `on_update`, `on_cancel`,
+  `on_trash` and `on_update_after_submit` (the `doc_events["*"]` handler `process_workflow_actions`,
+  frappe:frappe/hooks.py:221-252). RFrappe: crates/frappe-py/src/workflow.rs `get_workflow_name`,
+  same statement, through cache.rs `hget`/`hset` (local tier `frappe.local.cache`, then Redis).
+  It replaces RFrappe's earlier per-save predicate query (`ACTIVE_WORKFLOW`).
+- `_user_settings` (hash): field `{doctype}::{user}`, value the settings as a JSON `str`, or
+  `None` after a rename rewrote them in the database. Stock: `get_user_settings`,
+  `update_user_settings`, `sync_user_settings` (`hgetall`), `update_user_settings_data`
+  (frappe:frappe/model/utils/user_settings.py:13-116). RFrappe: crates/frappe-py/src/
+  model_utils.rs, same fields and statements.
+- `notifications::{doctype}` (client-cache key): the `list` of enabled Notifications of the
+  DocType (`frappe.get_all("Notification", fields=["name", "event", "method"], filters=...)`).
+  Stock: `Document.run_notifications` (frappe:frappe/model/document.py:1597-1651) through
+  `frappe.client_cache.get_value(..., generator=)`. RFrappe: crates/frappe-py/src/doc.rs kernel
+  `run_notifications`, through cache.rs `get_shared`/`set_shared` (no local tier, item 2): the
+  same statement on a miss, no statement on a hit. A DocType with an enabled Notification still
+  fails as not built (evaluate_alert). This replaces RFrappe's per-call predicate query.
+
+`cache.rs delete_shared` (the `client_cache.delete_value` of the harness and of `forget`) now also
+drops the key from `frappe.local.cache`, as stock's `RedisWrapper.delete_value`
+(frappe:frappe/utils/redis_wrapper.py:176-194) does under `client_cache.delete_value` (:649-653).
+
+Every stock path that deletes these keys, and RFrappe's:
+
+1. The whole-site `frappe.clear_cache()` (frappe:frappe/cache_manager.py:311-317): every site key
+   but `persistent_cache_keys` (frappe:frappe/hooks.py:622-631, which match none of the three).
+   RFrappe: cache.rs `clear_site_cache`, the same set. `rename_doc` ends with it
+   (frappe:frappe/model/rename_doc.py:213), in both.
+2. `frappe.clear_cache(doctype=dt)` -> `_clear_doctype_cache_from_redis(dt)`
+   (frappe:frappe/cache_manager.py:146-198): `hdel_names(doctype_cache_keys, dt)` (:161), which
+   deletes the `workflow` field of `dt` (`doctype_cache_keys`, :79-83), `client_cache.delete_keys
+   (f"*{dt}*")` (:160), which deletes `notifications::{dt}`, and `clear_notification_cache()`
+   (:198), which deletes every `notifications::` key. Callers include the Workflow controller
+   (`on_trash`, `create_custom_field_for_workflow_state`, frappe:frappe/workflow/doctype/
+   workflow/workflow.py:40-48), DocType and Custom Field saves, Kanban Board `on_change`. RFrappe:
+   `frappe.clear_cache(doctype=)` raises NotImplementedError, and the Workflow controller's
+   `validate`, `on_update` and `on_trash` raise NotImplementedError (python/frappe/workflow/
+   doctype/workflow/workflow.py), so no delete is missed; each must delete these keys when built.
+3. `clear_doctype_cache()` with no DocType, from `clear_global_cache` (frappe:frappe/
+   cache_manager.py:114-121) and `clear_user_cache()` with no user (:92-106; e.g.
+   `clear_permissions_cache`, frappe:frappe/core/doctype/doctype/doctype.py:1960-1967): deletes
+   the whole `workflow` hash (`to_del += doctype_cache_keys`, :193) and every `notifications::`
+   key (:198). RFrappe builds neither function.
+4. A Notification's `validate`, `clear_cache` and `on_trash` (frappe:frappe/email/doctype/
+   notification/notification.py:191, 196, 790): `clear_notification_cache()` (:798-799), every
+   `notifications::` key. RFrappe has no Notification controller: saving one fails as not built.
+   A stock process that saves one deletes the keys RFrappe reads, and RFrappe keeps no local tier
+   of them (item 2), so RFrappe sees the change on its next read.
+5. `_user_settings`: `clear_user_settings_cache(doctype)` (frappe:frappe/model/utils/
+   user_settings.py:46-55, `hdel` of the DocType's fields; from Kanban Board `on_change`,
+   frappe:frappe/desk/doctype/kanban_board/kanban_board.py:81-83), and the overwrite by
+   `update_user_settings_data` with `None` (user_settings.py:116). RFrappe: the overwrite in
+   model_utils.rs `update_user_settings_data`, as stock; `clear_user_settings_cache` and the
+   Kanban Board controller are not built (NotImplementedError). Desktop Icon's write
+   (frappe:frappe/desk/doctype/desktop_icon/desktop_icon.py:472) is not built either.
+6. A database restore (`frappe.cache.delete_keys("")`, frappe:frappe/database/db_manager.py:106)
+   and an asset build (`flushdb`, frappe:frappe/bundler.py:267-268), as for the batch 4a keys.
+
+The two `notification_count:` and `events` writes RFrappe makes in this batch are not cache
+entries: `notification_count:Workflow Action` is deleted as stock's
+`clear_doctype_notifications("Workflow Action")` deletes it (frappe:frappe/desk/notifications.py:
+165-176, frappe:frappe/core/notifications.py:7-16, workflow_action.py:105), and `frappe.publish_realtime` publishes stock's JSON payload on
+the bench's `redis_queue` channel `events` (frappe:frappe/realtime/__init__.py:107-122).
+Compared: tools/db-diff --corpus docs4b_corpus (cold and warm passes, FORGET of each key).
+Recorded for QA's check against the pinned source.
+
+## Amendment, 2026-12-21 (BOT-03 batch 4b, QA review: `notification_config`)
+
+RFrappe now reads and writes one more of stock's shared keys, with stock's name, value type,
+pickle protocol 5 and no TTL:
+
+- `notification_config` (hash): field the session user ("Guest" without one), value a
+  `frappe._dict` with `for_doctype`, `for_module`, `for_other` and `targets`, each a `dict` merged
+  from every app's `notification_config` hook (Frappe's own, frappe:frappe/hooks.py:100 and
+  frappe:frappe/core/notifications.py:7-16, first), keys `str`, values `str`, `int` or `dict` of
+  those. Stock: `get_notification_config` (frappe:frappe/desk/notifications.py:205-231) through
+  `frappe.cache.hget("notification_config", user, _get)` (frappe:frappe/utils/redis_wrapper.py:
+  264-289), reached by `clear_doctype_notifications` (:165-176), which every `on_update`,
+  `on_cancel`, `on_trash` and `after_rename` runs (`doc_events["*"]`, frappe:frappe/hooks.py:
+  221-269) and process_workflow_actions runs for "Workflow Action". On a miss `_get` reads
+  `get_subscribed_documents` (frappe:frappe/desk/doctype/notification_settings/
+  notification_settings.py:145-158: `frappe.db.exists("Notification Settings", user)`, then the
+  document). RFrappe: crates/frappe-py/src/notifications.rs, through cache.rs `hget`/`hset`
+  (local tier `frappe.local.cache`, then Redis), the same statements, then
+  `notification_count:{doctype}` deleted for a DocType in `for_doctype` (as before for Frappe's
+  five DocTypes, now for every app's).
+
+This replaces the earlier rule (amendment above, and batch 2's kernel) under which RFrappe
+deleted `notification_count:{doctype}` for Frappe's five DocTypes without reading the hash and
+raised NotImplementedError on every save when an app defined `notification_config` (ERPNext
+does, erpnext/hooks.py:116).
+
+Stock paths that delete `notification_config`, and RFrappe's:
+1. `clear_notification_config(user)` (frappe:frappe/desk/notifications.py:157-158, `hdel`), from
+   Notification Settings `on_update` (notification_settings.py:35-38). RFrappe: that controller
+   loads, and its `on_update` raises NotImplementedError, so no delete is missed.
+2. The whole-site `frappe.clear_cache()` (frappe:frappe/cache_manager.py:311-317; not a
+   persistent key): RFrappe's cache.rs `clear_site_cache`, the same set.
+3. A database restore and an asset build, as above.
+`clear_notifications(user)` (notifications.py:139-154, from `clear_user_cache`) reads the hash and
+deletes counts only; RFrappe does not build it.
+
+Compared: tools/db-diff --corpus docs4b_corpus, "qa4b notification_config clears counts on save"
+and "qa4b notification_config warm hash" (the hash read back with a plain Redis client, qa_m5's
+notification_config hook merged in), and every save in every corpus.

@@ -1,0 +1,95 @@
+{
+ "autoname": "hash",
+ "creation": "2026-12-21 12:00:00.000000",
+ "custom": 0,
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "title",
+  "party",
+  "order_title",
+  "order_amount",
+  "amount",
+  "m5_order",
+  "memo",
+  "status",
+  "items"
+ ],
+ "fields": [
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "label": "Title"
+  },
+  {
+   "fieldname": "party",
+   "fieldtype": "Link",
+   "label": "Party",
+   "options": "User"
+  },
+  {
+   "fieldname": "order_title",
+   "fieldtype": "Data",
+   "label": "Order Title",
+   "fetch_from": "m5_order.title"
+  },
+  {
+   "fieldname": "order_amount",
+   "fieldtype": "Read Only",
+   "label": "Order Amount",
+   "fetch_from": "m5_order.amount"
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Int",
+   "label": "Amount"
+  },
+  {
+   "fieldname": "m5_order",
+   "fieldtype": "Link",
+   "label": "M5 Order",
+   "options": "M5 Order"
+  },
+  {
+   "fieldname": "memo",
+   "fieldtype": "Data",
+   "label": "Memo"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Data",
+   "label": "Status",
+   "default": "Draft"
+  },
+  {
+   "fieldname": "items",
+   "fieldtype": "Table",
+   "label": "Items",
+   "options": "M5 Map Target Item"
+  }
+ ],
+ "modified": "2026-12-21 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "QA M5",
+ "name": "M5 Map Target",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0,
+ "track_seen": 0
+}

@@ -127,6 +127,12 @@ def cancel(doctype, name):
 	return wrapper.copy_with_fieldlevel_read_permissions().as_dict()
 
 
+@frappe.whitelist(methods=["POST", "PUT"])
+def rename_doc(doctype: str, old_name: str | int, new_name: str | int, merge: bool = False):
+	"""frappe:frappe/client.py:292-300."""
+	return frappe.rename_doc(doctype, old_name, new_name, merge=merge)
+
+
 def __getattr__(name):
 	if name.startswith("__"):
 		raise AttributeError(name)

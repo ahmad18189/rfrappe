@@ -1043,3 +1043,56 @@ def enqueue(*args, **kwargs):
 def log_error(title=None, message=None, reference_doctype=None, reference_name=None, *, defer_insert=False):
 	"""frappe:frappe/utils/error.py:39-100, run by Rust."""
 	return _core.log_error(title, message, reference_doctype, reference_name, defer_insert=defer_insert)
+
+
+# ---- BOT-03 batch 4b ------------------------------------------------------------------------------
+
+
+def is_whitelisted(method):
+	"""frappe:frappe/__init__.py:493-511, in Rust (the check `execute_cmd` runs)."""
+	return _core.is_whitelisted(method)
+
+
+def override_whitelisted_method(original_method: str) -> str:
+	"""frappe:frappe/__init__.py:1601-1604."""
+	return _core.override_whitelisted_method(original_method)
+
+
+@whitelist(methods=["POST", "PUT"])
+def rename_doc(
+	doctype: str,
+	old,
+	new,
+	force: bool = False,
+	merge: bool = False,
+	*,
+	ignore_if_exists: bool = False,
+	show_alert: bool = True,
+	rebuild_search: bool = True,
+) -> str:
+	"""frappe:frappe/__init__.py:825-853: `frappe.model.rename_doc.rename_doc` (in Rust)."""
+	return _core.rename_frappe_rename_doc(
+		doctype,
+		old,
+		new,
+		force,
+		merge,
+		ignore_if_exists=ignore_if_exists,
+		show_alert=show_alert,
+		rebuild_search=rebuild_search,
+	)
+
+
+def publish_realtime(
+	event=None,
+	message=None,
+	room=None,
+	user=None,
+	doctype=None,
+	docname=None,
+	task_id=None,
+	after_commit=False,
+):
+	"""frappe:frappe/realtime/__init__.py:30-90, in Rust: the payload goes to the bench's
+	`redis_queue` channel `events`, as stock's `emit_via_redis`."""
+	return _core.realtime_publish(event, message, room, user, doctype, docname, task_id, bool(after_commit))

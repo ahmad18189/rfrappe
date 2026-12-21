@@ -100,9 +100,127 @@ pub fn dynamic_link_map_key(doctype: &str, fieldname: &str) -> String {
     format!("dynamic_link_map::{doctype}::{fieldname}")
 }
 
+/// The shared hash of each DocType's active Workflow name, "" for none
+/// (frappe:frappe/model/workflow.py:35-41; decision 0005, batch 4b).
+pub const WORKFLOW_HASH: &str = "workflow";
+
+/// The shared hash of cached user settings (frappe:frappe/model/utils/user_settings.py:13-43;
+/// decision 0005, batch 4b).
+pub const USER_SETTINGS_HASH: &str = "_user_settings";
+
+/// The field of a user's settings for a DocType in [`USER_SETTINGS_HASH`]: `{doctype}::{user}`
+/// (user_settings.py:14, 43).
+pub fn user_settings_field(doctype: &str, user: &str) -> String {
+    format!("{doctype}::{user}")
+}
+
+/// The shared client-cache key of a DocType's enabled Notifications,
+/// `notifications::{doctype}` (frappe:frappe/model/document.py:1620-1622; decision 0005, batch 4b).
+pub fn notifications_key(doctype: &str) -> String {
+    format!("notifications::{doctype}")
+}
+
+/// The docstatus a workflow state must carry for a document action, as a `Workflow Document
+/// State.doc_status` string (`action_map`, frappe:frappe/model/workflow.py:455-456). None is
+/// stock's KeyError.
+pub fn workflow_action_docstatus(action: &str) -> Option<&'static str> {
+    match action {
+        "update_after_submit" | "submit" => Some("1"),
+        "cancel" => Some("2"),
+        _ => None,
+    }
+}
+
+/// The split `_get_amended_name` makes of an amended document's `amended_from` when that
+/// document was itself an amendment (frappe:frappe/model/naming.py:568-571): everything before
+/// the last "-" is the prefix, the last part is the counter (stock passes it to `cint`).
+pub fn amended_name_parts(amended_from: &str) -> (&str, &str) {
+    match amended_from.rfind('-') {
+        Some(i) => (&amended_from[..i], &amended_from[i + 1..]),
+        None => ("", amended_from),
+    }
+}
+
+/// `bulk_rename`'s row limit outside the console (frappe:frappe/model/rename_doc.py:700-703).
+pub const BULK_RENAME_MAX_ROWS: usize = 500;
+
+/// `IMPORTABLE_DOCTYPES` (frappe:frappe/model/sync.py:18-46), in stock's order.
+pub const IMPORTABLE_DOCTYPES: &[(&str, &str)] = &[
+    ("core", "permission_type"),
+    ("core", "doctype"),
+    ("core", "page"),
+    ("core", "report"),
+    ("desk", "dashboard_chart_source"),
+    ("printing", "print_format"),
+    ("website", "web_page"),
+    ("website", "website_theme"),
+    ("website", "web_form"),
+    ("website", "web_template"),
+    ("email", "notification"),
+    ("printing", "print_style"),
+    ("desk", "workspace"),
+    ("desk", "workspace_sidebar"),
+    ("desk", "sidebar_item_type"),
+    ("desk", "sidebar"),
+    ("desk", "onboarding_step"),
+    ("desk", "module_onboarding"),
+    ("desk", "form_tour"),
+    ("custom", "client_script"),
+    ("core", "server_script"),
+    ("custom", "custom_field"),
+    ("custom", "property_setter"),
+];
+
+/// `APP_ROOTED_DOCTYPES` (frappe:frappe/model/sync.py:62).
+pub const APP_ROOTED_DOCTYPES: &[(&str, &str)] = &[("desk", "dock"), ("desk", "sidebar")];
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bot03_4b_shared_keys_are_stocks() {
+        assert_eq!(WORKFLOW_HASH, "workflow");
+        assert_eq!(USER_SETTINGS_HASH, "_user_settings");
+        assert_eq!(
+            user_settings_field("M5 Order", "Administrator"),
+            "M5 Order::Administrator"
+        );
+        assert_eq!(
+            notifications_key("M5 Map Target"),
+            "notifications::M5 Map Target"
+        );
+    }
+
+    #[test]
+    fn bot03_4b_workflow_action_map_is_stocks() {
+        assert_eq!(workflow_action_docstatus("submit"), Some("1"));
+        assert_eq!(workflow_action_docstatus("update_after_submit"), Some("1"));
+        assert_eq!(workflow_action_docstatus("cancel"), Some("2"));
+        assert_eq!(workflow_action_docstatus("save"), None);
+        assert_eq!(BULK_RENAME_MAX_ROWS, 500);
+    }
+
+    #[test]
+    fn bot03_4b_amended_name_parts_split_on_last_dash() {
+        // "-".join(parts[:-1]) and parts[-1] of amended_from.split("-") (naming.py:568-571).
+        assert_eq!(amended_name_parts("SO-0001-2"), ("SO-0001", "2"));
+        assert_eq!(amended_name_parts("a-b-c-1"), ("a-b-c", "1"));
+        assert_eq!(amended_name_parts("plain"), ("", "plain"));
+        assert_eq!(amended_name_parts("x-"), ("x", ""));
+    }
+
+    #[test]
+    fn bot03_4b_importable_doctypes_match_stock_order() {
+        assert_eq!(IMPORTABLE_DOCTYPES.len(), 23);
+        assert_eq!(IMPORTABLE_DOCTYPES[0], ("core", "permission_type"));
+        assert_eq!(IMPORTABLE_DOCTYPES[1], ("core", "doctype"));
+        assert_eq!(IMPORTABLE_DOCTYPES[22], ("custom", "property_setter"));
+        // A module's sidebar item types import before its sidebars (sync.py:36-37).
+        let pos = |d: &str| IMPORTABLE_DOCTYPES.iter().position(|(_, x)| *x == d);
+        assert!(pos("sidebar_item_type") < pos("sidebar"));
+        assert_eq!(APP_ROOTED_DOCTYPES, [("desk", "dock"), ("desk", "sidebar")]);
+    }
 
     #[test]
     fn bot03_model_constants_match_stock_lengths_and_order() {

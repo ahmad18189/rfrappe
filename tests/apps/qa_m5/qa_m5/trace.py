@@ -31,3 +31,23 @@ def has_permission(doc, ptype=None, user=None, debug=False):
 	deny = ACTIONS.get(("has_permission", ptype))
 	# None counts as a refusal in stock (frappe:frappe/permissions.py:497-499).
 	return not (deny and deny(doc, user))
+
+
+# BOT-03 batch 4b (tools/docs4b_qa_cases.py): mapping and rename hooks record their calls in
+# frappe.flags.qa4b_calls, only while a case's calls() has set it to a list; a rename hook may
+# return a dict that merges with the controller's.
+def qa4b_record(entry):
+	seen = frappe.flags.get("qa4b_calls")
+	if isinstance(seen, list):
+		seen.append(entry)
+
+def qa4b_event(doc, method, *args):
+	if doc.doctype in ("M5 Map Target", "M5 Rename Doc"):
+		qa4b_record(["doc_events " + method, doc.doctype] + [getattr(a, "name", a) for a in args])
+		if method == "before_rename" and args and str(args[1]).startswith(("hx-", "bx-")):
+			return {"new": str(args[1]) + "-h"}
+
+
+def qa4b_any_event(doc, method, *args):
+	if doc.doctype in ("M5 Map Target", "M5 Rename Doc"):
+		qa4b_record(["doc_events * " + method, doc.doctype] + [getattr(a, "name", a) for a in args])

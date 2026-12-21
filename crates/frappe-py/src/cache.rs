@@ -116,12 +116,17 @@ pub(crate) fn set_value_ex(
     }
 }
 
-/// `client_cache.delete_value(key)` (redis_wrapper.py:622-632) with no local tier.
+/// `client_cache.delete_value(key)` (redis_wrapper.py:649-653) with no local tier: through
+/// `RedisWrapper.delete_value` (:176-194), which also drops the key from `frappe.local.cache`.
 pub(crate) fn delete_shared(py: Python<'_>, key: &str) -> PyResult<()> {
+    let name = PyBytes::new(py, &make_key(py, key)?);
+    let local = local_cache(py)?;
+    if local.contains(&name)? {
+        local.del_item(&name)?;
+    }
     let Some(client) = shared_client(py)? else {
         return Ok(());
     };
-    let name = PyBytes::new(py, &make_key(py, key)?);
     match client.call_method1("unlink", (&name,)) {
         Ok(_) => Ok(()),
         Err(e) if connection_error(py, &e) => Ok(()),
@@ -193,6 +198,20 @@ pub(crate) fn hset(
         Err(e) if connection_error(py, &e) => Ok(()),
         Err(e) => Err(e),
     }
+}
+
+/// `hgetall(name)` (redis_wrapper.py:260-262): every field of the hash, each value through
+/// `pickle.loads`, keys as Redis returns them (bytes). Stock catches no connection error here.
+pub(crate) fn hgetall<'py>(py: Python<'py>, name: &str) -> PyResult<Bound<'py, PyDict>> {
+    let full = PyBytes::new(py, &make_key(py, name)?);
+    let raw = client(py)?.call_method1("hgetall", (&full,))?;
+    let out = PyDict::new(py);
+    let loads = py.import("pickle")?.getattr("loads")?;
+    for item in raw.call_method0("items")?.try_iter()? {
+        let item = item?;
+        out.set_item(item.get_item(0)?, loads.call1((item.get_item(1)?,))?)?;
+    }
+    Ok(out)
 }
 
 /// `delete_value(key)` / `delete_key` (redis_wrapper.py:173-194) for one site key.

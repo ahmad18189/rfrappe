@@ -1,0 +1,74 @@
+p3-serve: pair C: stock (m5a + m5c) vs RFrappe framework (m5b + m5d), gunicorn -w 2 --preload, rq burst workers
+
+  same  probe-0
+  same  insert-x
+  same  insert-y
+  same  get-x
+  same  put-x
+  same  get-y
+  same  submit-x
+  same  cancel-x
+  same  insert-o2
+  same  delete-o2
+  same  e417-mandatory
+  same  e404
+  same  insert-private
+  same  e403
+  same  e409
+  same  e401
+  same  reentry-http
+  same  arc04-setup-http
+  same  arc04-http
+  same  arc04-setup-job
+  same  enqueue-arc04
+  same  conn-y
+  same  die
+  same  after-die
+  same  enqueue
+  same  enqueue-trace
+  same  enqueue-cross
+  same  job p3-jobs-0-insert
+  same  job p3-jobs-1-reentry
+  same  job p3-jobs-2-fail
+  same  job p3-jobs-3-die
+  same  job p3-jobs-4-insert
+  same  job p3-jobs-after-commit
+  same  job p3-arc04-job
+  same  rows after jobs on site X
+  same  job p3-trace
+  same  rows after jobs on site Y
+  same  job statements by marker
+  same  default queue (delete_dynamic_links) jobs, each side's own worker
+  same  default queue (delete_dynamic_links) statements, each side's own worker
+  ok    cross payload: stock-enqueued, rfrappe-worker: finished
+  ok    cross payload: rfrappe-enqueued, stock-worker: finished
+  ok    ARC-01 request trace tags: [site] 6/3py/3cited, [meta] 7/0py/1cited, [sequence] 51/33py/0cited, [txn] 27/0py/1cited, [perm] 4/2py/0cited
+        [site] rust:serve::init_request Host="m5b.localhost" X-Frappe-Site-Name=None fixed=None -> site=m5b.localhost by frappe_core::context::request_site; n
+        [site] rust:serve::init_request -> py:frappe.init(m5b.localhost, is_request=True): fills frappe.local (stock frappe:frappe/app.py:193, frappe:frappe/_
+        [site] rust:serve::init_request -> py:frappe.connect(set_admin_as_user=False): a Database for db qa_m5b that connects on first query (stock frappe:fra
+        [site] rust:serve::http_request session resumed for user=Guest (sid Guest); no Python callback (stock frappe:frappe/sessions.py:249-283, frappe:frappe
+        [site] rust:serve::validate_api_key_secret api key -> user=m5-clerk@example.com -> py:frappe.set_user (stock frappe:frappe/auth.py:756)
+  ok    ARC-01 job trace tags: [site] 5/3py/2cited, [meta] 14/0py/1cited, [sequence] 51/33py/0cited, [txn] 27/0py/1cited, [perm] 2/1py/0cited
+        [site] rust:jobs::run_job site=m5d.localhost from the job payload -> py:frappe.init(m5d.localhost, is_job=True): fills frappe.local (stock frappe:frap
+        [site] rust:jobs::run_job -> py:frappe.connect(): a Database that connects on first query, Administrator until set_user (stock frappe:frappe/utils/bac
+        [site] rust:jobs::run_job user=m5-clerk@example.com from the job payload -> py:frappe.set_user (stock frappe:frappe/utils/background_jobs.py:316)
+        [site] rust:jobs::run_job frappe.local.job site=m5d.localhost method=qa_m5.p3.job_save user=m5-clerk@example.com; no Python callback (stock frappe:fra
+  ok    ARC-01 trace control: RFRAPPE_TRACE unset {'status': '200', 'lines': 0}, set {'status': '200', 'lines': 11}
+  ok    ARC-03 Redis cache connections per worker at most: stock 3, rfrappe 1
+  ok    ARC-03 Redis queue connections per worker at most: stock 1, rfrappe 1
+  ok    arc03_warm_no_extra_connection jobs: connections stock 8, rfrappe 8
+  ok    arc03_warm_no_extra_connection default: connections stock 3, rfrappe 3
+  info  stock: connections {'http': 65, 'http_requests': 65, 'jobs': 8, 'default': 3}
+  info  stock: workers pid* X=1 Y=1 X->Y=yes; pid X=1 Y=1 X->Y=yes
+  info  stock: probe readings with a non-site connection taken off: 0
+  info  stock: redis clients per worker [{'cache': 3, 'queue': 1}, {'cache': 3, 'queue': 1}]; after-die {'pid': 72959, 'attempts': 1, 'replacement': True}
+  info  stock: arc04-http {'status': 200, 'error': None, 'commits_before_session_update': [1], 'session_update_commits': [1], 'threads': [57736], 'levels_checked': 3, 'notes': ['p3-arc04-B-http step=arc04-http user=m5-clerk@example.com site=<site-X> conn=<id> parent=2', 'p3-arc04-commit-http step=arc04-http user=m5-clerk@example.com site=<site-X> conn=<id> returned warned=UserWarning', 'p3-arc04-third-http step=arc04-http user=m5-clerk@example.com site=<site-X> conn=<id> seen=1']}
+  info  stock: arc04-job {'status': 'finished', 'exc': '', 'commits': [1], 'threads': [57757], 'levels_checked': 3}
+  info  rfrappe: connections {'http': 59, 'http_requests': 59, 'jobs': 8, 'default': 3}
+  info  rfrappe: workers pid* X=1 Y=1 X->Y=yes; pid X=1 Y=1 X->Y=yes
+  info  rfrappe: probe readings with a non-site connection taken off: 0
+  info  rfrappe: redis clients per worker [{'cache': 1, 'queue': 1}, {'cache': 1, 'queue': 1}]; after-die {'pid': 72998, 'attempts': 1, 'replacement': True}
+  info  rfrappe: arc04-http {'status': 200, 'error': None, 'commits_before_session_update': [1], 'session_update_commits': [1], 'threads': [57825], 'levels_checked': 3, 'notes': ['p3-arc04-B-http step=arc04-http user=m5-clerk@example.com site=<site-X> conn=<id> parent=2', 'p3-arc04-commit-http step=arc04-http user=m5-clerk@example.com site=<site-X> conn=<id> returned warned=UserWarning', 'p3-arc04-third-http step=arc04-http user=m5-clerk@example.com site=<site-X> conn=<id> seen=1']}
+  info  rfrappe: arc04-job {'status': 'finished', 'exc': '', 'commits': [1], 'threads': [57848], 'levels_checked': 3}
+
+0 difference(s) or failed check(s); details in /tmp/run4b/p3/p3.json

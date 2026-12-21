@@ -1,0 +1,82 @@
+BOT-03 batch 4b (documents, rest): the names resolved, with stock's source, RFrappe's home and
+how each was compared. Pair C only (SRS p.3): stock Frappe 16.66.0 on m5a.localhost, RFrappe on
+m5b.localhost, bench /benches/m5/b, fixture tools/m5-fixture (qa_m5 with M5 Map Target, M5 Map
+Target Item, M5 Rename Doc, M5 Rename Item, M5 Rename Link, M5 Rename Link Item, M5 Rename
+Settings, M5 Flow Doc and qa_m5/mapping.py added in this batch; Workflow "M5 Flow" with its
+states and actions from tools/perm_fixture.py workflow_fixture).
+
+Compared by: docs4b = tools/db-diff --corpus docs4b_corpus (tools/docs4b_corpus.py), 97 cases
+of the builder plus QA's 130 (tools/docs4b_qa_cases.py: 104 written by QA, 21 on the fixture
+changes QA asked for, 5 from QA's final review; see batch-4b-deviations.txt 24-49), 227 in all,
+cold and warm pass, typed values recursively, exception class and args, message log, and every
+statement of the case by full text (cases that write documents, docs4b_corpus.LIFECYCLE: writes,
+locking reads and transaction control by full text, as in batch 4a); walk = tools/bot03-walk
+resolves it. Stock lines are frappe:frappe/<path>:<lines> at the pinned commit (baseline.json).
+Result (evidence/bot03-4b/docs4b-diff.txt): 210 of 227 the same in each pass (420 of 454); the
+other 17 are expected NotImplementedError, listed in batch-4b-deviations.txt 24-31; no harness
+error (test-code faults count as harness errors, deviation 45). A
+name is counted above only through cases that are the same.
+
+Imports (26; tools/bot03-walk imports 452 -> 478 of 805):
+
+name | stock | RFrappe | compared
+frappe.model.mapper | model/mapper.py:12-336 | python/frappe/model/mapper.py (thin) -> crates/frappe-py/src/mapper.rs | docs4b "map *", "make_mapped_doc *", "map_docs"
+frappe.model.mapper.get_mapped_doc | model/mapper.py:55-172 | crates/frappe-py/src/mapper.rs get_mapped_doc | docs4b "map basic", "map field_no_map", "map condition", "map postprocess", "map validation fails", "map ignore child tables", "map add_if_empty no source rows", "map to existing target", "map to existing target json", "map reset_value", "map filter", "map cached", "map selected_children", "map as clerk denied", "map as clerk ignore_permissions", "map missing source", "map fetch fields"
+frappe.model.mapper.map_doc | model/mapper.py:175-186 | mapper.rs map_doc | docs4b "map_doc direct"
+frappe.model.mapper.map_child_doc | model/mapper.py:265-274 | mapper.rs map_child_doc | docs4b "map_child_doc direct"
+frappe.model.mapper.map_docs | model/mapper.py:36-52 (whitelisted) | mapper.rs map_docs, make_mapped_doc (:12-33) | docs4b "map_docs", "make_mapped_doc", "make_mapped_doc args and children", "make_mapped_doc not whitelisted"
+frappe.model.rename_doc.rename_doc | model/rename_doc.py:109-233 | crates/frappe-py/src/rename.rs rename_doc, validate_rename (:335-395), rename_parent_and_child, update_link_field_values, rename_dynamic_links, update_assignments, update_user_settings, update_attachments, rename_versions, rename_password | docs4b "rename same name" .. "rename with user settings" (19 cases)
+frappe.model.rename_doc.bulk_rename | model/rename_doc.py:692-729 | rename.rs bulk_rename | docs4b "bulk_rename empty", "bulk_rename too many", "bulk_rename failures", "bulk_rename success"
+frappe.model.rename_doc.get_link_fields | model/rename_doc.py:458-515 | crates/frappe-py/src/links.rs get_link_fields (local.link_fields cache) | docs4b "get_link_fields"
+frappe.model.rename_doc.update_link_field_values | model/rename_doc.py:419-455 | rename.rs update_link_field_values | docs4b "rename with links", "rename merge"
+frappe.rename_doc | __init__.py:824-853 (whitelist POST, PUT) | python/frappe/__init__.py -> rename.rs frappe_rename_doc | docs4b "frappe.rename_doc"
+frappe.model.utils.rename_doc.update_linked_doctypes | model/utils/rename_doc.py:10-29 | rename.rs update_linked_doctypes, get_fetch_fields | docs4b "update_linked_doctypes"
+frappe.model.utils.rename_field.rename_field | model/utils/rename_field.py:11-56 | rename.rs rename_field, update_reports (:59-124), update_users_report_view_settings (:127-147) | docs4b "rename_field copy", "rename_field missing new", "rename_field missing column", "rename_field table"
+frappe.model.delete_doc.get_linked_docs | model/delete_doc.py:331-411 | links.rs get_linked_docs | docs4b "get_linked_docs", "get_linked_docs Single", "get_linked_docs limit", "get_linked_docs none", "delete blocked by link", "delete blocked by child link", "delete blocked by Single"
+frappe.model.delete_doc.get_dynamic_linked_docs | model/delete_doc.py:424-513 | links.rs get_dynamic_linked_docs | docs4b "get_dynamic_linked_docs", "get_dynamic_linked_docs Single", "get_dynamic_linked_docs limit", "delete blocked by dynamic link"
+frappe.model.workflow.apply_workflow | model/workflow.py:119-237 (whitelisted; run_workflow_transition :125) | crates/frappe-py/src/workflow.rs apply_workflow | docs4b "apply_workflow approve", "apply_workflow reject sets field", "apply_workflow reopen as clerk", "apply_workflow not allowed role", "apply_workflow invalid action", "apply_workflow self approval", "apply_workflow cancel"
+frappe.model.workflow.get_workflow_name | model/workflow.py:35-41 | workflow.rs get_workflow_name (shared `workflow` hash, decision 0005 amendment, batch 4b) | docs4b "get_workflow_name", "get_workflow_name no workflow"
+frappe.model.sync.create_entity_file_map | model/sync.py:351-376 | crates/frappe-py/src/sync.rs create_entity_file_map | none the same: it raises NotImplementedError at the frappe app, which every call reaches (deviation 9); the walk resolves the name, this catalog does not count it as compared
+frappe.model.sync.get_doc_files | model/sync.py:177-218 | sync.rs get_doc_files, IMPORTABLE_DOCTYPES in crates/frappe-core/src/model.rs | docs4b "get_doc_files", "get_doc_files doctypes" (qa_m5's folder; inside RFrappe's frappe tree it raises NotImplementedError, deviation 9)
+frappe.model.utils.get_fetch_values | model/utils/__init__.py:95-137 | python/frappe/model/utils/__init__.py -> meta.get_fields_to_fetch | docs4b "get_fetch_values"
+frappe.model.utils.set_default | model/utils/__init__.py:26-35 | python/frappe/model/utils/__init__.py | docs4b "set_default", "set_default not default"
+frappe.model.utils.user_settings.get_user_settings | model/utils/user_settings.py:13-27 | crates/frappe-py/src/model_utils.rs (shared `_user_settings` hash) | docs4b "get_user_settings cold", "get_user_settings for_update", "update_user_settings then get", "update_user_settings for_update", "sync_user_settings"
+frappe.core.doctype.comment.comment.Comment | core/doctype/comment/comment.py:15-121 and its module functions | python/frappe/core/doctype/comment/comment.py (class) -> crates/frappe-py/src/comment.rs validate, after_insert, on_update, on_trash | docs4b "add_comment", "add_comment default text", "rename with links" (comments renamed)
+frappe.is_whitelisted | __init__.py:493-511 | crates/frappe-py/src/serve.rs is_whitelisted | docs4b "make_mapped_doc not whitelisted"
+frappe.desk.notifications | desk/notifications.py | python/frappe/desk/notifications.py (thin; the rest raises NotImplementedError) -> crates/frappe-py/src/notifications.rs | docs4b "qa4b notification_config *", every save in every corpus
+frappe.desk.notifications.clear_doctype_notifications | desk/notifications.py:165-176, get_notification_config :205-231 | notifications.rs clear_doctype_notifications, get_notification_config (shared `notification_config` hash, decision 0005 amendment "QA review") | docs4b "qa4b notification_config clears counts on save", "qa4b notification_config warm hash"
+frappe.publish_realtime | realtime/__init__.py:30-90, 107-122 | comment.rs publish_realtime_impl, emit_via_redis (`events` channel of redis_queue) | docs4b "publish_realtime" (payloads read back from the channel), "publish_realtime after_commit"
+
+Routes (5; tools/bot03-walk routes 4 -> 9 of 65): frappe.model.mapper.map_docs,
+frappe.model.workflow.apply_workflow, frappe.model.workflow.get_transitions
+(model/workflow.py:44-78 | workflow.rs get_transitions | docs4b "get_transitions",
+"get_transitions as clerk", "get_transitions state not set", "get_transitions new doc"), and,
+added for QA's cases, frappe.client.rename_doc (client.py:292-300 | python/frappe/client.py ->
+frappe.rename_doc | docs4b "qa4b client.rename_doc merge strings") and frappe.model.utils.user_settings.save
+(model/utils/user_settings.py:77-81 | python/frappe/model/utils/user_settings.py -> model_utils.rs
+| docs4b "qa4b user_settings save and get").
+
+Built for QA's cases and compared through them (not walk names): user_settings.get
+(user_settings.py:84-86), update_document_title (model/rename_doc.py:23-106 | rename.rs
+update_document_title; enqueue raises NotImplementedError | docs4b "qa4b update_document_title *"),
+ClientCache.get_value without shared (utils/redis_wrapper.py:567), Document.notify_update
+(model/document.py:1824-1844 | doc.rs notify_update), amended naming and validate_amended_from
+(model/naming.py:560-578, document.py:861-866 | doc.rs set_amended_name, validate_amended_from),
+meta.get_title_field (model/meta.py:375-384), the Document Naming Settings and Amended Document
+Naming Settings controller classes.
+
+Built with this batch and compared through the names above (not walk names):
+Document.validate_workflow and set_workflow_state_on_cancel (model/document.py:1137-1147,
+workflow.py:252-300, 446-460), the doc_events handler process_workflow_actions with Workflow Action
+documents (workflow/doctype/workflow_action/workflow_action.py:92-127 and its helpers; docs4b "workflow insert",
+"workflow state jump on insert", "workflow state jump on save", "workflow cancel sets state",
+"workflow invalid current state", "workflow trash clears actions"), Document.add_comment
+(document.py:2074-2095), Document.rename and _rename (:1663-1670, 1703-1707; docs4b "Document.rename",
+"Document.rename as clerk"), naming.validate_name (naming.py:501-528), check_if_doc_is_linked
+and check_if_doc_is_dynamically_linked (delete_doc.py:414-421, 516-523; docs4b
+"check_if_doc_is_linked", "check_if_doc_is_dynamically_linked"), Document.run_notifications
+through stock's `notifications::{doctype}` key (document.py:1597-1651), meta.get_workflow,
+get_fields_to_fetch and get_options, Document onload helpers.
+
+Not resolved in this batch (still unresolved in tools/bot03-walk; see batch-4b-deviations.txt):
+frappe.model.db_query.DatabaseQuery, frappe.model.trace.traced_field_context (as batch 4a).

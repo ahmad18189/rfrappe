@@ -67,7 +67,25 @@ Rust Bench CLI, on 2026-12-19, with its history.
       ([batch-4a.txt](catalog/batch-4a.txt), [deviations](catalog/batch-4a-deviations.txt)).
       Pair C only. Not resolved: `frappe.client.get_list`, the legacy
       `frappe.model.db_query.DatabaseQuery`, `frappe.model.trace.traced_field_context`.
-    - Next: DuckDB, the rest of documents, and desk.
+    - Batch 4b, documents (rest): the mapper (`get_mapped_doc`, `map_doc`, `map_docs`,
+      `map_child_doc`), rename (`rename_doc`, `bulk_rename`, link fields, `rename_field`,
+      `update_linked_doctypes`), linked-document checks, workflow (`apply_workflow`,
+      `get_transitions`, `get_workflow_name`, workflow state on save and cancel, Workflow
+      Action documents), user settings, fetch values, `create_entity_file_map`/`get_doc_files`,
+      Comment and `publish_realtime`, `clear_doctype_notifications` over every app's
+      `notification_config` (before, any app's config, ERPNext's included, made every save raise),
+      26 import names and 5 routes (walk 478 of 805 imports, 9 of 65 routes): `tools/db-diff
+      --corpus docs4b_corpus`, 227 cases (97 of the builder, 130 of QA's), 210 the same in each of
+      a cold and a warm pass (420 of 454); the 17 others are all expected NotImplementedError,
+      with no harness error now that a fault in test code counts as one (shared `workflow`,
+      `_user_settings`, `notifications::` and `notification_config` keys per decision 0005's
+      batch 4b amendments) ([batch-4b.txt](catalog/batch-4b.txt),
+      [deviations](catalog/batch-4b-deviations.txt), 24-49 for QA's cases). Pair C only. Not
+      built: safe_eval conditions and expressions, transition tasks, workflow emails, the
+      Workflow controller's save, renaming a DocType, autoincrement naming, Report Builder
+      rewrites in rename_field, `create_entity_file_map` and `get_doc_files` over Frappe's own
+      module files.
+    - Next: DuckDB and desk.
   - Site context (BOT-05) and package identity (ARC-02) are recorded (2026-12-20,
     [decision 0004](decisions/0004-site-context-and-package-identity.md),
     [evidence/bot-05](../evidence/bot-05/summary.txt), [evidence/arc-02](../evidence/arc-02/summary.txt)),

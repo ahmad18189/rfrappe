@@ -12,7 +12,7 @@
 
 use crate::pyval::{json_to_py, to_val};
 use crate::site::{self, Ctx};
-use crate::{delete, is_db_error, quote_identifier};
+use crate::{is_db_error, quote_identifier};
 use frappe_core::hooks;
 use frappe_core::lifecycle::{self, Action, Step, TransitionError};
 use frappe_core::meta::{DocField, DocMeta, FLOAT_LIKE, OPTIONAL_FIELDS};
@@ -311,10 +311,8 @@ fn insert<'py>(ctx: &Ctx<'py>, doc: &Doc<'py>, opt: Opt<'_, 'py>) -> PyResult<Bo
                     }
                     "amended_from" => {
                         if doc.truthy("amended_from")? {
-                            return Err(ctx.not_built(
-                                "amended documents (validate_amended_from, copy_attachments_from_amended_from)",
-                                &doctype,
-                            ));
+                            validate_amended_from(ctx, doc, &doctype)?;
+                            copy_attachments_from_amended_from(ctx, doc, &doctype)?;
                         }
                     }
                     "relink_mismatched_files" => relink_mismatched_files(ctx, doc, meta)?,
@@ -570,17 +568,18 @@ fn frappe_handler_check(
     method: &str,
     handler: &str,
 ) -> PyResult<()> {
-    // clear_doctype_notifications (frappe:frappe/desk/notifications.py:161-176) for the core
-    // notification_config DocTypes (frappe:frappe/core/notifications.py:7-16) when no app adds a
-    // config: drop the cached count. Rebuilt now that RFrappe has the Redis cache. The
-    // subscribed-documents filter (notifications.py:218-224) is not applied, so a user who
-    // subscribed to other DocTypes only sees an extra cache invalidation.
-    if handler == "frappe.desk.notifications.clear_doctype_notifications"
-        && predicates::CORE_NOTIFICATION_DOCTYPES.contains(&doctype)
-        && ctx.merged_hook("notification_config")?.is_none()
+    // clear_doctype_notifications (frappe:frappe/desk/notifications.py:165-176) over every
+    // app's notification_config: rust:notifications.
+    // process_workflow_actions (frappe:frappe/workflow/doctype/workflow_action/workflow_action.py:92-127):
+    // rebuilt in batch 4b without the emails.
+    if handler == "frappe.workflow.doctype.workflow_action.workflow_action.process_workflow_actions"
     {
-        ctx.note(|| format!("[sequence] rust:doc::frappe_handler_check {handler} drops notification_count:{doctype}"));
-        return crate::cache::delete_value(ctx.py, &format!("notification_count:{doctype}"));
+        ctx.note(|| format!("[sequence] rust:doc::frappe_handler_check {handler} ({doctype}.{method}) -> rust:workflow::process_workflow_actions"));
+        return crate::workflow::process_workflow_actions(ctx.py, &doc.0, method);
+    }
+    if handler == "frappe.desk.notifications.clear_doctype_notifications" {
+        ctx.note(|| format!("[sequence] rust:doc::frappe_handler_check {handler} ({doctype}.{method}) -> rust:notifications::clear_doctype_notifications"));
+        return crate::notifications::clear_doctype_notifications(ctx.py, doctype);
     }
     fn holds(
         ctx: &Ctx<'_>,
@@ -593,10 +592,8 @@ fn frappe_handler_check(
             Check::Rows(q) => ctx.any_row(q, doctype, method)?,
             Check::AttachFields => !ctx.meta(doctype)?.meta.attach_fields().is_empty(),
             Check::ControllerAttr(attr) => doc.0.hasattr(*attr)?,
-            Check::NotificationConfig => {
-                predicates::CORE_NOTIFICATION_DOCTYPES.contains(&doctype)
-                    || ctx.merged_hook("notification_config")?.is_some()
-            }
+            // Built (rust:notifications), run above before any check.
+            Check::NotificationConfig => false,
             Check::SqliteSearch => ctx.merged_hook("sqlite_search")?.is_some(),
             Check::UploadFirstWorkflow => ctx.meta(doctype)?.meta.enable_upload_first_workflow,
             Check::Events(events, inner) => {
@@ -936,9 +933,11 @@ fn kernel<'py>(
             if name == "validate_workflow" && ctx.flag("in_install")?.eq("frappe")? {
                 return Ok(none(py));
             }
-            let doctype = doc.doctype()?;
-            if ctx.any_row(&predicates::ACTIVE_WORKFLOW, &doctype, "")? {
-                return Err(ctx.not_built("workflows", &doctype));
+            // document.py:1137-1153, rebuilt in batch 4b (rust:workflow).
+            if name == "validate_workflow" {
+                crate::workflow::document_validate_workflow(py, &doc.0)?;
+            } else {
+                crate::workflow::document_set_workflow_state_on_cancel(py, &doc.0)?;
             }
             Ok(none(py))
         }
@@ -1015,27 +1014,58 @@ fn kernel<'py>(
             crate::cache::clear_document_cache(py, &doc.doctype()?, name)?;
             Ok(none(py))
         }
-        // Realtime `doc_update`/`list_update` after commit (:1824-1844): RFrappe has no Redis or
-        // socket.io, so nothing is published.
-        "notify_update" => Ok(none(py)),
+        "notify_update" => unit(notify_update(&ctx, &doc)),
         "save_version" => unit(save_version(&ctx, &doc)),
         "run_notifications" => {
             let method: String = a(0, "method")?
                 .map(|m| m.extract())
                 .transpose()?
                 .unwrap_or_default();
+            // document.py:1596-1625: the enabled Notifications of the DocType, from stock's
+            // shared `notifications::{doctype}` key (decision 0005, amendment of batch 4b), read
+            // with `frappe.get_all` on a miss. Evaluating one (evaluate_alert) is not built.
+            let flags = ctx.frappe.getattr("flags")?;
+            if method == "onload"
+                || (flags.getattr("in_import")?.is_truthy()?
+                    && flags.getattr("mute_emails")?.is_truthy()?)
+                || flags.getattr("in_patch")?.is_truthy()?
+                || flags.getattr("in_install")?.is_truthy()?
+            {
+                return Ok(none(py));
+            }
+            if doc.flag_value("notifications_executed")?.is_none() {
+                doc.0
+                    .getattr("flags")?
+                    .setattr("notifications_executed", PyList::empty(py))?;
+            }
             let doctype = doc.doctype()?;
-            for (what, query) in predicates::run_method_extras(&method) {
-                if what.starts_with("Notification") && ctx.any_row(&query, &doctype, &method)? {
-                    return Err(ctx.not_built(what, &doctype));
+            let key = frappe_core::model::notifications_key(&doctype);
+            let notifications = match crate::cache::get_shared(py, &key)? {
+                Some(v) => v,
+                None => {
+                    let filters = PyDict::new(py);
+                    filters.set_item("enabled", 1)?;
+                    filters.set_item("document_type", &doctype)?;
+                    let kwargs = PyDict::new(py);
+                    kwargs.set_item("fields", PyList::new(py, ["name", "event", "method"])?)?;
+                    kwargs.set_item("filters", filters)?;
+                    let v = ctx
+                        .frappe
+                        .getattr("get_all")?
+                        .call(("Notification",), Some(&kwargs))?;
+                    crate::cache::set_shared(py, &key, &v)?;
+                    v
                 }
+            };
+            if notifications.is_truthy()? {
+                return Err(ctx.not_built("Notification (run_notifications)", &doctype));
             }
             Ok(none(py))
         }
         "check_no_back_links_exist" => {
             if !doc.flag("ignore_links")? {
-                delete::check_if_doc_is_linked(&ctx, &doc, "Cancel")?;
-                delete::check_if_doc_is_dynamically_linked(&ctx, &doc, "Cancel")?;
+                crate::links::check_if_doc_is_linked(&ctx, &doc, "Cancel")?;
+                crate::links::check_if_doc_is_dynamically_linked(&ctx, &doc, "Cancel")?;
             }
             Ok(none(py))
         }
@@ -1854,7 +1884,10 @@ pub(crate) fn set_new_name(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
         .getattr_opt("amended_from")?
         .is_some_and(|v| v.is_truthy().unwrap_or(false))
     {
-        return Err(ctx.not_built("naming of amended documents", &meta.name));
+        set_amended_name(ctx, doc)?;
+        if doc.truthy("name")? {
+            return Ok(());
+        }
     } else if meta.issingle {
         doc.set("name", meta.name.as_str())?;
     }
@@ -2860,5 +2893,162 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(run_method, module)?)?;
     module.add_function(wrap_pyfunction!(kernel, module)?)?;
     module.add_function(wrap_pyfunction!(new_doc_template, module)?)?;
+    Ok(())
+}
+
+/// `Document.notify_update` (frappe:frappe/model/document.py:1824-1844): realtime `doc_update`
+/// to the document's room and `list_update` to the DocType's, both after commit, through
+/// `frappe.publish_realtime` (built in batch 4b; it was skipped before).
+fn notify_update(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
+    let py = ctx.py;
+    for flag in ["in_import", "in_patch", "in_migrate", "in_install"] {
+        if ctx.flag_on(flag)? {
+            return Ok(());
+        }
+    }
+    let publish = ctx.frappe.getattr("publish_realtime")?;
+    let data = PyDict::new(py);
+    data.set_item("modified", doc.get("modified")?)?;
+    data.set_item("doctype", doc.get("doctype")?)?;
+    data.set_item("name", doc.get("name")?)?;
+    publish.call(
+        ("doc_update", data),
+        Some(&kwargs(
+            py,
+            &[
+                ("doctype", doc.get("doctype")?),
+                ("docname", doc.get("name")?),
+                ("after_commit", PyBool::new(py, true).to_owned().into_any()),
+            ],
+        )?),
+    )?;
+    let meta = doc.0.getattr("meta")?;
+    let flag = |k: &str| -> PyResult<bool> { meta.call_method1("get", (k,))?.is_truthy() };
+    if !flag("read_only")? && !flag("issingle")? && !flag("istable")? {
+        let data = PyDict::new(py);
+        data.set_item("doctype", doc.get("doctype")?)?;
+        data.set_item("name", doc.get("name")?)?;
+        data.set_item("user", ctx.frappe.getattr("session")?.getattr("user")?)?;
+        publish.call(
+            ("list_update", data),
+            Some(&kwargs(
+                py,
+                &[("after_commit", PyBool::new(py, true).to_owned().into_any())],
+            )?),
+        )?;
+    }
+    Ok(())
+}
+
+/// `_set_amended_name` (frappe:frappe/model/naming.py:560-578): the Amended Document Naming
+/// Settings rule of the DocType, else Document Naming Settings' default; "Default Naming" leaves
+/// the name to the DocType's own rule, otherwise `{amended_from}-1`, or the next number when the
+/// amended document was itself an amendment.
+fn set_amended_name(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
+    let py = ctx.py;
+    let db = ctx.frappe.getattr("db")?;
+    let filters = PyDict::new(py);
+    filters.set_item("document_type", doc.get("doctype")?)?;
+    let mut rule = db.call_method(
+        "get_value",
+        ("Amended Document Naming Settings", filters, "action"),
+        Some(&kwargs(py, &[("cache", pybool(py, true))])?),
+    )?;
+    if !rule.is_truthy()? {
+        rule = ctx.frappe.call_method1(
+            "get_single_value",
+            ("Document Naming Settings", "default_amend_naming"),
+        )?;
+    }
+    if rule.extract::<String>().ok().as_deref() == Some("Default Naming") {
+        return Ok(());
+    }
+    let amended_from: String = doc.get("amended_from")?.str()?.to_string();
+    let mut am_id: i64 = 1;
+    let mut am_prefix = amended_from.clone();
+    if db
+        .call_method1(
+            "get_value",
+            (doc.get("doctype")?, &amended_from, "amended_from"),
+        )?
+        .is_truthy()?
+    {
+        let (prefix, last) = frappe_core::model::amended_name_parts(&amended_from);
+        am_id = py
+            .import("frappe.utils")?
+            .call_method1("cint", (last,))?
+            .extract::<i64>()?
+            + 1;
+        am_prefix = prefix.to_string();
+    }
+    doc.set("name", format!("{am_prefix}-{am_id}"))?;
+    Ok(())
+}
+
+/// `Document.validate_amended_from` (frappe:frappe/model/document.py:861-866): the amended
+/// document must be cancelled.
+fn validate_amended_from(ctx: &Ctx<'_>, doc: &Doc<'_>, doctype: &str) -> PyResult<()> {
+    let py = ctx.py;
+    let amended_from = doc.get("amended_from")?;
+    let status = ctx
+        .frappe
+        .getattr("db")?
+        .call_method1("get_value", (doctype, &amended_from, "docstatus"))?;
+    if !crate::links::py_eq(&status, &pyint(py, 2))? {
+        let link = py
+            .import("frappe.utils")?
+            .call_method1("get_link_to_form", (doctype, &amended_from))?;
+        let message = crate::utils::tr(
+            py,
+            &pystr(py, "{0} cannot be amended because it is not cancelled. Please cancel the document before creating an amendment."),
+        )?
+        .call_method1("format", (link,))?;
+        let title = crate::utils::tr(py, &pystr(py, "Amendment Not Allowed"))?;
+        return Err(crate::utils::throw(
+            py,
+            &message.str()?.to_string(),
+            None,
+            Some(&title.str()?.to_string()),
+        ));
+    }
+    Ok(())
+}
+
+/// `Document.copy_attachments_from_amended_from` (frappe:frappe/model/document.py:868-886):
+/// stock's `get_attachments` read (frappe:frappe/desk/form/load.py:191-205); copying a File
+/// needs the File controller, which RFrappe does not build, so an amendment with attachments
+/// fails visibly.
+fn copy_attachments_from_amended_from(ctx: &Ctx<'_>, doc: &Doc<'_>, doctype: &str) -> PyResult<()> {
+    let py = ctx.py;
+    let filters = PyDict::new(py);
+    filters.set_item("attached_to_name", doc.get("amended_from")?.str()?)?;
+    filters.set_item("attached_to_doctype", doctype)?;
+    let fields = PyList::new(
+        py,
+        [
+            "name",
+            "file_name",
+            "file_url",
+            "file_type",
+            "file_size",
+            "is_private",
+            "attached_to_field",
+            "folder",
+        ],
+    )?;
+    let rows = ctx.frappe.call_method(
+        "get_all",
+        ("File",),
+        Some(&kwargs(
+            py,
+            &[
+                ("fields", fields.into_any()),
+                ("filters", filters.into_any()),
+            ],
+        )?),
+    )?;
+    if rows.is_truthy()? {
+        return Err(ctx.not_built("copying attachments of an amended document (File)", doctype));
+    }
     Ok(())
 }

@@ -88,6 +88,11 @@ def append_number_if_name_exists(doctype, value, fieldname="name", separator="-"
 	return _core.naming_append_number_if_name_exists(doctype, value, fieldname, separator, filters)
 
 
+def validate_name(doctype: str, name: int | str):
+	"""naming.py:501-528 (the autoincrement form is not built)."""
+	return _core.naming_validate_name(doctype, name)
+
+
 def __getattr__(name):
 	if name.startswith("__"):
 		raise AttributeError(name)

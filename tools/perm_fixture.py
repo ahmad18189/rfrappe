@@ -31,11 +31,20 @@ import frappe
 
 CLERK = "m5-clerk@example.com"
 DOCTYPES = ("m5_perm_ref", "m5_perm_item", "m5_perm_doc", "m5_owner_doc", "m5_select_doc")
+# BOT-03 batch 4b (tools/docs_corpus.py, mapper, rename and workflow cases): child before parent.
+DOCTYPES_4B = (
+	"m5_map_target_item", "m5_map_target", "m5_rename_item", "m5_rename_doc", "m5_rename_link_item",
+	"m5_rename_link", "m5_rename_settings", "m5_flow_doc",
+	# QA's batch 4b cases (tools/docs4b_qa_cases.py)
+	"m5_map_mirror", "m5_auto_doc", "m5_toggle", "m5_rename_log", "m5_sub_link", "m5_flow_sub",
+)
+WORKFLOW_STATES = ("M5 Draft", "M5 Approved", "M5 Rejected", "M5 Cancelled")
+WORKFLOW_ACTIONS = ("M5 Approve", "M5 Reject", "M5 Reopen", "M5 Cancel")
 BASE = "2026-12-20 01:00:{:02d}.000000"
 
 
-def stamp(doctype, name, n, owner="Administrator"):
-	ts = BASE.format(n)
+def stamp(doctype, name, n, owner="Administrator", base=BASE):
+	ts = base.format(n)
 	frappe.db.sql(
 		f"update `tab{doctype}` set creation=%s, modified=%s, owner=%s, modified_by='Administrator' where name=%s",
 		(ts, ts, owner, name),
@@ -142,8 +151,161 @@ def main(site):
 			).insert(ignore_permissions=True)
 		stamp("Custom Field", name, i)
 	frappe.db.commit()
+	workflow_fixture()
+	frappe.db.commit()
 	frappe.clear_cache()
 	frappe.destroy()
+
+
+def workflow_fixture():
+	"""BOT-03 batch 4b: the Workflow "M5 Flow" on M5 Flow Doc (submittable, field workflow_state),
+	with its states and actions. Each state's next transitions are allowed to one role only, so
+	the Workflow Action stock creates has one permitted role. Inserted through stock, only when
+	missing, with fixed timestamps."""
+	for dt in DOCTYPES_4B:
+		frappe.reload_doc("qa_m5", "doctype", dt)
+	frappe.db.commit()
+	for i, state in enumerate(WORKFLOW_STATES, 32):
+		ensure("Workflow State", state, i, workflow_state_name=state, style="")
+	for i, action in enumerate(WORKFLOW_ACTIONS, 36):
+		ensure("Workflow Action Master", action, i, workflow_action_name=action)
+	if not frappe.db.exists("Workflow", "M5 Flow"):
+		frappe.get_doc(
+			{
+				"doctype": "Workflow",
+				"workflow_name": "M5 Flow",
+				"document_type": "M5 Flow Doc",
+				"is_active": 1,
+				"send_email_alert": 0,
+				"workflow_state_field": "workflow_state",
+				"states": [
+					{"state": "M5 Draft", "doc_status": "0", "allow_edit": "System Manager"},
+					{"state": "M5 Rejected", "doc_status": "0", "allow_edit": "M5 Clerk",
+					 "update_field": "memo", "update_value": "rejected"},
+					{"state": "M5 Approved", "doc_status": "1", "allow_edit": "System Manager"},
+					{"state": "M5 Cancelled", "doc_status": "2", "allow_edit": "System Manager"},
+				],
+				"transitions": [
+					{"state": "M5 Draft", "action": "M5 Approve", "next_state": "M5 Approved",
+					 "allowed": "System Manager", "allow_self_approval": 1},
+					{"state": "M5 Draft", "action": "M5 Reject", "next_state": "M5 Rejected",
+					 "allowed": "System Manager", "allow_self_approval": 1},
+					{"state": "M5 Rejected", "action": "M5 Reopen", "next_state": "M5 Draft",
+					 "allowed": "M5 Clerk", "allow_self_approval": 0},
+					{"state": "M5 Approved", "action": "M5 Cancel", "next_state": "M5 Cancelled",
+					 "allowed": "System Manager", "allow_self_approval": 1},
+				],
+			}
+		).insert(ignore_permissions=True)
+	stamp("Workflow", "M5 Flow", 42)
+	qa4b_fixture()
+
+
+QA4B_STATES = ("S Draft", "S A", "S B", "S Approved", "S Revised", "S Expr", "S Broken", "S Clerk")
+QA4B_ACTIONS = ("S Go", "S Cond", "S Submit", "S Revise", "S Back", "S Expr", "S Broken", "S Clerk Go", "S Cond DB")
+
+
+BASE2 = "2026-12-20 01:01:{:02d}.000000"
+
+
+def ensure2(doctype, name, n, **values):
+	if not frappe.db.exists(doctype, name):
+		frappe.get_doc({"doctype": doctype, **values}).insert(ignore_permissions=True, set_name=name)
+	stamp(doctype, name, n, base=BASE2)
+
+
+def qa4b_fixture():
+	"""QA's batch 4b cases (tools/docs4b_qa_cases.py): the Workflow "M5 Flow 2" on M5 Flow Sub
+	(two transitions with one action, a condition from S Expr, expression update values, 1 -> 1, and a 1 -> 0
+	transition stock's Workflow.validate refuses, so its row is inserted by SQL), a Custom Field
+	Link to M5 Rename Doc on M5 Rename Log, a custom DocType to rename, and an M5 Toggle record.
+	Inserted through stock, only when missing, with fixed timestamps."""
+	for i, state in enumerate(QA4B_STATES, 1):
+		ensure2("Workflow State", state, i, workflow_state_name=state, style="")
+	for i, action in enumerate(QA4B_ACTIONS, 11):
+		ensure2("Workflow Action Master", action, i, workflow_action_name=action)
+	sm = "System Manager"
+	if not frappe.db.exists("Workflow", "M5 Flow 2"):
+		st = lambda state, ds, **k: {"state": state, "doc_status": ds, "allow_edit": k.pop("allow_edit", sm), **k}
+		tr = lambda state, action, nxt, **k: {"state": state, "action": action, "next_state": nxt,
+			"allowed": k.pop("allowed", sm), "allow_self_approval": 1, **k}
+		frappe.get_doc(
+			{
+				"doctype": "Workflow",
+				"workflow_name": "M5 Flow 2",
+				"document_type": "M5 Flow Sub",
+				"is_active": 1,
+				"send_email_alert": 0,
+				"workflow_state_field": "workflow_state",
+				"states": [
+					st("S Draft", "0"), st("S A", "0"), st("S B", "0"), st("S Approved", "1"), st("S Revised", "1"),
+					st("S Expr", "0", update_field="amount", update_value="doc.amount * 2", evaluate_as_expression=1),
+					st("S Broken", "0", update_field="amount", update_value="doc.nope(", evaluate_as_expression=1),
+					st("S Clerk", "0", allow_edit="M5 Clerk"),
+				],
+				"transitions": [
+					tr("S Draft", "S Go", "S A"),
+					tr("S Draft", "S Go", "S B"),
+					# From S Expr: stock evaluates a condition (safe_eval) whenever a document reaches the
+					# transition's state (get_transitions, process_workflow_actions), so it sits on a path
+					# only the expression cases take.
+					tr("S Expr", "S Cond", "S Approved", condition="doc.amount > 5"),
+					tr("S B", "S Submit", "S Approved"),
+					tr("S Approved", "S Revise", "S Revised"),
+					tr("S Draft", "S Expr", "S Expr"),
+					tr("S Draft", "S Broken", "S Broken"),
+					tr("S Draft", "S Clerk Go", "S Clerk", allowed="M5 Clerk"),
+				],
+			}
+		).insert(ignore_permissions=True)
+	stamp("Workflow", "M5 Flow 2", 21, base=BASE2)
+	# DocField rows get random names at each reload, so two sites list a DocType's Link fields in
+	# different orders where stock reads them with no ORDER BY (get_link_fields,
+	# frappe:frappe/model/rename_doc.py:458-515). Name qa_m5's rows the same on every site.
+	frappe.db.sql(
+		"update `tabDocField` set name = concat('qa-', parent, '-', fieldname)"
+		" where parent in (select name from `tabDocType` where module = 'QA M5') and name not like 'qa-%'"
+	)
+	# A first version of this fixture had the condition on S Draft.
+	frappe.db.sql(
+		"update `tabWorkflow Transition` set state='S Expr', next_state='S Approved'"
+		" where parent='M5 Flow 2' and action='S Cond'"
+	)
+	if not frappe.db.exists("Workflow Transition", "qa4b-illegal"):
+		frappe.db.sql(
+			"insert into `tabWorkflow Transition` (name, parent, parenttype, parentfield, idx, state, action,"
+			" next_state, allowed, allow_self_approval, creation, modified, owner, modified_by, docstatus)"
+			" values ('qa4b-illegal', 'M5 Flow 2', 'Workflow', 'transitions', 99, 'S Approved', 'S Back', 'S Draft',"
+			" %s, 1, %s, %s, 'Administrator', 'Administrator', 0)",
+			(sm, BASE2.format(22), BASE2.format(22)),
+		)
+	# A second condition, through frappe.db.get_value; added by SQL like qa4b-illegal, since the
+	# Workflow exists already on sites made by an earlier run.
+	if not frappe.db.exists("Workflow Transition", "qa4b-cond-db"):
+		frappe.db.sql(
+			"insert into `tabWorkflow Transition` (name, parent, parenttype, parentfield, idx, state, action,"
+			" next_state, allowed, allow_self_approval, `condition`, creation, modified, owner, modified_by, docstatus)"
+			" values ('qa4b-cond-db', 'M5 Flow 2', 'Workflow', 'transitions', 98, 'S Expr', 'S Cond DB', 'S Approved',"
+			" %s, 1, %s, %s, %s, 'Administrator', 'Administrator', 0)",
+			(sm, 'frappe.db.get_value("M5 Flow Sub", doc.name, "amount") > 5', BASE2.format(25), BASE2.format(25)),
+		)
+	if not frappe.db.exists("Custom Field", "M5 Rename Log-cf_rename_doc"):
+		frappe.get_doc(
+			{"doctype": "Custom Field", "dt": "M5 Rename Log", "fieldname": "cf_rename_doc", "label": "CF Rename Doc",
+			 "fieldtype": "Link", "options": "M5 Rename Doc", "insert_after": "auto"}
+		).insert(ignore_permissions=True)
+	stamp("Custom Field", "M5 Rename Log-cf_rename_doc", 23, base=BASE2)
+	if not frappe.db.exists("DocType", "M5 Scratch Type") and not frappe.db.exists("DocType", "M5 Scratch Type 2"):
+		frappe.get_doc(
+			{"doctype": "DocType", "name": "M5 Scratch Type", "module": "QA M5", "custom": 1, "autoname": "hash",
+			 "fields": [{"fieldname": "note", "fieldtype": "Data", "label": "Note"}],
+			 "permissions": [{"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1}]}
+		).insert(ignore_permissions=True)
+	ensure2("M5 Toggle", "tg-a", 24, title="tg-a")
+	# Left by an earlier run of "qa4b fx rename DocType" on stock (the rename commits).
+	frappe.db.sql("delete from `tabComment` where reference_doctype='DocType' and reference_name like 'M5 Scratch Type%%'")
+	frappe.clear_cache()
+	frappe.db.commit()
 
 
 main(sys.argv[1])

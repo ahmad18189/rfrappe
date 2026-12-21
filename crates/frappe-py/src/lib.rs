@@ -20,6 +20,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 
 mod cache;
+mod comment;
 mod context;
 mod db;
 mod delete;
@@ -27,17 +28,24 @@ mod doc;
 mod engine;
 mod engine_perm;
 mod jobs;
+mod links;
+mod mapper;
 mod model;
+mod model_utils;
 mod naming;
+mod notifications;
 mod permissions;
 mod pyval;
 mod qb;
+mod rename;
 mod serve;
 mod site;
+mod sync;
 mod trace;
 mod translate;
 mod utils;
 mod utils_date;
+mod workflow;
 
 /// `TRANSACTION_DISABLED_MSG` (frappe:frappe/database/database.py:81-83).
 const TRANSACTION_DISABLED_MSG: &str =
@@ -1989,7 +1997,15 @@ fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     cache::register(module)?;
     permissions::register(module)?;
     model::register(module)?;
+    links::register(module)?;
+    mapper::register(module)?;
+    model_utils::register(module)?;
+    rename::register(module)?;
+    workflow::register(module)?;
+    sync::register(module)?;
+    comment::register(module)?;
     naming::register(module)?;
+    notifications::register(module)?;
     let utils = PyModule::new(py, "utils")?;
     utils::register_utils(&utils)?;
     utils_date::register_dates(&utils)?;

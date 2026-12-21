@@ -112,19 +112,83 @@ def setup(code, scope):
 	exec(compile(code, SETUP_FILE, "exec"), scope)
 
 
+def is_test_code(filename):
+	"""Code written for the comparison, not the code under test: the corpus prelude (helpers),
+	the corpus modules, or the test apps (tests/apps/qa_m5 and its copy in the bench). A case's
+	own body, SETUP and blocks are not counted: some cases call a name wrongly on purpose to
+	compare the error (e.g. a keyword stock does not take)."""
+	return (
+		filename == PRELUDE_FILE
+		or "/tests/apps/" in filename
+		or "/apps/qa_m5/" in filename
+		or (os.path.basename(os.path.dirname(filename)) == "tools"
+			and (filename.endswith("_corpus.py") or filename.endswith("_cases.py")))
+	)
+
+
 def harness_error(e):
-	"""The text of a harness error, or None: a SyntaxError in the harness's code, or a NameError
-	whose innermost frame is the harness's own code (the case, its SETUP, a block or the
-	prelude), so a name the case uses is not bound. Such a case compares nothing."""
+	"""The text of a harness error, or None. A case raising one compares nothing and counts as a
+	difference on either side:
+	- a SyntaxError in the harness's code;
+	- a NameError whose innermost frame is the harness's own code, so a name the case uses is not
+	  bound;
+	- any other Python built-in exception (AttributeError, TypeError, KeyError and the rest, not
+	  NotImplementedError, not Frappe's exceptions) whose innermost frame is test code (see
+	  is_test_code): the fixture or the case is broken, and the same broken fixture on both
+	  sides would otherwise compare as "same" (as a stale frappe.flags entry once did)."""
 	if isinstance(e, SyntaxError) and e.filename in HARNESS_FILES:
 		return f"{type(e).__name__} in {e.filename}: {e}"
-	if isinstance(e, NameError):
-		tb = e.__traceback__
-		while tb is not None and tb.tb_next is not None:
-			tb = tb.tb_next
-		if tb is not None and tb.tb_frame.f_code.co_filename in HARNESS_FILES:
-			return f"NameError in {tb.tb_frame.f_code.co_filename}: {e}"
+	tb = e.__traceback__
+	while tb is not None and tb.tb_next is not None:
+		tb = tb.tb_next
+	where = tb.tb_frame.f_code.co_filename if tb is not None else ""
+	if isinstance(e, NameError) and where in HARNESS_FILES:
+		return f"NameError in {where}: {e}"
+	if is_test_fault(e) and where and is_test_code(where):
+		return f"{type(e).__name__} in test code {where}:{tb.tb_lineno}: {e}"
 	return None
+
+
+def is_test_fault(e):
+	return type(e).__module__ == "builtins" and not isinstance(e, NOT_FAULTS)
+
+
+# Built-in exceptions that are control flow or a visible "not built", not a broken test.
+NOT_FAULTS = (NotImplementedError, StopIteration, StopAsyncIteration, GeneratorExit, KeyboardInterrupt)
+
+
+class TestFaults:
+	"""Records every built-in exception raised in test code (is_test_code) while a case runs,
+	caught or not (sys.monitoring RAISE): a hook or helper that fails and is swallowed by a
+	try/except, out() or the framework still makes the case a harness error."""
+
+	TOOL = 5
+
+	def __init__(self):
+		self.seen = []
+		self.first = {}
+		mon = sys.monitoring
+		mon.use_tool_id(self.TOOL, "db-diff test faults")
+		mon.register_callback(self.TOOL, mon.events.RAISE, self.on_raise)
+
+	def on_raise(self, code, offset, exc):
+		# RAISE fires again in every frame the exception unwinds into: only the first frame,
+		# where it was raised, says whose code failed.
+		if id(exc) in self.first:
+			return
+		self.first[id(exc)] = (exc, code.co_filename)
+		if len(self.seen) < 5 and is_test_fault(exc) and is_test_code(code.co_filename):
+			self.seen.append(f"{type(exc).__name__} in test code {code.co_filename} ({code.co_name}): {exc}")
+
+	def start(self):
+		self.seen = []
+		self.first = {}
+		sys.monitoring.set_events(self.TOOL, sys.monitoring.events.RAISE)
+
+	def stop(self):
+		sys.monitoring.set_events(self.TOOL, 0)
+		self.first = {}
+		return self.seen
 
 
 def reset():
@@ -150,17 +214,22 @@ def main():
 	records = []
 	stderr = sys.stderr
 	only = [o for o in os.environ.get("DB_DIFF_ONLY", "").split("\x1f") if o]
+	faults = TestFaults()
 	for n, (label, code, mode) in enumerate(C.CASES, 1):
 		if only and not any(o in label for o in only):
 			continue
 		rec = {"n": n, "label": label, "mode": mode}
+		faults.start()
 		reset()
+		if getattr(C, "BEFORE_CASE", None):
+			exec(C.BEFORE_CASE, scope)
 		if label in C.SETUP:
 			# No rollback here: the transaction's value_cache stays warm too.
 			try:
 				setup(C.SETUP[label], scope)
 			except Exception as e:
 				# A SETUP that fails is a broken case on this side; the case does not run.
+				faults.stop()
 				rec["harness_error"] = f"SETUP failed: {harness_error(e) or f'{type(e).__name__}: {e}'}"
 				rec["messages"] = []
 				frappe.db.rollback()
@@ -188,6 +257,8 @@ def main():
 				rec["traceback"] = traceback.format_exc()[-2000:]
 		finally:
 			sys.stderr = stderr
+		if (seen := faults.stop()) and "harness_error" not in rec:
+			rec["harness_error"] = "; ".join(seen)
 		rec["messages"] = [EXC_ID.sub("'__frappe_exc_id': '<id>'", ADDRESS.sub("", str(m))) for m in (frappe.local.message_log or [])]
 		reset()
 		try:

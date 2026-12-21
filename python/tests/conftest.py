@@ -111,6 +111,26 @@ def create_site_schema(cursor):
 		1,
 	):
 		cursor.execute(deleted_field, (f"deleted-document-{fieldname}", idx, fieldname, label, fieldtype, default))
+	# Notification as frappe:frappe/email/doctype/notification/notification.json has it, with the
+	# fields run_notifications reads through frappe.get_all (frappe:frappe/model/document.py:1611-1622).
+	cursor.execute(
+		"insert into `tabDocType` (`name`, `module`, `autoname`, `naming_rule`, `sort_field`, `sort_order`, `engine`)"
+		" values ('Notification', 'Email', 'Prompt', 'Set by user', 'creation', 'DESC', 'InnoDB')"
+	)
+	notification_field = (
+		"insert into `tabDocField` (`name`, `parent`, `parenttype`, `parentfield`, `idx`, `fieldname`,"
+		" `label`, `fieldtype`, `options`, `default`) values (%s, 'Notification', 'DocType', 'fields', %s, %s, %s, %s, %s, %s)"
+	)
+	for idx, (fieldname, fieldtype, label, options, default) in enumerate(
+		(
+			("enabled", "Check", "Enabled", None, "1"),
+			("document_type", "Link", "Document Type", "DocType", None),
+			("event", "Select", "Send Alert On", None, None),
+			("method", "Data", "Trigger Method", None, None),
+		),
+		1,
+	):
+		cursor.execute(notification_field, (f"notification-{fieldname}", idx, fieldname, label, fieldtype, options, default))
 	cursor.execute(
 		"insert into `tabDefaultValue` (`name`, `parent`, `parenttype`, `parentfield`, `defkey`, `defvalue`)"
 		" values ('installed-apps', '__global', NULL, NULL, 'installed_apps', '[\"frappe\"]')"

@@ -36,7 +36,10 @@ order, with event_time never decreasing.
 
 A case whose own code is broken counts as a difference (harness error), even when both sides
 fail the same way: a SyntaxError in it, a NameError raised in the case's code itself (its body,
-its SETUP, a `block` or the corpus prelude: a name it uses is unbound), or a SETUP that raised.
+its SETUP, a `block` or the corpus prelude: a name it uses is unbound), a SETUP that raised, or
+any Python built-in exception (not NotImplementedError) raised in test code, caught or not: the
+case's code, the corpus modules, or the test apps under tests/apps (qa_m5's hooks and
+controllers; tools/db_diff_worker.py is_test_code, TestFaults).
 SETUP entries run as statements (exec); the case body's value is its last statement's, if that
 is an expression, else None.
 
@@ -218,6 +221,7 @@ def run_pass(root, a, out, cold):
 		"harness error": 0, "NIE": 0,
 	}
 	statements_total = [0, 0]
+	statements_same = [0]
 	lines = []
 	for s, r in zip(stock["records"], rf["records"]):
 		assert s["label"] == r["label"]
@@ -259,6 +263,7 @@ def run_pass(root, a, out, cold):
 				lines.append("    " + r["traceback"].strip().splitlines()[-1])
 		else:
 			totals["same"] += 1
+			statements_same[0] += len(s["statements"])
 	if lines:
 		print("\ndifferences")
 		print("\n".join(lines))
@@ -266,10 +271,11 @@ def run_pass(root, a, out, cold):
 		f"\ntotal: {totals['cases']} cases, {totals['same']} same, {totals['differ']} differ "
 		f"(walk {totals['walk differ']}, value {totals['value differ']}, statements {totals['statements differ']}, "
 		f"harness error {totals['harness error']}), "
-		f"{totals['NIE']} NotImplementedError; statements compared: stock {statements_total[0]}, rfrappe {statements_total[1]}"
+		f"{totals['NIE']} NotImplementedError; statements in the cases that are the same: {statements_same[0]}; "
+		f"in all cases: stock {statements_total[0]}, rfrappe {statements_total[1]}"
 	)
 	with open(os.path.join(out, "summary.json"), "w") as f:
-		json.dump({"totals": totals, "statements": statements_total}, f, indent=1)
+		json.dump({"totals": totals, "statements": statements_total, "statements_same": statements_same[0]}, f, indent=1)
 	return totals
 
 
