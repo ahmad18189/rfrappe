@@ -123,6 +123,67 @@ pub fn validate_name(doctype: &str, name: &str, issingle: bool) -> Result<String
     Ok(name.to_string())
 }
 
+/// `NamingSeries.__init__` (`frappe:frappe/model/naming.py:50-55`): a series without a `#` gets
+/// the default number part `.#####`.
+pub fn series_with_number(series: &str) -> String {
+    if series.contains('#') {
+        series.to_string()
+    } else {
+        format!("{series}.#####")
+    }
+}
+
+/// The first check of `NamingSeries.validate` (`naming.py:58-62`): the series has a dot.
+pub fn series_has_dot(series: &str) -> bool {
+    series.contains('.')
+}
+
+/// The third check of `NamingSeries.validate` (`naming.py:74-78`), applied after the pattern.
+pub fn series_hash_has_dot(series: &str) -> bool {
+    !series.contains('#') || series.contains(".#")
+}
+
+/// `("%0" + str(digits) + "d") % current` (`getseries`, `naming.py:431-432`).
+pub fn zero_pad(current: i64, digits: usize) -> String {
+    format!("{current:0digits$}")
+}
+
+/// `determine_consecutive_week_number` (`naming.py:395-405`) on the month and the ISO week
+/// `strftime("%V")` gives.
+pub fn consecutive_week(month: u32, iso_week: &str) -> String {
+    let w: i64 = iso_week.trim().parse().unwrap_or(0);
+    if month == 1 && w >= 52 {
+        "00".into()
+    } else if month == 12 && w <= 1 {
+        "53".into()
+    } else {
+        iso_week.to_string()
+    }
+}
+
+/// The key/name split of `revert_series_if_last` (`naming.py:466-476`), before the prefix's
+/// placeholders are resolved: `None` when the key has a `.#` but no run of `#` at all (stock
+/// returns), else `(prefix, name)`.
+pub fn revert_prefix(key: &str, name: &str) -> Option<(String, String)> {
+    if !key.contains(".#") {
+        return Some((key.to_string(), name.to_string()));
+    }
+    let (prefix, hashes) = key.rsplit_once('.').unwrap_or(("", key));
+    if hashes.contains('#') {
+        return Some((prefix.to_string(), name.to_string()));
+    }
+    let start = key.find('#')?;
+    let run: String = key[start..].chars().take_while(|c| *c == '#').collect();
+    Some((prefix.replace(&run, ""), name.replace(hashes, "")))
+}
+
+/// `name[boundary:]` and `name[:boundary]` with Python's code-point slicing.
+pub fn split_at_chars(name: &str, boundary: usize) -> (String, String) {
+    let head: String = name.chars().take(boundary).collect();
+    let tail: String = name.chars().skip(boundary).collect();
+    (head, tail)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -177,5 +238,48 @@ mod tests {
             validate_name("M5 Order", "a<b", false),
             Err(NameError::Invalid(_))
         ));
+    }
+
+    #[test]
+    fn doc_naming_series_default_number_part() {
+        assert_eq!(series_with_number("QA-.YY.-"), "QA-.YY.-.#####");
+        assert_eq!(series_with_number("QA-.####"), "QA-.####");
+        assert!(!series_has_dot("QA-"));
+        assert!(series_hash_has_dot("QA-.###"));
+        assert!(!series_hash_has_dot("QA-###"));
+    }
+
+    #[test]
+    fn doc_getseries_zero_pad_matches_python_percent_d() {
+        assert_eq!(zero_pad(7, 5), "00007");
+        assert_eq!(zero_pad(123456, 3), "123456");
+        assert_eq!(zero_pad(-3, 5), "-0003");
+    }
+
+    #[test]
+    fn doc_consecutive_week_number() {
+        assert_eq!(consecutive_week(1, "53"), "00");
+        assert_eq!(consecutive_week(12, "01"), "53");
+        assert_eq!(consecutive_week(6, "23"), "23");
+    }
+
+    #[test]
+    fn doc_revert_series_if_last_prefix() {
+        assert_eq!(
+            revert_prefix("SINV-.####", "SINV-0001"),
+            Some(("SINV-".into(), "SINV-0001".into()))
+        );
+        assert_eq!(
+            revert_prefix("SINV-.####.-2021", "SINV-0001-2021"),
+            Some(("SINV-.".into(), "SINV-0001".into()))
+        );
+        assert_eq!(
+            revert_prefix("SINV-.YYYY.-", "SINV-2021-"),
+            Some(("SINV-.YYYY.-".into(), "SINV-2021-".into()))
+        );
+        assert_eq!(
+            split_at_chars("ab\u{e9}cd", 3),
+            ("ab\u{e9}".into(), "cd".into())
+        );
     }
 }

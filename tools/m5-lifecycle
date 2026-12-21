@@ -10,7 +10,9 @@ Runs tools/m5_probe.py on m5a.localhost with stock Frappe and on m5b.localhost w
 on while each runs; the statements of the probe's connection are cut into steps at its markers.
 Per step it compares: the hooks and step overrides called, in order; the exception class, its
 bases and its message; the message log; the warnings; the result; the rows of the qa_m5 tables;
-and the database writes, locking reads and transaction control, by kind and table, in order.
+and the database writes, locking reads and transaction control, in order, by kind and table and
+by full text (BOT-03 batch 4a), with the site's database name, timestamps and hash names
+normalised per step (tools/sql_normal.py).
 Deleted Document rows are compared whole, `data` included. Reads without a lock are not
 compared: stock makes cache reads RFrappe does not. Timestamps, hash names, msgprint's random
 exception ids and the site's name are normalised by the probe; nothing else is.
@@ -41,6 +43,9 @@ import os
 import re
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from sql_normal import normalise  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROBE = os.path.join(HERE, "m5_probe.py")
@@ -132,12 +137,16 @@ def run(root, python, site, bench, out_file, extra_env):
 	with open(out_file) as f:
 		data = json.load(f)
 	cut = by_step(statements(root, data["connection_id"]))
+	db_name = "qa_" + site.split(".")[0]  # tools/m5-fixture: new-site --db-name qa_<site>
 	for i, s in enumerate(data["steps"], 1):
 		sqls = cut.get(i, [])
 		kept = [(sql, c) for sql, c in zip(sqls, map(classify, sqls)) if c]
 		s["statements"] = sqls
 		s["compared_statements"] = [list(c) for _, c in kept]
 		s["compared_sql"] = [sql for sql, _ in kept]
+		# The same statements by full text, with the site's database name, timestamps and hash
+		# names normalised (tools/sql_normal.py), per step.
+		s["compared_text"] = json.loads(normalise(json.dumps([sql.replace(db_name, "<db>") for sql, _ in kept])))
 	with open(out_file, "w") as f:
 		json.dump(data, f, indent=1, default=str)
 	return data
@@ -166,7 +175,7 @@ def differences(a, b, path=""):
 	return [] if a == b else [f"{path}: {json.dumps(a, default=str)[:200]} != {json.dumps(b, default=str)[:200]}"]
 
 
-COMPARED = ("events", "error", "messages", "warnings", "result", "finish", "rows", "compared_statements")
+COMPARED = ("events", "error", "messages", "warnings", "result", "finish", "rows", "compared_statements", "compared_text")
 
 # frappe:frappe/model/delete_doc.py:542-558, in order, then the commit that ends the job.
 DELETE_DYNAMIC_LINKS = [
@@ -254,7 +263,7 @@ def main():
 		lines.append(f"DIFFERENT number of steps: {len(stock['steps'])} != {len(rfrappe['steps'])}")
 	for i, (s, r) in enumerate(zip(stock["steps"], rfrappe["steps"]), 1):
 		compared, apart, problem = known_after_commit(s, r)
-		r = dict(r, compared_statements=compared)
+		r = dict(r, compared_statements=compared, compared_text=(r.get("compared_text") or [])[: len(compared)])
 		diff = differences({k: s.get(k) for k in COMPARED}, {k: r.get(k) for k in COMPARED})
 		if problem:
 			diff.append(problem)

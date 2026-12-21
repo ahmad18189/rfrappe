@@ -536,10 +536,25 @@ impl Session {
         let name = savepoint_name(py)?;
         db.get().savepoint(py, &name)?;
         let ip = local(py)?.getattr("request_ip")?;
-        match ctx.sql(
-            "update `tabUser` set `last_active`=%s, `last_ip`=%s where `name`=%s",
-            vec![now.clone(), ip, ctx.s(&user)],
-        ) {
+        // frappe.qb.update(User).where(User.name == user).set(last_ip).set(last_active), in
+        // the order of stock's `values` dict (sessions.py:512-527).
+        let update = || -> PyResult<()> {
+            let qb = frappe.getattr("qb")?;
+            let user_dt = qb.call_method1("DocType", ("User",))?;
+            let mut query = qb.call_method1("update", (&user_dt,))?.call_method1(
+                "where",
+                (user_dt
+                    .getattr("name")?
+                    .call_method1("__eq__", (user.as_str(),))?,),
+            )?;
+            if !ip.is_none() {
+                query = query.call_method1("set", (user_dt.get_item("last_ip")?, &ip))?;
+            }
+            query = query.call_method1("set", (user_dt.get_item("last_active")?, &now))?;
+            query.call_method0("run")?;
+            Ok(())
+        };
+        match update() {
             Ok(_) => db.get().release_savepoint(py, &name)?,
             Err(e) if e.is_instance(py, &frappe.getattr("QueryDeadlockError")?) => {
                 db.get().rollback(py, Some(&name), false)?

@@ -24,6 +24,12 @@ for site in $SITES; do
 	"$BENCHCLI" --site "$site" execute frappe.client.insert --kwargs \
 		'{"doc": {"doctype": "Role", "role_name": "M5 Clerk", "desk_access": 1}}' > /dev/null 2>&1 || true
 	"$BENCHCLI" --site "$site" install-app qa_m5 > "logs/install-$site.log" 2>&1 || { tail -20 "logs/install-$site.log"; exit 1; }
+	# BOT-03 batch 4a: DocTypes added after the first install (child before parent).
+	for dn in m5_series_item m5_series_doc m5_format_doc m5_hash_series_doc m5_settings; do
+		"$BENCHCLI" --site "$site" execute frappe.reload_doc --kwargs \
+			"{\"module\": \"QA M5\", \"dt\": \"doctype\", \"dn\": \"$dn\", \"force\": 1}" \
+			>> "logs/install-$site.log" 2>&1 || { tail -20 "logs/install-$site.log"; exit 1; }
+	done
 	"$BENCHCLI" --site "$site" execute frappe.client.insert --kwargs \
 		'{"doc": {"doctype": "User", "email": "m5-clerk@example.com", "first_name": "M5 Clerk", "send_welcome_email": 0, "roles": [{"role": "M5 Clerk"}]}}' > /dev/null 2>&1 || true
 	"$BENCHCLI" --site "$site" execute frappe.db.commit > /dev/null 2>&1 || true

@@ -25,10 +25,20 @@ compares, exactly:
      statement, transaction control and savepoints included. Only these are normalised: the
      site's database name (in values too) and the random names of `frappe.database.savepoint`
      (ten lowercase letters). Literals, timestamps included, compare exactly; no case writes a
-     timestamp the server or the clock generates.
+     timestamp the server or the clock generates. A corpus that does (docs_corpus: document
+     inserts) defines `normalise(text)`, applied to each case's record on both sides, and says
+     in its docstring what it replaces. For the cases in the corpus's LIFECYCLE set (those that
+     write documents), only the statements its `keep` returns true for (writes, locking reads,
+     transaction control) are compared, by full text, as tools/m5-lifecycle compares a step.
 
 Statement order: as in tools/m5-lifecycle, mysql.general_log must be a CSV table read in file
 order, with event_time never decreasing.
+
+A case whose own code is broken counts as a difference (harness error), even when both sides
+fail the same way: a SyntaxError in it, a NameError raised in the case's code itself (its body,
+its SETUP, a `block` or the corpus prelude: a name it uses is unbound), or a SETUP that raised.
+SETUP entries run as statements (exec); the case body's value is its last statement's, if that
+is an expression, else None.
 
 Exit status 1 on any difference, or on any NotImplementedError RFrappe raised where stock did not.
 """
@@ -113,12 +123,33 @@ def run(root, python, site, bench, out_file, extra_env):
 	with open(out_file) as f:
 		data = json.load(f)
 	cut = by_case(statements(root, data["connection_id"]))
+	# A corpus may normalise what the clock and random names put in a case (docs_corpus).
+	corpus = load_corpus(extra_env.get("DB_DIFF_CORPUS", "db_corpus"))
+	corpus_normalise = getattr(corpus, "normalise", None)
+	# ... and compare only the writes, locking reads and transaction control of the cases that
+	# write documents, as tools/m5-lifecycle does (docs_corpus.LIFECYCLE).
+	lifecycle, keep = getattr(corpus, "LIFECYCLE", set()), getattr(corpus, "keep", None)
 	for i, rec in enumerate(data["records"]):
 		rec["statements"] = [normal(s, data["db_name"]) for s in cut.get(rec["n"], [])]
-		data["records"][i] = json.loads(json.dumps(rec).replace(data["db_name"], "<db>"))
+		if rec["label"] in lifecycle:
+			rec["statements_all"] = rec["statements"]
+			rec["statements"] = [s for s in rec["statements"] if keep(s)]
+		text = json.dumps(rec).replace(data["db_name"], "<db>")
+		if corpus_normalise:
+			text = corpus_normalise(text)
+		data["records"][i] = json.loads(text)
 	with open(out_file, "w") as f:
 		json.dump(data, f, indent=1)
 	return data
+
+
+def load_corpus(name):
+	"""The corpus module (plain data and, optionally, `normalise`), from tools/."""
+	import importlib
+
+	if HERE not in sys.path:
+		sys.path.insert(0, HERE)
+	return importlib.import_module(name)
 
 
 CLEAR_CACHE = "import sys, frappe; frappe.init(sys.argv[1]); frappe.connect(); frappe.clear_cache(); frappe.destroy()"
@@ -182,7 +213,10 @@ def run_pass(root, a, out, cold):
 		sys.exit("db-diff: the two runs made different cases")
 
 	nie_class = "builtins.NotImplementedError"
-	totals = {"cases": 0, "same": 0, "differ": 0, "walk differ": 0, "value differ": 0, "statements differ": 0, "NIE": 0}
+	totals = {
+		"cases": 0, "same": 0, "differ": 0, "walk differ": 0, "value differ": 0, "statements differ": 0,
+		"harness error": 0, "NIE": 0,
+	}
 	statements_total = [0, 0]
 	lines = []
 	for s, r in zip(stock["records"], rf["records"]):
@@ -200,12 +234,20 @@ def run_pass(root, a, out, cold):
 		if s["statements"] != r["statements"]:
 			parts.append("statements")
 			totals["statements differ"] += 1
+		# A case whose own code is broken (a name it uses is unbound, a syntax error, a SETUP
+		# that failed) compares nothing, even when both sides fail the same way.
+		harness = [f"{side}: {rec['harness_error']}" for side, rec in (("stock", s), ("rfrappe", r)) if rec.get("harness_error")]
+		if harness:
+			parts.append("harness error")
+			totals["harness error"] += 1
 		nie = (r.get("error") or {}).get("class") == nie_class and (s.get("error") or {}).get("class") != nie_class
 		if nie:
 			totals["NIE"] += 1
 		if parts or nie:
 			totals["differ"] += 1
 			lines.append(f"- [{s['n']}] {s['label']}: {', '.join(parts) or 'NotImplementedError'}")
+			for h in harness:
+				lines.append(f"    harness error {h}")
 			for key in ("walk", "get_sql", "result", "error", "messages"):
 				if s.get(key) != r.get(key):
 					lines.append(f"    {key} stock:   {json.dumps(s.get(key), ensure_ascii=False)[:1500]}")
@@ -222,7 +264,8 @@ def run_pass(root, a, out, cold):
 		print("\n".join(lines))
 	print(
 		f"\ntotal: {totals['cases']} cases, {totals['same']} same, {totals['differ']} differ "
-		f"(walk {totals['walk differ']}, value {totals['value differ']}, statements {totals['statements differ']}), "
+		f"(walk {totals['walk differ']}, value {totals['value differ']}, statements {totals['statements differ']}, "
+		f"harness error {totals['harness error']}), "
 		f"{totals['NIE']} NotImplementedError; statements compared: stock {statements_total[0]}, rfrappe {statements_total[1]}"
 	)
 	with open(os.path.join(out, "summary.json"), "w") as f:

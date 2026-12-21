@@ -648,6 +648,15 @@ impl<'py> IntoPyDictExt<'py> for [(&str, bool); 1] {
     }
 }
 
+/// Drop this process's metadata of one DocType on the current site, so the next lookup reads
+/// the database (`get_meta(doctype, cached=False)`, frappe:frappe/model/meta.py:68-90).
+pub(crate) fn forget_meta(py: Python<'_>, doctype: &str) -> PyResult<()> {
+    let ctx = Ctx::new(py)?;
+    let removed = lock(&META).remove(&(ctx.site.clone(), doctype.to_string()));
+    drop(removed);
+    Ok(())
+}
+
 /// Drop the cached metadata and hooks of every site (`frappe.clear_cache`).
 pub(crate) fn clear_caches() {
     let dropped = (

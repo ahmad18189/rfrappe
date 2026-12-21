@@ -40,8 +40,8 @@ Rust Bench CLI, on 2026-12-19, with its history.
 - Installing ERPNext, CRM and HRMS on a Rust-built site.
 - For G1:
   - **BOT-03 fails.** Every DocType the apps link to is there. Of the 805 framework names
-    ERPNext, CRM and HRMS import, 396 are still missing (784 at M4), and so are all 65 routes
-    they call (`tools/bot03-walk`; first run in [evidence/m4](../evidence/m4/README.md), step 21).
+    ERPNext, CRM and HRMS import, 353 are still missing (784 at M4), and so are 61 of the 65
+    routes they call (`tools/bot03-walk`; first run in [evidence/m4](../evidence/m4/README.md), step 21).
     It is being built area by area, each batch compared call by call with stock (SQL text and
     parameters, typed results, full database log):
     - Batch 1a, 131 `frappe.utils` names: `tools/utils-diff`, 4,408 of 4,408 calls the same
@@ -57,7 +57,17 @@ Rust Bench CLI, on 2026-12-19, with its history.
       `frappe.get_list`: `tools/query-diff`, 249 of 249 the same as Administrator, a restricted
       user and Guest, on a cold and a warm cache ([batch-3.txt](catalog/batch-3.txt),
       [deviations](catalog/batch-3-deviations.txt)).
-    - Next: DuckDB, documents and desk.
+    - Batch 4a, documents (core): naming (all 12 `frappe.model.naming` names, series counters
+      and their revert), document load and save of Singles and by filters, lazy child tables,
+      cached documents and values, copy, bulk insert, precision, the dynamic link map, the model
+      constants and `frappe.client` get/insert/set_value/delete, 43 names: `tools/db-diff
+      --corpus docs_corpus`, 276 of 276 the same over a cold and a warm pass (138 cases, QA's 52
+      among them; shared `dynamic_link_map::` key per decision 0005's batch 4a amendment), and
+      `tools/m5-lifecycle` and `tools/p3-serve` now compare statements by full text, both the same
+      ([batch-4a.txt](catalog/batch-4a.txt), [deviations](catalog/batch-4a-deviations.txt)).
+      Pair C only. Not resolved: `frappe.client.get_list`, the legacy
+      `frappe.model.db_query.DatabaseQuery`, `frappe.model.trace.traced_field_context`.
+    - Next: DuckDB, the rest of documents, and desk.
   - Site context (BOT-05) and package identity (ARC-02) are recorded (2026-12-20,
     [decision 0004](decisions/0004-site-context-and-package-identity.md),
     [evidence/bot-05](../evidence/bot-05/summary.txt), [evidence/arc-02](../evidence/arc-02/summary.txt)),

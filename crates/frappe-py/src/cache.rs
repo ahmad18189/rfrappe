@@ -330,6 +330,10 @@ pub(crate) fn clear_document_in_redis(
     doctype: &str,
     name: Option<&str>,
 ) -> PyResult<()> {
+    // The request's cached documents (get_cached_doc, client_cache.get_doc), which stand in for
+    // stock's `frappe.local.cache` entries of these keys: `delete_value` pops those too
+    // (redis_wrapper.py:187-190), now and after commit or rollback.
+    crate::model::forget_documents(py, doctype, name)?;
     match name {
         Some(n) => delete_names(
             py,

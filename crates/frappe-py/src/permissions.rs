@@ -385,12 +385,10 @@ fn is_str_or_int(o: &Bound<'_, PyAny>) -> bool {
     o.is_instance_of::<PyString>() || o.is_instance_of::<pyo3::types::PyInt>()
 }
 
-/// `get_lazy_doc(doctype, name)` for a permission check (frappe:frappe/permissions.py:139-141).
-/// RFrappe has no lazy document: the document is loaded with `frappe.get_doc`, which reads its
-/// child rows at once where stock reads them when first used (docs/catalog/
-/// batch-3-deviations.txt).
+/// `get_lazy_doc(doctype, name)` for a permission check (frappe:frappe/permissions.py:139-141):
+/// the child rows are read when first used.
 fn load_doc<'py>(ctx: &Ctx<'py>, doctype: &str, name: &Bound<'py, PyAny>) -> R<'py> {
-    ctx.frappe.getattr("get_doc")?.call1((doctype, name))
+    ctx.frappe.getattr("get_lazy_doc")?.call1((doctype, name))
 }
 
 /// The body of `has_permission` (frappe:frappe/permissions.py:104-226).

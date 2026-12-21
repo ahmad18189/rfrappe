@@ -66,12 +66,17 @@ impl<'py> Doc<'py> {
         Ok(self.0.getattr("__dict__")?.cast_into::<PyDict>()?)
     }
 
-    /// `self.get(key)`: the `__dict__` value or None.
+    /// `self.get(key)`: the `__dict__` value or None. A lazy document's child table that has not
+    /// been read yet is read first, as `LazyDocument.get` does (frappe:frappe/model/
+    /// document.py:3902-3907).
     pub fn get(&self, key: &str) -> PyResult<Bound<'py, PyAny>> {
-        Ok(self
-            .dict()?
-            .get_item(key)?
-            .unwrap_or_else(|| none(self.py())))
+        if let Some(v) = self.dict()?.get_item(key)? {
+            return Ok(v);
+        }
+        if crate::model::lazy_table(&self.0, key)? {
+            return self.0.getattr(key);
+        }
+        Ok(none(self.py()))
     }
 
     pub fn val(&self, key: &str) -> PyResult<Val> {
@@ -291,9 +296,6 @@ fn insert<'py>(ctx: &Ctx<'py>, doc: &Doc<'py>, opt: Opt<'_, 'py>) -> PyResult<Bo
     let loaded = doc_meta(ctx, doc)?;
     let meta = &loaded.meta;
     let doctype = meta.name.clone();
-    if meta.issingle {
-        return Err(ctx.not_built("Single DocTypes (update_single)", &doctype));
-    }
     for step in lifecycle::INSERT {
         match *step {
             Step::Inline(what) => {
@@ -344,6 +346,11 @@ fn insert<'py>(ctx: &Ctx<'py>, doc: &Doc<'py>, opt: Opt<'_, 'py>) -> PyResult<Bo
                             ("set_child_names", set_child_names.clone()),
                         ],
                     )?,
+                    // A Single's values go to tabSingles (:733-736).
+                    "db_insert" if meta.issingle => {
+                        let valid = doc.call0("get_valid_dict")?;
+                        doc.call1("update_single", (valid,))?
+                    }
                     "db_insert" => doc.call_kw(
                         method,
                         &[("ignore_if_duplicate", ignore_if_duplicate.clone())],
@@ -376,9 +383,7 @@ fn save<'py>(ctx: &Ctx<'py>, doc: &Doc<'py>, opt: Opt<'_, 'py>) -> PyResult<Boun
     }
     let loaded = doc_meta(ctx, doc)?;
     let doctype = loaded.meta.name.clone();
-    if loaded.meta.issingle {
-        return Err(ctx.not_built("Single DocTypes (update_single)", &doctype));
-    }
+    let issingle = loaded.meta.issingle;
     for step in lifecycle::SAVE {
         match *step {
             Step::Inline(what) => {
@@ -412,6 +417,11 @@ fn save<'py>(ctx: &Ctx<'py>, doc: &Doc<'py>, opt: Opt<'_, 'py>) -> PyResult<Boun
                 note_step(ctx, "save", doc, method);
                 match method {
                     "check_permission" => doc.call1(method, ("write", "save"))?,
+                    // A Single's values go to tabSingles (:846-849).
+                    "db_update" if issingle => {
+                        let valid = doc.call0("get_valid_dict")?;
+                        doc.call1("update_single", (valid,))?
+                    }
                     m => doc.call0(m)?,
                 };
             }
@@ -656,6 +666,18 @@ fn kernel<'py>(
     match name {
         "load_from_db" => unit(load_from_db(&ctx, &doc)),
         "load_children_from_db" => unit(load_children_from_db(&ctx, &doc)),
+        "_load_child_table_from_db" => {
+            let need = |i: usize, key: &str| -> PyResult<String> {
+                a(i, key)?
+                    .ok_or_else(|| {
+                        pyo3::exceptions::PyTypeError::new_err(format!("missing argument {key}"))
+                    })?
+                    .extract()
+            };
+            let fieldname = need(0, "fieldname")?;
+            let child = need(1, "child_doctype")?;
+            crate::model::load_child_table(&ctx, &doc, &fieldname, &child)
+        }
         "init_valid_columns" => unit(init_valid_columns(&ctx, &doc)),
         "get_valid_dict" => get_valid_dict(
             &ctx,
@@ -948,6 +970,12 @@ fn kernel<'py>(
             arg_true(&args, &kw, 0, "ignore_if_duplicate")?,
         )),
         "db_update" => unit(db_update(&ctx, &doc)),
+        "update_single" => {
+            let d = a(0, "d")?.ok_or_else(|| {
+                pyo3::exceptions::PyTypeError::new_err("update_single() missing argument d")
+            })?;
+            unit(update_single(&ctx, &doc, &d))
+        }
         "update_children" => {
             let meta = doc_meta(&ctx, &doc)?;
             if meta.meta.is_virtual {
@@ -1045,6 +1073,7 @@ fn kernel<'py>(
 
 /// `load_from_db` (:491-548).
 fn load_from_db(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
+    let py = ctx.py;
     let doctype = doc.doctype()?;
     if doctype == "DocType" {
         return Err(ctx.not_built("DocType documents", &doctype));
@@ -1052,34 +1081,77 @@ fn load_from_db(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
     doc.set_flag("ignore_children", true)?;
     let meta = doc_meta(ctx, doc)?;
     if meta.meta.issingle {
-        return Err(ctx.not_built("Single DocTypes (get_singles_dict)", &doctype));
-    }
-    let name = doc.name()?;
-    if !(name.is_instance_of::<PyString>() || name.is_instance_of::<PyInt>()) {
-        return Err(ctx.not_built("loading a document by filters", &doctype));
-    }
-    let for_update = if doc.flag("for_update")? {
-        "FOR UPDATE"
-    } else {
-        ""
-    };
-    let table = quote_identifier(&format!("tab{doctype}"))?;
-    let rows = ctx.sql_dicts(
-        &format!("SELECT * FROM {table} WHERE `name` = %s {for_update}"),
-        vec![name.clone()],
-    )?;
-    let Some(row) = rows.into_iter().next() else {
-        let exc = ctx.exc_class("DoesNotExistError")?.call(
-            (),
-            Some(&kwargs(ctx.py, &[("doctype", pystr(ctx.py, &doctype))])?),
+        // frappe.db.get_singles_dict, or a new document's defaults (:499-507).
+        let db = crate::current_db(py)?.into_any();
+        let mut single = db.call_method(
+            "get_singles_dict",
+            (doctype.as_str(),),
+            Some(&kwargs(
+                py,
+                &[("for_update", pybool(py, doc.flag("for_update")?))],
+            )?),
         )?;
-        let msg = format!("{doctype} {} not found", name.str()?);
-        return Err(match ctx.frappe.getattr("throw")?.call1((msg, exc)) {
-            Ok(_) => PyAssertionError::new_err("unreachable"),
-            Err(e) => e,
-        });
-    };
-    doc.call1("init_from_dict", (row,))?;
+        if !single.is_truthy()? {
+            single = ctx.frappe.getattr("new_doc")?.call(
+                (doctype.as_str(),),
+                Some(&kwargs(py, &[("as_dict", pybool(py, true))])?),
+            )?;
+            single.set_item("name", doctype.as_str())?;
+            single.del_item("__islocal")?;
+        }
+        doc.call1("init_from_dict", (single,))?;
+        doc.call0("init_valid_columns")?;
+        doc.call0("_fix_numeric_types")?;
+    } else {
+        let name = doc.name()?;
+        let row = if name.is_instance_of::<PyString>() || name.is_instance_of::<PyInt>() {
+            let for_update = if doc.flag("for_update")? {
+                "FOR UPDATE"
+            } else {
+                ""
+            };
+            let table = quote_identifier(&format!("tab{doctype}"))?;
+            ctx.sql_dicts(
+                &format!("SELECT * FROM {table} WHERE `name` = %s {for_update}"),
+                vec![name.clone()],
+            )?
+            .into_iter()
+            .next()
+            .map(|r| r.into_any())
+        } else {
+            // Filters: frappe.db.get_value through the query engine (:519-526).
+            let db = crate::current_db(py)?.into_any();
+            let v = db.call_method(
+                "get_value",
+                (),
+                Some(&kwargs(
+                    py,
+                    &[
+                        ("doctype", pystr(py, &doctype)),
+                        ("filters", name.clone()),
+                        ("fieldname", pystr(py, "*")),
+                        ("for_update", pybool(py, doc.flag("for_update")?)),
+                        ("as_dict", pybool(py, true)),
+                    ],
+                )?),
+            )?;
+            v.is_truthy()?.then_some(v)
+        };
+        let Some(row) = row else {
+            let exc = ctx.exc_class("DoesNotExistError")?.call(
+                (),
+                Some(&kwargs(ctx.py, &[("doctype", pystr(ctx.py, &doctype))])?),
+            )?;
+            let t = |m: &str| crate::utils::tr_s(py, m);
+            let msg = pystr(py, &t("{0} {1} not found")?)
+                .call_method1("format", (t(&doctype)?, &name))?;
+            return Err(match ctx.frappe.getattr("throw")?.call1((msg, exc)) {
+                Ok(_) => PyAssertionError::new_err("unreachable"),
+                Err(e) => e,
+            });
+        };
+        doc.call1("init_from_dict", (row,))?;
+    }
     doc.flags()?
         .call_method1("pop", ("ignore_children", none(ctx.py)))?;
     doc.call0("load_children_from_db")?;
@@ -1089,15 +1161,10 @@ fn load_from_db(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
     Ok(())
 }
 
-/// `load_children_from_db` and `_load_child_table_from_db` (:577-624).
+/// `load_children_from_db` (:577-602); each table through the instance's
+/// `_load_child_table_from_db`, as stock calls it.
 fn load_children_from_db(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
     let meta = doc_meta(ctx, doc)?;
-    let for_update = if doc.flag("for_update")? {
-        "FOR UPDATE"
-    } else {
-        ""
-    };
-    let name = doc.name()?.str()?.to_string();
     for df in meta.meta.table_fields(true) {
         let child = df.options.clone().unwrap_or_default();
         // is_virtual_doctype (frappe:frappe/model/utils/__init__.py:141-149): the meta, except
@@ -1111,15 +1178,14 @@ fn load_children_from_db(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
             doc.pop(&df.fieldname)?;
             continue;
         }
-        let table = quote_identifier(&format!("tab{child}"))?;
-        let children = ctx.sql_dicts(
-            &format!(
-                "SELECT * FROM {table}\n\t\t\tWHERE `parent`= %s\n\t\t\t\tAND `parenttype`= %s\n\t\t\t\tAND `parentfield`= %s\n\t\t\tORDER BY `idx` ASC {for_update}"
-            ),
-            vec![ctx.s(&name), ctx.s(&meta.meta.name), ctx.s(&df.fieldname)],
+        let mut children = doc.call1(
+            "_load_child_table_from_db",
+            (df.fieldname.as_str(), child.as_str()),
         )?;
-        let list = PyList::new(ctx.py, children)?;
-        doc.call1("set", (df.fieldname.as_str(), list))?;
+        if children.is_none() {
+            children = PyList::empty(ctx.py).into_any();
+        }
+        doc.call1("set", (df.fieldname.as_str(), children))?;
     }
     Ok(())
 }
@@ -1510,9 +1576,10 @@ fn make_new_doc<'py>(ctx: &Ctx<'py>, doctype: &str) -> PyResult<Bound<'py, PyAny
     let out = doc.call_kw("get_valid_dict", &[("sanitize", pybool(py, false))])?;
     out.set_item("doctype", doctype)?;
     out.set_item("__islocal", 1)?;
-    if !meta.meta.issingle {
-        out.set_item("__unsaved", 1)?;
-    }
+    // `if not getattr(doc.meta, "issingle", False)` (create_new.py:43-44): `doc` is the valid
+    // dict by then, a `frappe._dict` whose `meta` is None, so stock marks every new document,
+    // a Single's too.
+    out.set_item("__unsaved", 1)?;
     Ok(out)
 }
 
@@ -1802,37 +1869,11 @@ pub(crate) fn set_new_name(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
         doc.call1("run_method", ("autoname",))?;
     }
     if !doc.truthy("name")? && !autoname.is_empty() {
-        let lower = autoname.to_lowercase();
-        if lower.starts_with("field:") {
-            let fieldname = &autoname[6..];
-            let name = naming::field_autoname(&doc.val(fieldname)?.cstr());
-            doc.set("name", name.as_str())?;
-            if name.is_empty() {
-                return Err(ctx.throw(
-                    &format!("{} is required", meta.label(fieldname)),
-                    "ValidationError",
-                ));
-            }
-        } else if lower.starts_with("prompt") {
-            if !doc.truthy("name")? {
-                return Err(ctx.throw("Please set the document name", "ValidationError"));
-            }
-        } else if lower.starts_with("naming_series:")
-            || lower.starts_with("format:")
-            || autoname.contains('#')
-        {
-            return Err(ctx.not_built(&format!("naming by {autoname:?}"), &meta.name));
-        }
+        // set_name_from_naming_options (frappe:frappe/model/naming.py:210-233).
+        crate::naming::set_name_from_naming_options(py, autoname.clone(), doc.0.clone())?;
     }
     if !doc.truthy("name")? {
-        let deciseconds = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| (d.as_secs_f64() * 10.0) as u64)
-            .unwrap_or(0);
-        let bytes = frappe_core::site::random_bytes(7).map_err(PyException::new_err)?;
-        let mut random = [0u8; 7];
-        random.copy_from_slice(&bytes);
-        doc.set("name", naming::hash_name(deciseconds, &random, ""))?;
+        doc.set("name", crate::naming::hash_name(py)?)?;
     }
     let name = validate_name(ctx, meta, &doc.name()?)?;
     doc.set("name", name)?;
@@ -1965,7 +2006,11 @@ fn get_invalid_links<'py>(
                     "ValidationError",
                 ));
             }
-            dt.extract()?
+            let dt: String = dt.extract()?;
+            // `invalidate_distinct_link_doctypes(df.parent, df.options, doctype)`
+            // (frappe:frappe/model/document.py:3170); df.parent is this DocType (:2557).
+            crate::model::invalidate_distinct_link_doctypes(py, &meta.name, &options, &dt)?;
+            dt
         };
         let Some((_, issingle, is_virtual, target_submittable)) = ctx.target_flags(&target)? else {
             return Err(ctx.throw(&format!("DocType {target} not found"), "DoesNotExistError"));
@@ -2269,6 +2314,39 @@ fn sanitize_content(
             ));
         }
         doc.call1("set", (fieldname.as_str(), value))?;
+    }
+    Ok(())
+}
+
+/// `update_single(d)` (:1022-1037): the Single's values in `tabSingles`, with stock's text.
+fn update_single(ctx: &Ctx<'_>, doc: &Doc<'_>, d: &Bound<'_, PyAny>) -> PyResult<()> {
+    let py = ctx.py;
+    let meta = doc_meta(ctx, doc)?;
+    if meta.meta.is_virtual {
+        return Ok(());
+    }
+    let doctype = doc.doctype()?;
+    let db = crate::current_db(py)?.into_any();
+    let filters = PyDict::new(py);
+    filters.set_item("doctype", doctype.as_str())?;
+    db.call_method1("delete", ("Singles", filters))?;
+    for item in d.call_method0("items")?.try_iter()? {
+        let item = item?;
+        let field = item.get_item(0)?;
+        if field.eq("doctype")? {
+            continue;
+        }
+        db.call_method1(
+            "sql",
+            (
+                "insert into `tabSingles` (doctype, field, value)\n\t\t\t\t\tvalues (%s, %s, %s)",
+                PyTuple::new(py, [pystr(py, &doctype), field, item.get_item(1)?])?,
+            ),
+        )?;
+    }
+    let value_cache = db.getattr("value_cache")?;
+    if value_cache.contains(doctype.as_str())? {
+        value_cache.call_method1("pop", (doctype.as_str(), none(py)))?;
     }
     Ok(())
 }

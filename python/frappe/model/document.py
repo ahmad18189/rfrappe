@@ -42,12 +42,61 @@ def get_controller(doctype):
 			class_ = Document
 		else:
 			module_path, classname = spec
-			module = frappe.get_module(module_path)
+			try:
+				module = frappe.get_module(module_path)
+			except ModuleNotFoundError as e:
+				# A Frappe DocType whose controller RFrappe has not rebuilt yet: fail as "not
+				# built", not as a missing module. An app's missing module stays an ImportError.
+				if module_path.startswith("frappe.") and (e.name or "").startswith("frappe."):
+					raise NotImplementedError(
+						f"RFrappe: the controller of {doctype} ({module_path}) is not built yet"
+					) from e
+				raise
 			class_ = getattr(module, classname, None)
 			if not (isinstance(class_, type) and issubclass(class_, Document)):
 				raise ImportError(f"{doctype}: {classname} does not exist in module {module_path}")
 		site_controllers[doctype] = class_
 	return site_controllers[doctype]
+
+
+def get_lazy_controller(doctype, *, site=None, meta=None, controller=None):
+	"""The lazy-loading class of a DocType (document.py:3845-3868): `Lazy<Controller>`, with a
+	`LazyChildTable` descriptor per table field, cached per site."""
+	import warnings
+
+	lazy_controllers = frappe.lazy_controllers.setdefault(site or frappe.local.site, {})
+	if doctype not in lazy_controllers:
+		if meta is None:
+			meta = frappe.get_meta(doctype)
+		original_controller = controller or get_controller(doctype)
+		if meta.is_virtual:
+			lazy_controllers[doctype] = original_controller
+			warnings.warn(f"Virtual doctypes don't support lazy loading: {doctype}", stacklevel=3)
+			return original_controller
+		lazy_controller = type(f"Lazy{original_controller.__name__}", (LazyDocument, original_controller), {})
+		for df in meta.get_table_fields():
+			setattr(lazy_controller, df.fieldname, LazyChildTable(df.fieldname, df.options))
+		lazy_controllers[doctype] = lazy_controller
+	return lazy_controllers[doctype]
+
+
+def _reconstruct_lazy_doc(site, doctype, meta, original_controller):
+	"""document.py:3871-3878."""
+	controller = get_lazy_controller(doctype, site=site, meta=meta, controller=original_controller)
+	return controller.__new__(controller)
+
+
+def get_lazy_doc(doctype, name, *, for_update=None, check_permission=None):
+	"""`frappe.get_lazy_doc` (document.py:380-390): child tables are read when first used."""
+	if doctype == "DocType":
+		import warnings
+
+		warnings.warn("DocType doesn't support lazy loading", stacklevel=1)
+		return get_doc(doctype, name, check_permission=check_permission)
+	if controller := get_lazy_controller(doctype):
+		doc = controller(doctype, name, for_update=for_update)
+		return _permission_check(doc, check_permission)
+	raise _core.model_lazy_controller_missing(doctype)
 
 
 def get_doc(*args, **kwargs):
@@ -425,6 +474,8 @@ class Document:
 for _name in (
 	"load_from_db",
 	"load_children_from_db",
+	"_load_child_table_from_db",
+	"update_single",
 	"init_valid_columns",
 	"get_valid_dict",
 	"as_dict",
@@ -487,6 +538,100 @@ for _name in (
 del _name
 
 BaseDocument = Document
+
+LazyChildTable = _core.LazyChildTable
+
+
+class LazyDocument:
+	"""Mixin for the lazy-loading classes (document.py:3881-3930)."""
+
+	def __reduce__(self):
+		original_controller = type(self).__bases__[1]
+		return (
+			_reconstruct_lazy_doc,
+			(frappe.local.site, self.doctype, self.meta, original_controller),
+			self.__getstate__(),
+		)
+
+	def load_children_from_db(self):
+		_core.model_lazy_forget_children(self)
+
+	def get(self, key, filters=None, limit=None, default=None):
+		if isinstance(key, str) and key in self._table_fieldnames:
+			getattr(self, key, None)
+		return super().get(key, filters, limit, default)
+
+	def append(self, key, value=None, position=-1):
+		if key not in self.__dict__:
+			getattr(self, key, None)
+		return super().append(key, value, position)
+
+	def db_update_all(self):
+		self.db_update()
+		for fieldname in self._table_fieldnames:
+			if fieldname not in self.__dict__:
+				continue
+			for doc in self.get(fieldname):
+				doc.db_update()
+
+	def init_child_tables(self):
+		return
+
+
+def copy_doc(doc, ignore_no_copy=True):
+	"""document.py:3954-3993."""
+	return _core.model_copy_doc(doc, ignore_no_copy)
+
+
+def get_document_cache_key(doctype, name):
+	"""document.py:4058-4059."""
+	return f"document_cache::{doctype}::{name}"
+
+
+def can_cache_doc(args):
+	"""document.py:4041-4055."""
+	if not args:
+		return
+	doctype = args[0]
+	name = doctype if len(args) == 1 or args[1] is None else args[1]
+	if isinstance(doctype, str) and isinstance(name, str):
+		return get_document_cache_key(doctype, name)
+
+
+def get_cached_doc(*args, **kwargs):
+	"""`frappe.get_cached_doc` (document.py:4020-4035): kept for the request, never shared
+	(decision 0005)."""
+	return _core.model_get_cached_doc(*args, **kwargs)
+
+
+def clear_document_cache(doctype, name=None):
+	"""document.py:4062-4080."""
+	_core.clear_document_cache(doctype, name)
+
+
+def get_cached_value(doctype, name, fieldname="name", as_dict=False):
+	"""document.py:4083-4100."""
+	return _core.model_get_cached_value(doctype, name, fieldname, as_dict)
+
+
+def get_single_value(setting, fieldname, /, *, as_dict=False):
+	"""document.py:4103-4109."""
+	return _core.model_get_single_value(setting, fieldname, as_dict=as_dict)
+
+
+def get_last_doc(doctype, filters=None, order_by="creation desc", *, for_update=False):
+	"""document.py:4112-4124."""
+	return _core.model_get_last_doc(doctype, filters, order_by, for_update=for_update)
+
+
+def get_single(doctype):
+	"""document.py:4127-4129."""
+	return _core.model_get_single(doctype)
+
+
+def bulk_insert(doctype, documents, ignore_duplicates=False, chunk_size=1000, commit_chunks=False):
+	"""document.py:3772-3818: no hooks, values as db_insert writes them."""
+	return _core.model_bulk_insert(doctype, documents, ignore_duplicates, chunk_size, commit_chunks)
 
 CACHED_PROPERTIES = tuple(prop for prop, value in vars(Document).items() if isinstance(value, cached_property))
 RESERVED_KEYWORDS = frozenset(

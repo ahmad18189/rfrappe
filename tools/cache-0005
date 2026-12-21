@@ -248,9 +248,89 @@ out(ss_save=ss_save)
 	}
 
 
+DL_HOLD = r'''
+# RFrappe inserts a document whose Dynamic Link points to a DocType new to the shared map, then
+# holds its transaction open until the runner says commit.
+site(SHARED)
+f = frappe.get_doc({"doctype": "M5 Format Doc", "title": "c5dl"}).insert()
+d = frappe.get_doc({"doctype": "M5 Series Doc", "title": "c5dl", "ref_type": "M5 Format Doc", "ref_name": f.name}).insert()
+out(phase="inserted", names=[f.name, d.name], local_map_none=getattr(frappe.local, "dynamic_link_map", "unset") is None)
+sys.stdout.flush()
+sys.stdin.readline()
+frappe.db.commit()
+out(phase="committed")
+'''
+
+DL_WARM = r'''
+site(SHARED)
+from frappe.model.dynamic_links import get_dynamic_link_map
+get_dynamic_link_map()
+out(linked=frappe.cache.get_value("dynamic_link_map::M5 Series Doc::ref_type"))
+'''
+
+
+def dynamic_link_map_rfrappe_insert_invalidates_stock(results, r, root):
+	"""Decision 0005 amendment (batch 4a): stock warms `dynamic_link_map::M5 Series Doc::ref_type`
+	(frappe:frappe/model/dynamic_links.py:68-84); an RFrappe insert whose Dynamic Link names a
+	DocType not in the list deletes the key at once and again after commit (:87-100,
+	frappe:frappe/model/document.py:3170), so stock rebuilds the map from the database."""
+	db = db_of(SHARED)
+	key = f"{db}|dynamic_link_map::M5 Series Doc::ref_type"
+	cur = root.cursor()
+	cur.execute(f"select name, current from `{db}`.tabSeries")
+	series = dict(cur.fetchall())
+	r.delete(key)
+	warm_code = f"SHARED = {SHARED!r}\n" + DL_WARM
+	warm = run("stock", warm_code)[-1]
+	warmed = bool(r.exists(key))
+	hold = subprocess.Popen([PY["rfrappe"], "-c", PREAMBLE + f"SHARED = {SHARED!r}\n" + DL_HOLD], cwd=SITES, env=env("rfrappe"),
+							stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+	inserted = json.loads((hold.stdout.readline() or "@@{}")[2:])
+	after_insert = bool(r.exists(key))
+	# A stock worker rebuilds the key meanwhile, from committed rows only (the insert is not).
+	rewarm = run("stock", warm_code)[-1]
+	rewarmed = bool(r.exists(key))
+	try:
+		hold.stdin.write("go\n")
+		hold.stdin.flush()
+	except BrokenPipeError:
+		pass  # the step ended early; its stderr is reported below
+	committed = json.loads((hold.stdout.readline() or "@@{}")[2:])
+	hold.wait(60)
+	hold_stderr = hold.stderr.read()
+	after_commit = bool(r.exists(key))
+	after = run("stock", warm_code)[-1]
+	# Clean up: the two rows, the series counters, the key.
+	names = inserted.get("names") or []
+	if len(names) == 2:
+		cur.execute(f"delete from `{db}`.`tabM5 Format Doc` where name=%s", (names[0],))
+		cur.execute(f"delete from `{db}`.`tabM5 Series Doc` where name=%s", (names[1],))
+	cur.execute(f"select name, current from `{db}`.tabSeries")
+	for name, current in cur.fetchall():
+		if name not in series:
+			cur.execute(f"delete from `{db}`.tabSeries where name=%s", (name,))
+		elif series[name] != current:
+			cur.execute(f"update `{db}`.tabSeries set current=%s where name=%s", (series[name], name))
+	r.delete(key)
+	ok = (
+		isinstance(warm.get("linked"), list) and "M5 Format Doc" not in warm["linked"] and warmed
+		and inserted.get("local_map_none") is True and not after_insert
+		and rewarmed and "M5 Format Doc" not in (rewarm.get("linked") or [])
+		and committed.get("phase") == "committed" and not after_commit
+		and "M5 Format Doc" in (after.get("linked") or [])
+	)
+	results["dynamic_link_map_rfrappe_insert_invalidates_stock"] = {
+		"ok": bool(ok), "stock_warm": warm, "key_after_stock_warm": warmed, "rfrappe_insert": inserted,
+		"key_after_rfrappe_insert": after_insert, "key_after_stock_rewarm": rewarmed,
+		"key_after_rfrappe_commit": after_commit, "stock_after_commit": after,
+		"stderr": "" if ok else hold_stderr.strip()[-600:],
+	}
+
+
 def main():
 	p = argparse.ArgumentParser()
 	p.add_argument("--out", default="/tmp/cache-out")
+	p.add_argument("--only", help="run only this test (for iterating; a sign-off run uses all)")
 	a = p.parse_args()
 	os.makedirs(a.out, exist_ok=True)
 	sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -259,11 +339,17 @@ def main():
 	root = pymysql.connect(host=os.environ.get("DB_HOST", "mariadb"), user="root", password=os.environ["DB_ROOT_PASSWORD"], autocommit=True)
 	r = redis_conn()
 	results = {}
-	got = arc03_cold_then_warm(results)
-	attrs(results, got)
-	job05_rfrappe_written_key_loads_in_stock(results, r)
-	arc02_stock_install_seen_by_rfrappe(results, r)
-	arc06_rfrappe_ss_save_invalidates_stock(results, r, root)
+	if a.only in (None, "arc03_cold_then_warm"):
+		got = arc03_cold_then_warm(results)
+		attrs(results, got)
+	if a.only in (None, "job05_rfrappe_written_key_loads_in_stock"):
+		job05_rfrappe_written_key_loads_in_stock(results, r)
+	if a.only in (None, "arc02_stock_install_seen_by_rfrappe"):
+		arc02_stock_install_seen_by_rfrappe(results, r)
+	if a.only in (None, "arc06_rfrappe_ss_save_invalidates_stock"):
+		arc06_rfrappe_ss_save_invalidates_stock(results, r, root)
+	if a.only in (None, "dynamic_link_map_rfrappe_insert_invalidates_stock"):
+		dynamic_link_map_rfrappe_insert_invalidates_stock(results, r, root)
 	with open(os.path.join(a.out, "cache-0005.json"), "w") as f:
 		json.dump(results, f, indent=1, default=str)
 	print("cache-0005: pair C: stock (m5a) vs RFrappe framework (m5b), shared Redis\n")

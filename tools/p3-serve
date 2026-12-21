@@ -16,7 +16,11 @@ cross: a job stock enqueued runs in RFrappe's worker and the reverse.
 
 Compared per call: status, normalised body (_server_messages parsed), selected headers, the M5
 rows, whether User.last_active changed, and the writes and transaction statements of that
-call's connection(s) from the general log, by kind and table. Exit 1 on any difference.
+call's connection(s) from the general log, by kind and table and by full text (normalised:
+database names, timestamps, hash names; tools/sql_normal.py), except the text of `tabSessions`
+and `__Auth` statements, which carry the sid and tokens, and of `tabError Log` inserts, whose
+traceback is each implementation's own: those are compared by kind and table only.
+Exit 1 on any difference.
 
 Checked on each side (no comparison needed): ARC-01 (RFrappe's request and job traces, which Rust
 starts before the site is bound, RFRAPPE_TRACE, carry all five tags with a Rust owner); ARC-03
@@ -44,6 +48,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import p3_scenario  # noqa: E402
+from sql_normal import normalise  # noqa: E402
 
 KEYS = "/benches/m5/.api-keys.json"
 CLERK = "m5-clerk@example.com"
@@ -57,6 +62,14 @@ TAGS = ("[site]", "[meta]", "[sequence]", "[txn]", "[perm]")
 CITATION = re.compile(r"frappe:frappe/\S+\.py:\d+")
 COVERAGE_SECONDS = 120
 SITE_DB_USERS = set()  # filled by main from the four sites' site_config.json
+DB_ALIASES = {}  # each site's database name -> <db-X> / <db-Y>, filled by main (never written out)
+# Compared by kind and table only: session and API-key rows carry the sid and tokens (never kept),
+# and an Error Log row's `error` is the traceback of each implementation's own frames, with its
+# fingerprint and trace id (docs/catalog/batch-4a-deviations.txt).
+UNTEXTED = ("tabSessions", "__Auth", "tabError Log")
+SITE_ALIASES = {"m5a.localhost": "<site-X>", "m5b.localhost": "<site-X>", "m5c.localhost": "<site-Y>", "m5d.localhost": "<site-Y>"}
+# frappe.database.savepoint's random names (ten lowercase letters), as tools/db-diff
+SAVEPOINT = re.compile(r"\b(savepoint|release savepoint|rollback to savepoint) [a-z]{10}\b")
 NOTE = re.compile(r"step=(\S*) user=(\S+) site=(\S+) conn=(\d+)")
 HEADERS = ("Content-Type", "Cache-Control", "X-Frappe-Request-Id", "Set-Cookie", "Content-Disposition", "WWW-Authenticate")
 TS = re.compile(r"\d{4}-\d{2}-\d{2}([ T])\d{2}:\d{2}:\d{2}(\.\d+)?")
@@ -294,7 +307,25 @@ def statements_by_marker(root, harness):
 			if tid not in harness and users.get(tid) in SITE_DB_USERS:
 				unmarked.append({"thread": tid, "user": users.get(tid), "queries": [" ".join(q.split())[:100] for q in sqls[:6]]})
 			continue
-		compared = [list(c) for c in map(classify, sqls) if c]
+		kept = [(sql, c) for sql, c in zip(sqls, map(classify, sqls)) if c]
+		# Each compared statement is [kind, table, full text] (BOT-03 batch 4a): the text with the
+		# sites' database names, timestamps and hash names normalised per connection
+		# (tools/sql_normal.py). UNTEXTED tables' statements are compared by kind and table only,
+		# and their text is never kept.
+		texts = []
+		for sql, c in kept:
+			if c[1] in UNTEXTED:
+				texts.append(f"<text not kept: {c[1]}>")
+				continue
+			for real, alias in DB_ALIASES.items():
+				sql = sql.replace(real, alias)
+			for real, alias in SITE_ALIASES.items():
+				sql = sql.replace(real, alias)
+			sql = re.sub(r"conn=\d+", "conn=<id>", sql)  # as normal() does for values
+			sql = SAVEPOINT.sub(lambda m: f"{m.group(1)} <sp>", sql)
+			texts.append(sql)
+		texts = json.loads(normalise(json.dumps(texts)))
+		compared = [list(c) + [t] for (_, c), t in zip(kept, texts)]
 		if len(set(marks)) > 1:
 			# ARC-03: one connection carried two requests or jobs.
 			compared.append(["SHARED CONNECTION", ",".join(marks)])
@@ -346,7 +377,7 @@ def harness_threads(root):
 def request_commits(statements):
 	"""Commits on one connection before stock's after-response session update (the first
 	`update tabSessions`, frappe:frappe/sessions.py:448-487), and after it."""
-	cut = next((i for i, s in enumerate(statements) if s == ["update", "tabSessions"]), len(statements))
+	cut = next((i for i, s in enumerate(statements) if s[:2] == ["update", "tabSessions"]), len(statements))
 	is_commit = lambda s: s[0] in ("commit", "commit and chain")  # noqa: E731
 	return sum(map(is_commit, statements[:cut])), sum(map(is_commit, statements[cut:]))
 
@@ -987,6 +1018,7 @@ def main():
 			with open(os.path.join(a.bench, "sites", SIDES[side][t], "site_config.json")) as f:
 				conf = json.load(f)
 			SITE_DB_USERS.update({conf["db_name"], conf.get("db_user") or conf["db_name"]})
+			DB_ALIASES[conf["db_name"]] = f"<db-{t}>"
 	root = root_connection()
 	http, jobs, default, crossed = {}, {}, {}, {}
 	sides = [a.only] if a.only else list(SIDES)

@@ -1,0 +1,3 @@
+total: 182 cases, 182 same, 0 differ (walk 0, value 0, statements 0, harness error 0), 0 NotImplementedError; statements compared: stock 164, rfrappe 164
+
+total over cold+warm: 364 cases, 364 same, 0 differ, 0 NotImplementedError

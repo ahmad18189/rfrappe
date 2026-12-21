@@ -82,18 +82,49 @@ def forget(key):
 		frappe._core.cache_delete_shared(key)
 
 
+# The file names the harness compiles its own code under: a NameError or SyntaxError raised in
+# one of them is a broken case, not a result (see harness_error).
+CASE, SETUP_FILE, BLOCK, PRELUDE_FILE = "<case>", "<setup>", "<block>", "<prelude>"
+HARNESS_FILES = {CASE, SETUP_FILE, BLOCK, PRELUDE_FILE}
+
+
 def block(src):
 	ns = {"frappe": frappe, **SCOPE}
-	exec(src, ns)
+	exec(compile(src, BLOCK, "exec"), ns)
 	return ns.get("r")
 
 
 def evaluate(code, scope):
-	tree = ast.parse(code)
+	"""A case body: its statements, then the value of its last statement if that is an expression
+	(None otherwise, so an assignment or `del` at the end runs as written)."""
+	tree = ast.parse(code, CASE)
 	*body, last = tree.body
+	if not isinstance(last, ast.Expr):
+		exec(compile(tree, CASE, "exec"), scope)
+		return None
 	if body:
-		exec(compile(ast.Module(body, []), "<case>", "exec"), scope)
-	return eval(compile(ast.Expression(last.value), "<case>", "eval"), scope)
+		exec(compile(ast.Module(body, []), CASE, "exec"), scope)
+	return eval(compile(ast.Expression(last.value), CASE, "eval"), scope)
+
+
+def setup(code, scope):
+	"""A SETUP entry: plain statements, run with exec so its assignments bind."""
+	exec(compile(code, SETUP_FILE, "exec"), scope)
+
+
+def harness_error(e):
+	"""The text of a harness error, or None: a SyntaxError in the harness's code, or a NameError
+	whose innermost frame is the harness's own code (the case, its SETUP, a block or the
+	prelude), so a name the case uses is not bound. Such a case compares nothing."""
+	if isinstance(e, SyntaxError) and e.filename in HARNESS_FILES:
+		return f"{type(e).__name__} in {e.filename}: {e}"
+	if isinstance(e, NameError):
+		tb = e.__traceback__
+		while tb is not None and tb.tb_next is not None:
+			tb = tb.tb_next
+		if tb is not None and tb.tb_frame.f_code.co_filename in HARNESS_FILES:
+			return f"NameError in {tb.tb_frame.f_code.co_filename}: {e}"
+	return None
 
 
 def reset():
@@ -109,7 +140,7 @@ def main():
 	frappe.connect()
 	scope = SCOPE
 	scope.update({"frappe": frappe, "block": block, "SCRATCH": C.SCRATCH, "LOCK_WAIT": C.LOCK_WAIT, "DUPLICATE": C.DUPLICATE})
-	exec(C.PRELUDE, scope)
+	exec(compile(C.PRELUDE, PRELUDE_FILE, "exec"), scope)
 	# Warm the Language read (see db_corpus.WARM), outside the compared windows.
 	exec(C.WARM, scope)
 	frappe.db.rollback()
@@ -126,7 +157,15 @@ def main():
 		reset()
 		if label in C.SETUP:
 			# No rollback here: the transaction's value_cache stays warm too.
-			evaluate(C.SETUP[label], scope)
+			try:
+				setup(C.SETUP[label], scope)
+			except Exception as e:
+				# A SETUP that fails is a broken case on this side; the case does not run.
+				rec["harness_error"] = f"SETUP failed: {harness_error(e) or f'{type(e).__name__}: {e}'}"
+				rec["messages"] = []
+				frappe.db.rollback()
+				records.append(rec)
+				continue
 		for key in C.FORGET.get(label, ()):
 			forget(key)
 		marker(f"db-diff-case:{n}")
@@ -143,6 +182,8 @@ def main():
 				rec["result"] = enc(value)
 		except Exception as e:
 			rec["error"] = error(e)
+			if (h := harness_error(e)) is not None:
+				rec["harness_error"] = h
 			if isinstance(e, NotImplementedError):
 				rec["traceback"] = traceback.format_exc()[-2000:]
 		finally:

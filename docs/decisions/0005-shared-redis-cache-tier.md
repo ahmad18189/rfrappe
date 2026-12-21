@@ -116,3 +116,55 @@ It deletes `db_tables` before every `create`/`drop` statement, as stock does
 clear_cache. The other stock deletes of `table_columns::*` (schema alter, `trim_table`,
 `clear_cache(doctype=)`) are in paths RFrappe does not build yet; each must delete the key when
 it is built. Checked by QA against the pinned source on 2026-12-20.
+
+## Amendment, 2026-12-21 (BOT-03 batch 4a, dynamic link map)
+
+RFrappe also reads and writes stock's `dynamic_link_map::{doctype}::{fieldname}`
+(`_dynamic_link_map_key`, frappe:frappe/model/dynamic_links.py:64-65): for each non-Single
+DocType with a Dynamic Link field, the `list[str]` of DocType names its rows link to, from
+`select distinct `{fieldname}` from `tab{doctype}`` with `pluck=True`, written through
+`frappe.cache.set_value` with `expires_in_sec=12 * 60 * 60` (:68-84), protocol 5, read through
+`frappe.cache.get_value` (local tier `frappe.local.cache`, then Redis) by `get_dynamic_link_map`
+(:28-52). RFrappe: crates/frappe-py/src/model.rs `fetch_distinct_link_doctypes`, same key,
+statement text, value type and TTL, through crates/frappe-py/src/cache.rs `get_value` and
+`set_value_ex` (plain-data check of item 1).
+
+Every stock path that deletes the key, and RFrappe's:
+
+1. A save meets a Dynamic Link whose DocType is not in the cached list: `_validate_links`
+   (frappe:frappe/model/document.py:1496-1507) -> `get_invalid_links` (:3124-3131) ->
+   `_get_link_doctype` (:3160-3171) -> `invalidate_distinct_link_doctypes(df.parent, df.options,
+   doctype)` (frappe:frappe/model/dynamic_links.py:87-100). If the key holds a list without the
+   DocType: `frappe.cache.delete_value(key)` now (local tier and Redis), `frappe.local.
+   dynamic_link_map = None`, and `frappe.db.after_commit.add(...)` deletes the key again after
+   commit (not after rollback); a missing key or a non-list does nothing. RFrappe:
+   crates/frappe-py/src/model.rs `invalidate_distinct_link_doctypes`, called from
+   crates/frappe-py/src/doc.rs `get_invalid_links` at the same point (after the "must be set
+   first" check, before the target DocType's metadata), with the same three effects through
+   cache.rs `delete_value` and `frappe.db.after_commit`. Compared: tools/db-diff --corpus
+   docs_corpus "dynamic link ..." cases; across processes, tools/cache-0005
+   dynamic_link_map_rfrappe_insert_invalidates_stock (stock warms the key, RFrappe's insert
+   deletes it, a stock rebuild during RFrappe's open transaction is deleted again by RFrappe's
+   commit).
+2. The whole-site `frappe.clear_cache()` (frappe:frappe/cache_manager.py:311-317): every site key
+   but `persistent_cache_keys` (frappe:frappe/hooks.py:621-631, which do not match). RFrappe:
+   crates/frappe-py/src/cache.rs `clear_site_cache`, the same set. Reached also from install and
+   uninstall (item 3).
+3. `frappe.clear_cache(doctype=dt)` -> `clear_doctype_cache(dt)` ->
+   `_clear_doctype_cache_from_redis` (frappe:frappe/cache_manager.py:132-164): `frappe.client_cache.delete_keys(f"*{dt}*")` for
+   `dt` and for every DocType with a Table field of `dt` (:166-184), now and after commit or
+   rollback (:141-144); it matches every key whose name contains `dt`, this one included.
+   RFrappe: `frappe.clear_cache(doctype=)` raises NotImplementedError (python/frappe/
+   __init__.py), so no delete is missed; when it is built it must delete these keys as stock.
+   `clear_doctype_cache()` with no DocType (from `clear_global_cache`, :114-121) does not delete
+   them: its wildcard list (:85-89) does not name them.
+4. A database restore: `frappe.cache.delete_keys("")` (frappe:frappe/database/db_manager.py:106),
+   every site key. RFrappe has no `frappe.database.db_manager`; a restore under RFrappe fails at
+   import.
+5. An asset build: `frappe.cache.flushdb()` (frappe:frappe/bundler.py:267-268), the whole Redis
+   database, whichever implementation serves the sites.
+6. Expiry after 12 hours (:82).
+
+Stock writes the key from rows its own transaction can see, rolled back or not, and evicts rather
+than updates it (comment at :97); RFrappe does the same, so both serve the same possibly stale
+list for at most 12 hours. Recorded for QA's check against the pinned source.

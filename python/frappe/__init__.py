@@ -182,6 +182,12 @@ def init(site, sites_path=".", new_site=False, force=False, *, is_request=False,
 		import redis
 
 		cache = redis.Redis.from_url(local.conf.redis_cache)
+	# frappe.client_cache (frappe:frappe/__init__.py:346-352): the part RFrappe builds.
+	global client_cache
+	if client_cache is None and cache is not None:
+		from frappe.utils.redis_wrapper import ClientCache
+
+		client_cache = ClientCache()
 
 	setup_module_map(include_all_apps=not (is_request or is_job or flags.in_migrate))
 
@@ -534,9 +540,64 @@ def delete_doc(
 
 
 def get_meta(doctype, cached=True):
-	from frappe.model.meta import Meta
+	"""frappe:frappe/model/meta.py:68-89."""
+	from frappe.model.meta import get_meta as _get_meta
 
-	return Meta(doctype)
+	return _get_meta(doctype, cached=cached)
+
+
+def get_lazy_doc(doctype, name, *, for_update=None, check_permission=None):
+	"""frappe:frappe/model/document.py:380-390."""
+	from frappe.model.document import get_lazy_doc as _get_lazy_doc
+
+	return _get_lazy_doc(doctype, name, for_update=for_update, check_permission=check_permission)
+
+
+def get_cached_doc(*args, **kwargs):
+	"""frappe:frappe/model/document.py:4020-4035."""
+	return _core.model_get_cached_doc(*args, **kwargs)
+
+
+def get_cached_value(doctype, name, fieldname="name", as_dict=False):
+	"""frappe:frappe/model/document.py:4083-4100."""
+	return _core.model_get_cached_value(doctype, name, fieldname, as_dict)
+
+
+def get_single_value(setting, fieldname, /, *, as_dict=False):
+	"""frappe:frappe/model/document.py:4103-4109."""
+	return _core.model_get_single_value(setting, fieldname, as_dict=as_dict)
+
+
+def get_single(doctype):
+	"""frappe:frappe/model/document.py:4127-4129."""
+	return _core.model_get_single(doctype)
+
+
+def get_last_doc(doctype, filters=None, order_by="creation desc", *, for_update=False):
+	"""frappe:frappe/model/document.py:4112-4124."""
+	return _core.model_get_last_doc(doctype, filters, order_by, for_update=for_update)
+
+
+def copy_doc(doc, ignore_no_copy=True):
+	"""frappe:frappe/model/document.py:3954-3993."""
+	return _core.model_copy_doc(doc, ignore_no_copy)
+
+
+def get_document_cache_key(doctype, name):
+	"""frappe:frappe/model/document.py:4058-4059."""
+	return f"document_cache::{doctype}::{name}"
+
+
+def get_precision(doctype, fieldname, currency=None, doc=None):
+	"""frappe:frappe/__init__.py:719-725."""
+	return _core.model_get_precision(doctype, fieldname, currency, doc)
+
+
+def set_value(doctype, docname, fieldname, value=None):
+	"""frappe:frappe/__init__.py:743-747: `frappe.client.set_value`."""
+	import frappe.client
+
+	return frappe.client.set_value(doctype, docname, fieldname, value)
 
 
 def get_list(doctype, *args, **kwargs):
@@ -552,6 +613,10 @@ def get_all(doctype, *args, **kwargs):
 	if "limit_page_length" not in kwargs:
 		kwargs["limit_page_length"] = 0
 	return get_list(doctype, *args, **kwargs)
+
+
+# frappe:frappe/__init__.py:1641: the same function.
+delete_doc_if_exists = delete_doc
 
 
 def is_table(doctype: str) -> bool:

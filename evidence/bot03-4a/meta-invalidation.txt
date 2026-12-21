@@ -1,0 +1,7 @@
+before:   SELECT `name` FROM `tabToDo` ORDER BY `creation` DESC
+changed:  SELECT `name` FROM `tabToDo` ORDER BY `idx` ASC
+restored: SELECT `name` FROM `tabToDo` ORDER BY `creation` DESC
+ok   same request keeps its meta
+ok   next request orders by the new meta
+ok   after the restore, the old meta again
+total: 3 checks, 3 passed, 0 failed

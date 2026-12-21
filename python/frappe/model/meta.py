@@ -107,3 +107,18 @@ class Meta:
 
 	def is_submittable_doctype(self):
 		return bool(self.__dict__.get("is_submittable"))
+
+
+def get_meta(doctype, cached=True):
+	"""frappe:frappe/model/meta.py:68-89. The metadata is kept by Rust per process (decision 0005:
+	stock's pickled `doctype_meta::` entries are not shared); `cached=False` reads it again."""
+	if not isinstance(doctype, str):
+		raise NotImplementedError("get_meta of a DocType document is not implemented in RFrappe yet")
+	if not cached:
+		_core.model_meta_forget(doctype)
+	return Meta(doctype)
+
+
+def get_field_precision(df, doc=None, currency=None):
+	"""frappe:frappe/model/meta.py:940-954."""
+	return _core.model_get_field_precision(df, doc, currency)

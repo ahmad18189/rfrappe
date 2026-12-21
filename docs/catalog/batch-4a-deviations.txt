@@ -1,0 +1,133 @@
+Batch 4a (documents, core, BOT-03): what is not built, what differs from stock, what the
+comparison normalises and warms. Compared on pair C only (stock Frappe 16.66.0 on m5a.localhost,
+RFrappe on m5b.localhost, bench /benches/m5/b, fixture tools/m5-fixture). Nothing here is a
+claim about pairs A, B or D.
+
+Not resolved (stay unresolved in tools/bot03-walk):
+1. frappe.client.get_list (frappe:frappe/client.py:27-77): it runs
+   frappe.desk.reportview.validate_args (frappe:frappe/desk/reportview.py:136-148), which parses
+   field expressions with sql_metadata and reads the permlevel fields; frappe.desk is not in this
+   batch. Left undefined rather than built without validate_args.
+2. frappe.model.db_query.DatabaseQuery (frappe:frappe/model/db_query.py:75-99, the deprecated
+   string-SQL query): its only app use is build_match_conditions(as_condition=True)
+   (erpnext:erpnext/accounts/report/sales_payment_summary/sales_payment_summary.py:315), whose
+   text (frappe:frappe/model/db_query.py:1048-1208, add_user_permissions, get_share_condition)
+   is not the engine's that frappe.desk.reportview.build_match_conditions uses, and has no
+   comparison case yet. Not built.
+3. frappe.model.trace.traced_field_context (frappe:frappe/deprecation_dumpster.py
+   model_trace_traced_field_context -> frappe:frappe/tests/classes/context_managers.py:212-280): a
+   test helper that patches a controller class's attributes with TracedValue descriptors. Raised
+   to the owner as a boundary question (it is Python class patching, nothing for Rust to own).
+
+Not built inside the resolved names; each fails visibly:
+4. get_meta(doctype) with a DocType document instead of a name (frappe:frappe/model/meta.py:
+   68-89, Meta(DocType doc)): NotImplementedError. Loading a DocType document (load_from_db for
+   doctype "DocType", :497-498) stays NotImplementedError, so get_lazy_doc("DocType", ...) and
+   get_cached_doc("DocType", ...) fail visibly.
+5. frappe.model.base_document._reconstruct_extended_instance (frappe:frappe/model/
+   base_document.py:8, for pickles made before the merge): not defined. RFrappe never unpickles
+   stock's documents (decision 0005 item 2).
+6. ClientCache (frappe:frappe/utils/redis_wrapper.py:483-660): only get_doc and delete_value;
+   every other method raises NotImplementedError (frappe.client_cache is now this object, it was
+   None before this batch).
+7. bulk_insert, delete_fields and get_dynamic_link_map are MariaDB only, as the rest of RFrappe.
+
+Differences:
+8. Document cache (decision 0005 item 2): get_cached_doc, get_cached_value, get_single_value and
+   frappe.client_cache.get_doc never read or write stock's `document_cache::` keys (pickled
+   Documents). RFrappe keeps the document on frappe.local for the rest of the request
+   (frappe.local.rfrappe_document_cache, and frappe.local.rfrappe_client_document_cache for
+   client_cache.get_doc, which stock keeps apart), as stock's request-local tier does; it drops
+   it wherever stock deletes the key (clear_document_cache now and after commit or rollback,
+   client_cache.delete_value), and deletes stock's Redis key on the same paths, so a stock
+   worker never serves a stale copy. Effect: on a warm cache stock serves the document from
+   Redis with no statement, RFrappe loads it once per request (one SELECT per table). The corpus
+   drops those keys before the cases that read them (docs_corpus.FORGET), so both sides start
+   from the database. client_cache.get_doc's documents last one request in RFrappe, not 10
+   minutes per process as stock's (redis_wrapper.py ClientCache local_ttl). The other way
+   round: stock writes a document to Redis as soon as get_cached_doc reads it, for an hour
+   (frappe:frappe/model/document.py:4026-4038), inside the transaction, so on a path that does
+   not call clear_document_cache (a rolled-back transaction that never cleared it, a row
+   changed by raw SQL) stock can serve a stale or rolled-back document for up to an hour, where
+   RFrappe reads the database in the next request.
+9. dynamic_link_map::<doctype>::<fieldname> (frappe:frappe/model/dynamic_links.py:64-100): RFrappe
+   reads and writes this shared key as stock does (a list of DocType names, 12 hours) and
+   deletes it on stock's paths: invalidate_distinct_link_doctypes on save, now and after commit
+   (frappe:frappe/model/document.py:3170), and the whole-site clear_cache. Recorded in decision
+   0005, amendment of 2026-12-21 (batch 4a, dynamic link map), with every stock deletion path
+   mapped to RFrappe's code.
+10. get_meta keeps the metadata per process in Rust, as before (not stock's pickled
+    `doctype_meta::` client-cache entries, decision 0005); cached=False drops this process's copy
+    of the one DocType and reads it again. It does not refresh stock's shared
+    `doctype_meta::{doctype}` entry, which stock's get_meta(cached=False) rewrites with the new
+    Meta (frappe:frappe/model/meta.py:85-88): RFrappe writes no pickled Meta (decision 0005). The meta loader's statements differ from stock's
+    (known since M5); the corpus warms every meta it reads (docs_corpus.WARM).
+11. The new-document template (create_new.make_new_doc) now sets `__unsaved` for Singles too:
+    stock's check `getattr(doc.meta, "issingle", False)` reads `meta` off the valid dict, a
+    frappe._dict, which gives None, so stock marks every new document (frappe:frappe/model/
+    create_new.py:40-44). RFrappe had skipped Singles.
+12. Lazy documents: LazyDocument and get_lazy_controller are Python (class building stays in
+    Python, decision 0002); LazyChildTable is a Rust descriptor that loads the table through the
+    instance's `_load_child_table_from_db`. RFrappe's Rust Document code reads child tables
+    through Doc::get, which triggers the descriptor, so update_children never sees an unloaded
+    table as empty. Batch 3 difference 1 (has_permission loading with get_doc) is gone:
+    has_permission by name now uses get_lazy_doc (frappe:frappe/permissions.py:139-141).
+
+What the comparison normalises (tools/sql_normal.py, used by tools/db-diff for docs_corpus,
+tools/m5-lifecycle and tools/p3-serve), nothing else:
+13. Timestamps 'YYYY-MM-DD HH:MM:SS[.ffffff]' and the random hash names of make_autoname("hash")
+    (quoted ten-character base32hex strings, per case or step, in order of first appearance);
+    p3-serve also the sites' database names and names, connection ids in the probes' notes and
+    savepoint names (as tools/db-diff did already).
+14. docs_corpus cases that write documents (docs_corpus.LIFECYCLE) compare their writes, locking
+    reads and transaction control by full text, not their unlocked reads: stock makes cache reads
+    (hook lookups, Notification, Server Script and Webhook metadata) RFrappe does not, as in
+    tools/m5-lifecycle since M5. Read cases create their documents in SETUP, outside the window,
+    and compare every statement.
+15. tools/p3-serve compares the text of every write, locking read and transaction statement
+    except those on tabSessions and __Auth (they carry the sid and tokens; compared by kind and
+    table, text never kept) and on tabError Log (the `error` column is each implementation's own
+    traceback, with its fingerprint and trace id; compared by kind and table).
+
+Fixed on the way (were differences, now the same as stock by full text):
+16. delete_doc's existence check and lock now go through frappe.db.exists and
+    frappe.db.get_value(for_update=True, wait=False) (frappe:frappe/model/delete_doc.py:109,
+    167-177): stock's `... ORDER BY creation DESC LIMIT 1 FOR UPDATE NOWAIT`. RFrappe had sent
+    hand-written statements without ORDER BY and LIMIT (tools/m5-lifecycle compared kind and
+    table only and did not see it).
+17. The session's last_active/last_ip update now goes through frappe.qb in stock's order
+    (frappe:frappe/sessions.py:512-527): `UPDATE tabUser SET last_ip=...,last_active=...`.
+    RFrappe had sent `update ... set last_active=..., last_ip=...`.
+18. delete_doc reverts the naming series (update_naming_series, delete_doc.py:264-270) where it
+    raised NotImplementedError before.
+19. A save that meets a Dynamic Link to a DocType not in the shared map deletes the
+    `dynamic_link_map::` key now and after commit and drops frappe.local.dynamic_link_map
+    (invalidate_distinct_link_doctypes, frappe:frappe/model/dynamic_links.py:87-100, from
+    frappe:frappe/model/document.py:3170). RFrappe did none of it (found by QA: the map after
+    such an insert was [False, True, False, False] on stock, [False, False, True, False] on
+    RFrappe).
+20. bulk_insert(chunk_size=None) inserts every document in one batch, as stock's
+    `islice(documents, None)` (frappe:frappe/model/document.py:3798); RFrappe had used 1000.
+21. NamingSeries's attribute errors name the class `'NamingSeries'`, as stock's Python class
+    (frappe:frappe/model/naming.py:47-48, `__slots__`); RFrappe's said
+    `'frappe.model.naming.NamingSeries'`.
+
+The comparison itself (found by QA): tools/db_diff_worker.py evaluated only the expression of a
+SETUP's last statement, so a SETUP of one assignment (`D = series_doc(...)`) never bound `D`, and
+11 cases compared the same NameError on both sides as "same". SETUP now runs with exec, a case
+body's last statement runs as written when it is not an expression, and tools/db-diff counts a
+harness error (a SyntaxError, or a NameError raised in the case's own code, its SETUP, a block
+or the prelude, or a SETUP that raised) as a difference on either side. The same flaw hid five
+cases of tools/query_corpus.py (batch 3): the SETUP of "perm doc-level has_permission clerk" never
+bound `O`, so "perm doc-level has_permission owner" and "... doc first" compared a NameError, and
+the SETUP of "perm strict on get_list clerk" never switched strict user permissions on, so "perm
+strict on get_list clerk", "... has_permission" and "... qb" ran without strict mode. With the
+fix all five run as written and are the same as stock (tools/query-diff, 498 of 498), and
+db_corpus (364 of 364) and docs_corpus (276 of 276) show no harness error.
+
+22. A Frappe DocType whose controller module RFrappe has not rebuilt (frappe.core.doctype.*,
+    frappe.desk.doctype.* and the rest) now raises NotImplementedError ("the controller of ... is
+    not built yet") from get_controller, where it raised ModuleNotFoundError; an app's missing
+    module still raises as stock. Saving System Settings reaches its child table MCP Access Role
+    this way, so tools/cache-0005's arc06_rfrappe_ss_save_invalidates_stock fails visibly
+    ("not built") as before this batch: Single DocType save stays open for ARC-06.

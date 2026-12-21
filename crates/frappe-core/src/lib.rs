@@ -12,6 +12,7 @@ pub mod hooks;
 pub mod html;
 pub mod lifecycle;
 pub mod meta;
+pub mod model;
 pub mod naming;
 pub mod password;
 pub mod perm;

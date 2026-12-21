@@ -348,7 +348,7 @@ pub(crate) fn number_format(py: Python<'_>) -> PyResult<num::NumberFormat> {
 }
 
 /// `get_currency_precision` (frappe:frappe/utils/data.py:1410-1413).
-fn currency_precision(py: Python<'_>) -> PyResult<Option<i64>> {
+pub(crate) fn currency_precision(py: Python<'_>) -> PyResult<Option<i64>> {
     let v = db_default(py, "currency_precision")?;
     if v.is_none() || v.extract::<String>().is_ok_and(|s| s.is_empty()) {
         return Ok(None);
@@ -360,7 +360,11 @@ fn currency_precision(py: Python<'_>) -> PyResult<Option<i64>> {
 }
 
 /// `frappe.db.get_value("Currency", currency, field, cache=True)`.
-fn currency_value<'py>(py: Python<'py>, currency: &Bound<'py, PyAny>, field: &str) -> R<'py> {
+pub(crate) fn currency_value<'py>(
+    py: Python<'py>,
+    currency: &Bound<'py, PyAny>,
+    field: &str,
+) -> R<'py> {
     frappe(py)?.getattr("db")?.getattr("get_value")?.call(
         ("Currency", currency, field),
         Some(&kw(

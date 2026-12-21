@@ -1,0 +1,67 @@
+BOT-03 batch 4a (documents, core): the names resolved, with stock's source, RFrappe's home and
+how each was compared. Pair C only (SRS p.3): stock Frappe 16.66.0 on m5a.localhost, RFrappe on
+m5b.localhost, bench /benches/m5/b, fixture tools/m5-fixture (qa_m5 with M5 Series Doc,
+M5 Series Item, M5 Format Doc, M5 Hash Series Doc, M5 Settings added in this batch).
+
+Compared by: docs = tools/db-diff --corpus docs_corpus (tools/docs_corpus.py), 138 cases (86 of
+the batch and QA's 52), cold and warm pass, typed values recursively, exception class and args,
+message log, and every statement of the case by full text (cases that write documents: writes, locking reads and transaction
+control by full text, as tools/m5-lifecycle); walk = tools/bot03-walk resolves it; lifecycle =
+tools/m5-lifecycle and tools/p3-serve (full statement text since this batch).
+Stock lines are frappe:frappe/<path>:<lines> at the pinned commit (baseline.json).
+
+name | stock | RFrappe | compared
+frappe.model.base_document.BaseDocument | model/base_document.py:1-8, model/document.py:4134 | python/frappe/model/base_document.py (star import of document) | docs "BaseDocument"
+frappe.model.document.bulk_insert | model/document.py:3772-3834 | crates/frappe-py/src/model.rs bulk_insert, DocumentValues | docs "bulk_insert", "bulk_insert chunks ignore_duplicates", "bulk_insert duplicate", "bulk_insert chunk_size None one batch"
+frappe.model.create_new.get_new_doc | model/create_new.py:18-31, 33-46 | python/frappe/model/create_new.py -> crates/frappe-py/src/doc.rs new_doc_template | docs "get_new_doc", "get_new_doc Single"
+frappe.model.meta.get_meta | model/meta.py:68-89 | python/frappe/model/meta.py get_meta -> crates/frappe-py/src/site.rs (Rust meta cache, forget_meta for cached=False) | docs "get_meta cached"
+frappe.model.meta.get_field_precision | model/meta.py:888-967 | crates/frappe-py/src/model.rs get_field_precision, get_field_currency | docs "get_field_precision", "get_precision"
+frappe.model.child_table_fields | model/__init__.py:98 | crates/frappe-core/src/model.rs CONSTANTS | docs "model constants"
+frappe.model.core_doctypes_list | model/__init__.py:105-124 | crates/frappe-core/src/model.rs | docs "model constants"
+frappe.model.datetime_fields | model/__init__.py:46 (a set) | crates/frappe-core/src/model.rs | docs "model constants"
+frappe.model.default_fields | model/__init__.py:86-95 | crates/frappe-core/src/model.rs | docs "model constants"
+frappe.model.delete_fields | model/__init__.py:163-218 | crates/frappe-py/src/model.rs delete_fields | docs "delete_fields empty", "no column", "delete no column", "delete Single"
+frappe.model.display_fieldtypes | model/__init__.py:69-80 | crates/frappe-core/src/model.rs | docs "model constants"
+frappe.model.no_value_fields | model/__init__.py:53-66 | crates/frappe-core/src/schema.rs NO_VALUE_FIELDS | docs "model constants"
+frappe.model.numeric_fieldtypes | model/__init__.py:82 | crates/frappe-core/src/model.rs | docs "model constants"
+frappe.model.optional_fields | model/__init__.py:100 | crates/frappe-core/src/meta.rs | docs "model constants"
+frappe.model.table_fields | model/__init__.py:103 | crates/frappe-core/src/meta.rs | docs "model constants"
+frappe.model.dynamic_links.get_dynamic_link_map | model/dynamic_links.py:10-52, 68-84, 87-100 | crates/frappe-py/src/model.rs get_dynamic_link_map (stock's two statements byte for byte), invalidate_distinct_link_doctypes from doc.rs get_invalid_links (decision 0005 amendment, batch 4a) | docs "get_dynamic_link_map", "dynamic link map after insert with a new linked DocType", "dynamic link shared key after insert with a new linked DocType", "dynamic link shared key after an invalid link", "dynamic link known DocType keeps the map"; tools/cache-0005 dynamic_link_map_rfrappe_insert_invalidates_stock
+frappe.model.naming.InvalidNamingSeriesError | model/naming.py:39-40 | python/frappe/model/naming.py | docs "InvalidNamingSeriesError", "make_autoname invalid", "NamingSeries invalid"
+frappe.model.naming.NamingSeries | model/naming.py:47-138 | crates/frappe-py/src/naming.rs NamingSeries (pyclass, subclassable) | docs "NamingSeries", "NamingSeries invalid", "NamingSeries attribute error"
+frappe.model.naming._generate_random_string | model/naming.py:310-323 | crates/frappe-py/src/naming.rs | docs "_generate_random_string" (length, alphabet)
+frappe.model.naming.append_number_if_name_exists | model/naming.py:531-558 | crates/frappe-py/src/naming.rs (stock's statement text) | docs "append_number_if_name_exists"
+frappe.model.naming.determine_consecutive_week_number | model/naming.py:395-405 | crates/frappe-core/src/naming.rs consecutive_week | docs "determine_consecutive_week_number"; cargo test doc_consecutive_week_number
+frappe.model.naming.get_default_naming_series | model/naming.py:490-498 | crates/frappe-py/src/naming.rs | docs "get_default_naming_series"
+frappe.model.naming.has_custom_parser | model/naming.py:390-392 | crates/frappe-py/src/naming.rs | docs "has_custom_parser"
+frappe.model.naming.make_autoname | model/naming.py:271-293, 296-307, 408-432 | crates/frappe-py/src/naming.rs make_autoname, getseries | docs "make_autoname series", "hash", "date parts", "doc field part", "no dot", "invalid", "ignore_validate", "empty"
+frappe.model.naming.parse_naming_series | model/naming.py:326-387 | crates/frappe-py/src/naming.rs | docs "parse_naming_series"
+frappe.model.naming.revert_series_if_last | model/naming.py:435-487 | crates/frappe-py/src/naming.rs, crates/frappe-core/src/naming.rs revert_prefix; also on delete (model/delete_doc.py:264-270, crates/frappe-py/src/delete.rs) | docs "revert_series_if_last", "revert_series_if_last hash key", "client.delete", "delete_doc_if_exists"; cargo test doc_revert_series_if_last_prefix
+frappe.model.naming.set_name_by_naming_series | model/naming.py:260-268 | crates/frappe-py/src/naming.rs | docs "set_name_by_naming_series", "set_name_by_naming_series none"
+frappe.model.naming.set_name_from_naming_options | model/naming.py:210-233, 600-617 | crates/frappe-py/src/naming.rs (also from Document.set_new_name, crates/frappe-py/src/doc.rs) | docs "set_name_from_naming_options", "... naming_series", the insert cases
+frappe.copy_doc | model/document.py:3954-3993 | crates/frappe-py/src/model.rs copy_doc | docs "copy_doc", "copy_doc dict"
+frappe.delete_doc_if_exists | __init__.py:1641 (delete_doc_if_exists = delete_doc) | python/frappe/__init__.py alias of frappe.delete_doc (crates/frappe-py/src/delete.rs) | docs "delete_doc_if_exists"
+frappe.get_cached_doc | model/document.py:4020-4059 | crates/frappe-py/src/model.rs get_cached_doc (request store, decision 0005 item 2) | docs "get_cached_doc twice", "... and after save", "... Single after save"
+frappe.get_cached_value | model/document.py:4083-4100 | crates/frappe-py/src/model.rs | docs "get_cached_value forms", "... as_dict single field"
+frappe.get_last_doc | model/document.py:4112-4124 | crates/frappe-py/src/model.rs | docs "get_last_doc", "get_last_doc missing"
+frappe.get_lazy_doc | model/document.py:380-391, 3846-3953 | python/frappe/model/document.py get_lazy_controller, LazyDocument; crates/frappe-py/src/model.rs LazyChildTable, load_child_table; doc.rs Doc::get | docs "get_lazy_doc", "load lazy", "get_lazy_doc save untouched", "get_lazy_doc append"; also frappe.has_permission by name (permissions.py:139-141) in tools/query-diff
+frappe.get_single | model/document.py:4127-4129, 491-510 (Singles load) | crates/frappe-py/src/model.rs, doc.rs load_from_db | docs "get_single empty", "Single save and load"
+frappe.get_single_value | model/document.py:4103-4109 | crates/frappe-py/src/model.rs | docs "get_single_value"
+frappe.set_value | __init__.py:743-747 | python/frappe/__init__.py -> frappe.client.set_value | docs "frappe.set_value"
+frappe.get_precision | __init__.py:719-725 | crates/frappe-py/src/model.rs get_precision | docs "get_precision"
+frappe.client_cache.get_doc | utils/redis_wrapper.py:629-638 | python/frappe/utils/redis_wrapper.py ClientCache -> crates/frappe-py/src/model.rs client_cache_get_doc | docs "client_cache.get_doc Single"
+frappe.client.get | client.py:95-118 | python/frappe/client.py (stock's sequence of Rust document calls) | docs "client.get", "client.get filters", "client.get Single", "client.get as clerk", "client.get Single as clerk"; p3-serve get-x, get-y
+frappe.client.insert | client.py:254-262, 571-587 | python/frappe/client.py | docs "client.insert", "client.insert json child", "client.insert child missing parent"; p3-serve insert-x, insert-y
+frappe.client.set_value | client.py:217-251 | python/frappe/client.py | docs "client.set_value", "client.set_value child", "client.set_value standard field"
+frappe.client.delete | client.py:330-336, 590-610 | python/frappe/client.py | docs "client.delete", "client.delete child", "client.delete missing"
+
+Built with this batch and compared through the names above (not walk names): Document load of
+Singles and by filters (model/document.py:491-548), Document.update_single (:1022-1037) for
+insert and save of a Single, `invalidate_distinct_link_doctypes` from `_get_link_doctype`
+(:3160-3171, model/dynamic_links.py:87-100), `_load_child_table_from_db` (:604-624) called through the instance,
+delete_doc's existence check and lock through frappe.db (model/delete_doc.py:109, 167-177) and
+update_naming_series (:264-270), and the session's last_active update through frappe.qb
+(sessions.py:512-527).
+
+Not resolved in this batch (still unresolved in tools/bot03-walk; see batch-4a-deviations.txt):
+frappe.client.get_list, frappe.model.db_query.DatabaseQuery, frappe.model.trace.traced_field_context.

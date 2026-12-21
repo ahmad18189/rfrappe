@@ -55,14 +55,14 @@ fn delete_doc<'py>(
     if doctype == "DocType" {
         return Err(ctx.not_built("deleting DocTypes", &doctype));
     }
-    let table = quote_identifier(&format!("tab{doctype}"))?;
     for name in names {
         // already deleted..?
-        let exists = ctx.sql(
-            &format!("select `name` from {table} where `name`=%s limit 1"),
-            vec![name.clone()],
-        )?;
-        if exists.len()? == 0 {
+        // frappe.db.exists(doctype, name), through the query engine (delete_doc.py:109).
+        let exists = ctx
+            .db()?
+            .into_any()
+            .call_method1("exists", (doctype.as_str(), &name))?;
+        if !exists.is_truthy()? {
             if !ignore_missing {
                 let kw = kwargs(py, &[("doctype", pystr(py, &doctype))])?;
                 return Err(PyErr::from_value(
@@ -77,14 +77,27 @@ fn delete_doc<'py>(
                 name
             )
         });
-        let lock = ctx.sql(
-            &format!("SELECT `name` FROM {table} WHERE `name`=%s FOR UPDATE NOWAIT"),
-            vec![name.clone()],
+        // frappe.db.get_value(doctype, name, for_update=True, wait=False), through the query
+        // engine (delete_doc.py:167-177); a timeout or deadlock keeps its class.
+        let lock = ctx.db()?.into_any().call_method(
+            "get_value",
+            (doctype.as_str(), &name),
+            Some(&kwargs(
+                py,
+                &[
+                    ("for_update", pybool(py, true)),
+                    ("wait", pybool(py, false)),
+                ],
+            )?),
         );
         if let Err(e) = lock {
-            let class = if is_db_error(py, ctx.db()?.get(), &e, "OperationalError", 1205) {
+            let class = if is_db_error(py, ctx.db()?.get(), &e, "OperationalError", 1205)
+                || e.is_instance(py, &ctx.exc_class("QueryTimeoutError")?)
+            {
                 Some("QueryTimeoutError")
-            } else if is_db_error(py, ctx.db()?.get(), &e, "OperationalError", 1213) {
+            } else if is_db_error(py, ctx.db()?.get(), &e, "OperationalError", 1213)
+                || e.is_instance(py, &ctx.exc_class("QueryDeadlockError")?)
+            {
                 Some("QueryDeadlockError")
             } else {
                 None
@@ -129,7 +142,7 @@ fn delete_doc<'py>(
                 }
             }
         }
-        update_naming_series(&ctx, &doctype)?;
+        update_naming_series(&ctx, &doc)?;
         delete_from_table(&ctx, &doctype, &name, &ignore_doctypes)?;
         doc.call1("run_method", ("after_delete",))?;
         remove_all(&ctx, &doctype, &name)?;
@@ -234,21 +247,30 @@ fn check_permission_and_not_submitted(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<
     Ok(())
 }
 
-/// `update_naming_series` (delete_doc.py:262-269): only the naming RFrappe builds passes.
-fn update_naming_series(ctx: &Ctx<'_>, doctype: &str) -> PyResult<()> {
-    let meta = ctx.meta(doctype)?;
-    let autoname = &meta.meta.autoname;
+/// `update_naming_series(doc)` (delete_doc.py:264-270).
+fn update_naming_series(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
+    let py = ctx.py;
+    let meta = ctx.meta(&doc.doctype()?)?;
+    let autoname = meta.meta.autoname.clone();
     if autoname.is_empty() {
         return Ok(());
     }
-    let head = autoname.split(':').next().unwrap_or("");
-    if autoname.starts_with("naming_series:")
-        || !matches!(head, "Prompt" | "field" | "hash" | "autoincrement")
-    {
-        return Err(ctx.not_built(
-            "reverting naming series on delete (revert_series_if_last)",
-            doctype,
-        ));
+    let name: String = doc.name()?.str()?.to_string();
+    if autoname.starts_with("naming_series:") {
+        let series = doc.0.getattr_opt("naming_series")?;
+        if let Some(series) = series.filter(|s| s.is_truthy().unwrap_or(false)) {
+            crate::naming::revert_series_if_last(
+                py,
+                series.str()?.to_string(),
+                name,
+                Some(doc.0.clone()),
+            )?;
+        }
+    } else if !matches!(
+        autoname.split(':').next().unwrap_or(""),
+        "Prompt" | "field" | "hash" | "autoincrement"
+    ) {
+        crate::naming::revert_series_if_last(py, autoname, name, Some(doc.0.clone()))?;
     }
     Ok(())
 }
