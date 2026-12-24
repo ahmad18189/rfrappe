@@ -1,0 +1,12 @@
+BOT-03 batch 5e, merged onto batches 5d, 5c, 1b and 1c.
+Tree 779ff230b2ae67e75d97228897c853d4be6ca041, 2026-12-24, right after the counted run, 16:54 to 16:54 UTC; x86-64 under WSL2, debug build.
+Ran on Bench 6. The run was split: Bench 3 desk5c, desk5d, form-cross-5e, form-cross-5e-stock, report-cross-rf; Bench 5 db, docs, docs4b; Bench 6 desk5a, desk5b, utils1b, utils1c, utils1c_files, utils1c_writes, walk; Bench 7 desk5e, p3-serve; Bench 8 deep-values, deep-values-release, desk5d_prepared, form-cross, p3-serve-release, prepared-cross; Bench 10 cache-0005, cargo, cross1b, cross1b-control, m5-lifecycle, meta-invalidation, proto-test, query-diff, recursion-check, report-cross-both, report-timer, utils-diff.
+After the counted run two comments of the code changed, texts, one case of desk5e and what tools/db-diff prints: the final code was built, linted and tested again (cargo.txt, proto-test.txt).
+imports: 645 of 805 resolved, 628 of them counted (docs/status.md).
+
+framework package: /benches/5e/snap/src/python/frappe
+link targets: 28 required, 0 unresolved
+imports     : 805 required, 160 unresolved
+routes      : 65 required, 39 unresolved
+BOT-03: FAIL
+walk: exit 0

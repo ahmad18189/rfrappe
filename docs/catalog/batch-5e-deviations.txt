@@ -1,0 +1,56 @@
+Batch 5e (desk: what the apps' own setup calls of Frappe's, get_events, Kanban Board; BOT-03): what is not built, what
+differs from stock, what the comparison normalises and warms. Compared on pair C only (stock Frappe 16.66.0 on
+m5a.localhost, RFrappe on m5b.localhost, bench /benches/m5/b). Nothing here is a claim about pairs A, B or D.
+Keys shared in Redis: docs/decisions/0005-shared-redis-cache-tier.md, the last amendment.
+
+Not built; each raises NotImplementedError naming what is missing:
+1. add_all_roles_to for a user other than Administrator and Guest. Saving such a user queues create_contact
+   (frappe:frappe/core/doctype/user/user.py:1626-1690), and the Contact controller is not built, so the save raises
+   before it writes and the transaction is as it was: "qa5e RL2", "qa5e RL3", "qa5e RL4", "qa5e RL5", "qa5e RL7",
+   "qa5e RL9", "qa5e RL10", "qa5e RL11", "qa5e SL3", and cross "qa5e X6 ..., stock first". Cross "b5e X11" reads the
+   user's tables after the refusal. The apps name Administrator, who gets no Contact
+   (erpnext:erpnext/setup/install.py:32, erpnext:erpnext/setup/utils.py:235). Inserting, renaming and deleting a User,
+   a new password and the accounts of `user_emails` raise too.
+2. The file of an Attach field (attach_files_to_document, frappe:frappe/core/doctype/file/utils.py:341-400): a save whose
+   changed Attach field holds the address of a file. A save that changes none is built: "b5e User picture".
+3. Saving or deleting an Event (its controller, frappe:frappe/desk/doctype/event/event.py:99-238, and the hooks of Google
+   Calendar): "qa5e EH6". Saving a User Type, a Language or a Module Profile. All four can be read.
+4. make_records with a record whose DocType has a controller that is not built raises instead of writing an Error Log
+   and going on, as it does for a record stock cannot insert: "qa5e MR8" (Email Account). HRMS's setup passes such a
+   record (hrms:hrms/setup.py:595-598), so make_records is resolved and not counted until the Email Account controller
+   is built. The Email Templates of ERPNext and HRMS go through: the apps' own code for them (hrms:hrms/setup.py:601-667,
+   erpnext:erpnext/setup/setup_wizard/operations/install_fixtures.py:337-349) left the same six rows on both sides,
+   with no Error Log and no message. The comparison has no site with the apps installed, so records of their own
+   DocTypes were not compared.
+5. setup_complete and the wizard's other functions, install_fixtures.install (Frappe's dashboards), resolve_sidebar and
+   the Sidebar controller, the conversion of old sidebar files, the other routes of kanban_board.py and
+   global_search_settings.py, the file a standard Kanban Board gets in developer mode, rendering an Email Template.
+6. Over HTTP, quick_kanban_board and reset_global_search_settings_doctypes are not served yet and were not compared: each
+   needs its line in BUILT_METHODS (crates/frappe-py/src/serve.rs), which comes with the batch of the routes. No app calls
+   them by HTTP, and a call fails visibly. get_events is served since batch 5a.
+7. Reading defaults through frappe.defaults (get_defaults_for, get_user_default and the rest), and the forms of
+   clear_doctype_cache, clear_user_cache and clear_defaults_cache for every DocType or user.
+
+Differences:
+8. export_path of one of Frappe's own modules gives stock's path, and no file is there: RFrappe ships no sidebar files.
+   "qa5e EP5" compares the paths and whether the file exists; the paths are the same.
+9. RFrappe does not listen to the message with which clear_cache(doctype=) tells stock's processes to forget a controller
+   class (0007, known differences). It sends it: cross "b5e X6".
+10. While a transaction that cleared a DocType is open, RFrappe writes nothing to that DocType's shared metadata keys, and
+   stock's readers may fill them (0005, the last amendment): cross "b5e X2", whose third step is recorded and not judged.
+11. Reads only: "qa5e GE4", "qa5e GE17", "qa5e GE20", "qa5e GE22", "qa5e GE24" and "qa5e GE28" read a user, his roles or the
+   settings from an empty cache, where RFrappe's statements are its own (System Settings, Server Script, User, Has Role,
+   Language: batch-5a-deviations.txt). Their results, writes and locking reads are compared; the statements of the other
+   cases of get_events are compared one by one.
+12. Batch 1b's "qa1b goal graph users" in the whole of utils1b_corpus: RFrappe sends one statement less, because the defaults
+   of m5-clerk are still in Redis from "qa1b add_role as a clerk". Stock saves the user there and clears them; RFrappe refuses the
+   save (1) and changes nothing. By itself the case reads them on both sides. "qa1b add_role unknown role" is the same now.
+
+Normalised, beside what batch 5c's corpus normalises: a User's api_key and reset_password_key, the encrypted text of a
+password and a random social user id (user.py:998) are masked in every record before it is stored. The rows of new
+roles come from a Python set in stock: they are compared as a set. The roles of the fixture's Administrator are put in
+the order of their names inside the transaction, because the two sites were installed with different orders.
+
+Changed in QA's cases, each marked at the case: `is_valid_http_method` written out in `rcall5e`; the part before "/apps/" of a path
+of Frappe's in `path5e`; the queue of callbacks by `len` and `cut` in "qa5e MR34"; a `try` around get_controller in WARM. QA's cases of
+setup_complete and resolve_sidebar are not in the corpus yet, nor are QA's route calls (6).

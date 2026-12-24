@@ -1,0 +1,18 @@
+BOT-03 batch 5e, merged onto batches 5d, 5c, 1b and 1c.
+Tree 779ff230b2ae67e75d97228897c853d4be6ca041, 2026-12-24, counted run, 16:44 to 16:46 UTC; x86-64 under WSL2, debug build.
+Ran on Bench 10. The run was split: Bench 3 desk5c, desk5d, form-cross-5e, form-cross-5e-stock, report-cross-rf; Bench 5 db, docs, docs4b; Bench 6 desk5a, desk5b, utils1b, utils1c, utils1c_files, utils1c_writes, walk; Bench 7 desk5e, p3-serve; Bench 8 deep-values, deep-values-release, desk5d_prepared, form-cross, p3-serve-release, prepared-cross; Bench 10 cache-0005, cargo, cross1b, cross1b-control, m5-lifecycle, meta-invalidation, proto-test, query-diff, recursion-check, report-cross-both, report-timer, utils-diff.
+After the counted run two comments of the code changed, texts, one case of desk5e and what tools/db-diff prints: the final code was built, linted and tested again (cargo.txt, proto-test.txt).
+
+cache-0005: pair C: stock (m5a) vs RFrappe framework (m5b), shared Redis
+
+  ok    arc03_cold_then_warm: {"stock": [2, 1], "rfrappe": [2, 1]}
+  ok    arc01_http_request_attr: {"present": {"stock": true, "rfrappe": true}, "types": {"stock": "HTTPRequest", "rfrappe": "HTTPRequest"}, "type_difference_recorded": false}
+  ok    arc03_system_settings_attr: {"present": {"stock": true, "rfrappe": true}, "types": {"stock": "SystemSettings", "rfrappe": "SystemSettings"}, "type_difference_recorded": false, "rfrappe_get_and_attribute": {"get": true, "attr": true, "type": "SystemSettings"}}
+  ok    job05_rfrappe_written_key_loads_in_stock: {"stock": {"loads": "dict", "equal_own": true, "hit_used": true, "protocol": 5}}
+  ok    arc02_stock_install_seen_by_rfrappe: {"after_stock_change": {"seen": true}, "after_stock_clear": {"seen": false}}
+  FAIL  arc06_rfrappe_ss_save_invalidates_stock: {"rfrappe_save": "not built: RFrappe: the controller of MCP Access Role (frappe.core.doctype.mcp_access_role.", "invalidation_after_rfrappe_order_save_and_clear_system_settings_cache": true, "stock_warm": {"phase": "warm", "doc": 1, "ss": null}, "stock_after_rfrappe": {"phase": "after", "doc": 2, "ss": "c5-new"}}
+  ok    document_cache_none_written_by_rfrappe: {"keys_new_after_rfrappe": [], "document_cache_keys_before_warm_after": [2, 4, 2]}
+  ok    dynamic_link_map_rfrappe_insert_invalidates_stock: {"stock_warm": {"linked": []}, "key_after_stock_warm": true, "rfrappe_insert": {"phase": "inserted", "names": ["M5F-c5dl-01", "M5S-2026-0001"], "local_map_none": true}, "key_after_rfrappe_insert": false, "key_after_stock_rewarm": true, "key_after_rfrappe_commit": false, "stock_after_commit": {"linked": ["M5 Format Doc"]}, "stderr": ""}
+
+1 failed; details in /benches/5e/fin1/out-cache/cache-0005.json
+cache-0005: exit 1

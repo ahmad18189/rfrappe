@@ -40,10 +40,11 @@ Rust Bench CLI, on 2026-12-19, with its history.
 - Installing ERPNext, CRM and HRMS on a Rust-built site.
 - For G1:
   - **BOT-03 fails.** Every DocType the apps link to is there. Of the 805 framework names
-    ERPNext, CRM and HRMS import, 621 are built and compared and 184 are still missing (784 at M4);
+    ERPNext, CRM and HRMS import, 628 are built and compared and 177 are still missing (784 at M4);
     of the 65 routes they call, 25 are and 40 are missing (`tools/bot03-walk`; first run in
-    [evidence/m4](../evidence/m4/README.md), step 21). The walk itself resolves 632 names and 26
-    routes: 11 names and 1 route exist but are not counted, because their main use is not built.
+    [evidence/m4](../evidence/m4/README.md), step 21). The walk itself resolves 645 names and 26
+    routes: 17 names and 1 route exist but are not counted, because their main use or one that an app
+    makes of them is not built, or because they belong to a later batch.
     It is being built area by area, each batch compared call by call with stock (SQL text and
     parameters, typed results, full database log):
     - Batch 1a, 131 `frappe.utils` names: `tools/utils-diff`, 4,408 of 4,408 calls the same
@@ -231,7 +232,34 @@ Rust Bench CLI, on 2026-12-19, with its history.
       before) was compared with 14 GB of memory for the container, because stock's process reached the
       limit of 8 GB there. No ARC check fails on RFrappe's side of `tools/p3-serve`; the three that fail on
       stock's side had failed before the merge.
-    - Next: 5e (the rest of desk).
+    - Batch 5e, desk: what the apps' own setup calls of Frappe's, and the rest of the calendar's events.
+      Two gaps first. `make_records` is not counted: it raises NotImplementedError at HRMS's Email
+      Account record until that controller is built; the Email Templates of ERPNext and HRMS go
+      through. `add_all_roles_to` gives the roles to Administrator, the user ERPNext names (or to
+      Guest); to give them to any other user it raises NotImplementedError before anything is
+      written, whoever calls it, because saving that user needs the Contact controller.
+      Built: `install_fixtures._`, `update_genders`, `update_salutations`, `make_records`,
+      `add_all_roles_to`, `update_global_search_doctypes`, `quick_kanban_board` and
+      `convert_fixtures.export_path`, with the controllers they reach (a User's save, Gender,
+      Salutation, Print Heading, UTM Source, Address and Email Template, Global Search Settings,
+      Kanban Board), the Password fields of a save, `frappe.clear_cache(doctype=)`, setting and
+      clearing defaults, and Event's permission handlers
+      ([decision 0005](decisions/0005-shared-redis-cache-tier.md), its batch 5e amendment). 7 import names
+      are counted: `tools/db-diff --corpus desk5e_corpus`, 438 of 466 the same over a cold and a warm pass (233
+      cases); stock and RFrappe on one site and one Redis: `tools/form-cross --cases
+      desk5e_cross_cases`, 30 of 31 (the other is a user with a Contact)
+      ([batch-5e.txt](catalog/batch-5e.txt), [deviations](catalog/batch-5e-deviations.txt),
+      [evidence](../evidence/bot03-5e/)). Pair C only. Not built: `setup_complete` and the rest of
+      the setup wizard, the sidebars, saving an Event, inserting, renaming or deleting a User.
+      Not compared: `quick_kanban_board` over HTTP, which no app calls, and records of the apps' own
+      DocTypes.
+    - 5e was compared in one run on the tree merged with 5d and the batches before it
+      ([evidence/bot03-5e](../evidence/bot03-5e/)), on x86-64 under WSL2, with debug builds;
+      `tools/p3-serve` and `tools/deep-values` ran on a release build too. The earlier batches did
+      not regress: two cases of 5d and one of 1b became the same, one other of 1b differs by a
+      statement ([deviations](catalog/batch-5e-deviations.txt), 12). In the release run of
+      `tools/deep-values` stock's process reached the limit of 8 GB in one case more, as in 5d.
+    - Next: what is left of desk (the setup wizard, the sidebars), then the rest of core.
   - Site context (BOT-05) and package identity (ARC-02) are recorded (2026-12-20,
     [decision 0004](decisions/0004-site-context-and-package-identity.md),
     [evidence/bot-05](../evidence/bot-05/summary.txt), [evidence/arc-02](../evidence/arc-02/summary.txt)),

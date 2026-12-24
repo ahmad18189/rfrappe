@@ -578,3 +578,48 @@ Document cache reads that RFrappe replaces by one read per request (item 2): `ge
 "ref_doctype")` in `export_query` (query_report.py:480), so a changed report counts at the next request on both sides
 (tools/report-cross, "qa5d X9"); `get_cached_value("User", user, "email")` of both exports in the background; the User
 and System Settings documents that roles, formats and messages read.
+
+## Amendment, 2026-12-24 (BOT-03 batch 5e: `clear_cache(doctype=)`, a user's save, Kanban Board)
+
+`frappe.clear_cache(doctype=X)`, `clear_user_settings_cache(X)`, `frappe.defaults`' writers and a save of the User
+Administrator are built, and so is the Kanban Board controller. Where an amendment above says that one of them raises,
+this one replaces it: batch 3 (table caches), 4a item 3, 4b items 2 and 5, 5a items 8 to 10, 5b and "5c and 1c".
+
+What `frappe.clear_cache(doctype=X)` deletes, in stock (frappe:frappe/cache_manager.py) and in RFrappe
+(crates/frappe-py/src/doctype_cache.rs). For X, for every DocType with a Table or Table MultiSelect field of X
+among DocField's rows and, but during an installation, among Custom Field's (:166-184):
+
+| Keys | Stock |
+| --- | --- |
+| `document_cache::{X}::*` | :157, frappe:frappe/__init__.py `clear_document_cache` |
+| every key whose name contains the DocType's (`*{X}*`): `doctype_meta::`, `doctype_form_meta::`, both with `::rfrappe` too (0007), `table_columns::tab`, `masked_fields::`, `doctype_has_tags::`, `flow_doctype_triggers::`, `dynamic_link_map::`, `assignment_rule_map::`, `estimate_count::`, `notification_count:` and what else holds the name | :160 |
+| the DocType's field of the hashes `last_modified`, `linked_doctypes` and `workflow` | :79-83, :161 |
+
+and once: `notification_count:{X}` (:187), every `notifications::` key (:198), `is_table` and `doctype_modules` (:149,
+:199). All of these go at once, again after the commit and again after a rollback (:141-143). Then a new `metadata_version`
+(:342-346) and the routing caches with `home_page` (frappe:frappe/website/router.py:313-323). For X = "DocType" the
+process's site caches go too. Before the deletes stock publishes `clear_persistent_cache` with the DocType and the site
+(frappe:frappe/utils/redis_wrapper.py:676-690), on which every stock process drops its controller class of X. RFrappe
+publishes the same message and does not listen to it (0007, known differences). The hash `_user_settings` is not touched.
+
+- `clear_user_settings_cache(X)` (frappe:frappe/model/utils/user_settings.py:46-55): the fields `X::*` of `_user_settings`.
+  Called by Kanban Board's `on_change` with `clear_cache(doctype=)`.
+- `frappe.defaults.set_default`, `add_default`, `clear_default` (frappe:frappe/defaults.py:153-279): `defaults::{parent}`,
+  `defaults::__default` and `defaults::__global`, and for a user his other caches (`clear_user_cache`, batch 1b).
+- A User's save (frappe:frappe/core/doctype/user/user.py, `on_update`) and `add_all_roles_to`: that user's caches, and
+  `users_for_mentions` and `enabled_users` where stock deletes them. RFrappe saves Administrator and Guest only.
+- `global_search`'s field `search_priorities` (hash; `list[str]`, no TTL;
+  frappe:frappe/desk/doctype/global_search_settings/global_search_settings.py:39-55): deleted by the save of Global Search
+  Settings on both sides.
+
+Still not built, and raising: `clear_doctype_cache()`, `clear_user_cache()` and `clear_defaults_cache()` without a name (every
+DocType, every user), `clear_global_cache`, the DocType and Custom Field controllers, the permission manager.
+
+Compared by tools/desk5e_corpus.py ("b5e clear_cache *", "b5e board clears the caches", each shared key seeded in stock's
+shape, once at once and once after the commit's and the rollback's callbacks) and by tools/form-cross with
+tools/desk5e_cross_cases.py in both directions: one side fills, the other clears ("b5e X1" to "X5", "X7"), the same with a
+transaction held open, a long-lived stock process that hears RFrappe's message ("b5e X6"), and defaults set and cleared
+by the other ("b5e X8").
+
+One difference, 0007's: while a transaction that changed a DocType and cleared it is open, RFrappe writes nothing to the
+DocType's shared metadata keys, and stock's readers may fill them until the commit clears them ("b5e X2").

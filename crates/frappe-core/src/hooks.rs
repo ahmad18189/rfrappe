@@ -218,7 +218,6 @@ pub const NOT_BUILT: &[&str] = &[
     "export_python_type_annotations",
     "expose_discovery_source",
     "extend_bootinfo",
-    "global_search_doctypes",
     "on_login",
     "on_logout",
     "on_session_creation",
@@ -590,6 +589,22 @@ pub const IGNORE_LINKS_ON_DELETE: &[&str] = &[
     "Flow Session",
 ];
 
+/// `frappe:frappe/hooks.py:461-476`: the DocTypes of the domain "Default", none with an `index`.
+pub const FRAPPE_GLOBAL_SEARCH_DOCTYPES: &[&str] = &[
+    "Contact",
+    "Address",
+    "ToDo",
+    "Note",
+    "Event",
+    "Dashboard",
+    "Country",
+    "Currency",
+    "Letter Head",
+    "Workflow",
+    "Web Page",
+    "Web Form",
+];
+
 /// Frappe's own hook members, in `inspect.getmembers` (alphabetical) order, for the hooks M5
 /// reads. `version` is `frappe.__version__` (`frappe:frappe/hooks.py:1,3`).
 pub fn frappe_hooks(version: &str) -> Vec<(String, HookValue)> {
@@ -663,6 +678,19 @@ pub fn frappe_hooks(version: &str) -> Vec<(String, HookValue)> {
         (
             "ignore_links_on_delete".into(),
             list(IGNORE_LINKS_ON_DELETE),
+        ),
+        // frappe:frappe/hooks.py:461-476, read by rust:setup_wizard (BOT-03 batch 5e).
+        (
+            "global_search_doctypes".into(),
+            dict(vec![(
+                "Default",
+                H::List(
+                    FRAPPE_GLOBAL_SEARCH_DOCTYPES
+                        .iter()
+                        .map(|d| dict(vec![("doctype", H::str(d))]))
+                        .collect(),
+                ),
+            )]),
         ),
         // frappe:frappe/hooks.py:208-215: what Frappe gives to every template (rust:templates, BOT-03
         // batch 1c).
@@ -848,6 +876,48 @@ mod tests {
                 .strings(),
             vec!["frappe.integrations.oauth2_logins.login_via_google"]
         );
+    }
+
+    #[test]
+    fn bot03_5e_global_search_doctypes_are_frappes_and_each_apps_follow() {
+        assert!(!NOT_BUILT.contains(&"global_search_doctypes"));
+        let of = |names: &[&str]| {
+            dict(vec![(
+                "Default",
+                H::List(
+                    names
+                        .iter()
+                        .map(|d| dict(vec![("doctype", H::str(d))]))
+                        .collect(),
+                ),
+            )])
+        };
+        let frappe = ("frappe".to_string(), frappe_hooks("16.66.0"));
+        let qa = app(
+            "qa_m5",
+            vec![("global_search_doctypes", of(&["M5 Search Doc"]))],
+        );
+        let find = |merged: &[(HookValue, HookValue)]| {
+            merged
+                .iter()
+                .find(|(k, _)| k.as_str() == Some("global_search_doctypes"))
+                .unwrap()
+                .1
+                .get("Default")
+                .unwrap()
+                .clone()
+        };
+        let H::List(own) = find(&merge(std::slice::from_ref(&frappe)).unwrap()) else {
+            panic!("a list");
+        };
+        assert_eq!(own.len(), 12);
+        assert_eq!(own[0].get("doctype"), Some(&H::str("Contact")));
+        assert_eq!(own[11].get("doctype"), Some(&H::str("Web Form")));
+        let H::List(both) = find(&merge(&[frappe, qa]).unwrap()) else {
+            panic!("a list");
+        };
+        assert_eq!(both.len(), 13);
+        assert_eq!(both[12].get("doctype"), Some(&H::str("M5 Search Doc")));
     }
 
     #[test]

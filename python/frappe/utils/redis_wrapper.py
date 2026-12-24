@@ -275,6 +275,14 @@ class ClientCache:
 		"""frappe:frappe/utils/redis_wrapper.py:622-627: the shared key and the request's copy."""
 		_core.model_client_cache_delete_value(key)
 
+	def delete_keys(self, pattern):
+		"""frappe:frappe/utils/redis_wrapper.py:655-660."""
+		_core.client_cache_delete_keys(pattern)
+
+	def erase_persistent_caches(self, *, doctype=None):
+		"""frappe:frappe/utils/redis_wrapper.py:676-689."""
+		_core.client_cache_erase_persistent_caches(doctype)
+
 	def __getattr__(self, name):
 		if name.startswith("__"):
 			raise AttributeError(name)

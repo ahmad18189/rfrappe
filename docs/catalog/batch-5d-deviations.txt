@@ -39,9 +39,9 @@ Differences:
    the request. A run that starts without them reads User, System Settings, Notification Settings or Module Def on
    one side where the other has a copy. Statements only: "qa5d GR16", "qa5d ST5", "qa5d EX14", "qa5d RV20" and
    "qa5d PR15", each in its cold run, and in the cold pass "qa5d FD15".
-6. Deleting a Report deletes its child tables in the order of the fields; stock takes the order of a set
-   (frappe:frappe/model/delete_doc.py:291-293). The same statements in another order: "b5d save, disable and
-   delete a report", "b5d keys a saved report drops".
+6. Closed in batch 5e: deleting a Report deletes its child tables in the order of stock's set (frappe:frappe/model/
+   delete_doc.py:291-293) and no longer in the order of the fields: "b5d save, disable and delete a report" and "b5d keys
+   a saved report drops" are the same since then.
 7. The cold pass only: the first Error Log of the pass makes stock read the DocTypes, hooks and rules it asks for
    every new document (Flow Trigger, Assignment Rule, User Type, ...) and keep the answers in Redis; RFrappe asks
    for each with one short statement and keeps none (batch-4a-deviations.txt): "qa5d RT3", and "qa5d RT15", where RFrappe
@@ -99,8 +99,8 @@ Found by the reviews of the merged tree (2026-12-24):
    values; the statements differ by 5 (the User document) and by batch-5c-deviations.txt, 6.
 23. Not built, NotImplementedError: File's permission_query_conditions (frappe:frappe/core/doctype/file/file.py:1169), so a File
    column in a report and get_data_for_custom_field("File", ...) are refused; the standard report "ToDo" is one of 2.
-24. With an empty DocType frappe.desk.form.linked_with.get and get_linked_doctypes answer {}; stock raises an error (TypeError in
-   get_linked_doctypes).
+24. With an empty DocType frappe.desk.form.linked_with.get_linked_doctypes answers {} where stock raises TypeError. linked_with.get
+   answers {} only as Administrator; as m5-clerk it raises DoesNotExistError where stock raises AttributeError.
 The security check, made on the tree before 22, compared answers user by user: 6,997 reports, 6,884 the same; 5,721 answers for files,
 5,583 the same; 4,048 requests by document and user, 3,771 with the same status; 9,860 unusual values, 9,846 with the same status; 434
 stored reports, 432 with the same status. No answer of RFrappe gave more than stock's, but for the five of 24 and what

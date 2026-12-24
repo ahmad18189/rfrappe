@@ -43,6 +43,9 @@ controllers; tools/db_diff_worker.py is_test_code, TestFaults).
 SETUP entries run as statements (exec); the case body's value is its last statement's, if that
 is an expression, else None.
 
+The output shows `<key>` in place of an API key, an API secret, a reset key or a password (a User's save writes them
+all); the comparison is made on the values themselves, and the records in --out hold them.
+
 Exit status 1 on any difference, or on any NotImplementedError RFrappe raised where stock did not.
 """
 
@@ -57,6 +60,45 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WORKER = os.path.join(HERE, "db_diff_worker.py")
 SAVEPOINT = re.compile(r"\b(savepoint|release savepoint|rollback to savepoint) [a-z]{10}\b")
 MARK = re.compile(r"^select 'db-diff-case:([0-9]+)(:end)?'$")
+# What is never printed: the values of these columns and keys, on both sides alike. They are compared as they are.
+_KEYS = "api_key|api_secret|reset_password_key|new_password|password"
+_SQL = re.compile(rf"(`?\b(?:{_KEYS})`?\s*(?:=|!=|<>|<=>|like)\s*)'(?:[^'\\]|\\.|'')+'", re.I)
+_HIDDEN = (
+	(_SQL, r"\1'<key>'"),
+	(re.compile(rf'(\["str", "(?:{_KEYS})"\], \["str", ")(?:[^"\\]|\\.)+(?=")'), r"\1<key>"),  # a typed value
+	(re.compile(rf'(\\*"(?:{_KEYS})\\*": ?\\*")[^"\\]+'), r"\1<key>"),  # JSON, in a text too
+)
+_INSERT = re.compile(r"(\s*(?:insert|replace)\b[^(]*\()([^)]*)(\)\s*values\s*)(.*)", re.I | re.S)
+_SQL_VALUE = re.compile(r"'(?:[^'\\]|\\.|'')*'|[(),]|[^'(),]+")
+
+
+def printed(value, length):
+	"""`value` as the output shows it: JSON, without the keys and passwords in it, cut to `length`."""
+	if isinstance(value, list):
+		value = [without_keys(v) if isinstance(v, str) else v for v in value]
+	text = json.dumps(value, ensure_ascii=False)
+	for pattern, shown in _HIDDEN:
+		text = pattern.sub(shown, text)
+	return text[:length]
+
+
+def without_keys(statement):
+	"""One SQL statement. An INSERT names its columns and then the values, by position."""
+	statement = _SQL.sub(r"\1'<key>'", statement)
+	m = _INSERT.match(statement)
+	hidden = {i for i, c in enumerate(m[2].split(",")) if re.fullmatch(_KEYS, c.strip(" `\n\t"))} if m else None
+	if not hidden:
+		return statement
+	column, parts = 0, []
+	for token in _SQL_VALUE.findall(m[4]):
+		if token == "(":
+			column = 0
+		elif token == ",":
+			column += 1
+		elif column in hidden and len(token) > 2 and token.startswith("'"):
+			token = "'<key>'"
+		parts.append(token)
+	return m[1] + m[2] + m[3] + "".join(parts)
 
 
 def root_connection():
@@ -312,11 +354,11 @@ def run_pass(root, a, out, cold):
 				lines.append(f"    harness error {h}")
 			for key in ("walk", "get_sql", "result", "error", "messages"):
 				if s.get(key) != r.get(key):
-					lines.append(f"    {key} stock:   {json.dumps(s.get(key), ensure_ascii=False)[:1500]}")
-					lines.append(f"    {key} rfrappe: {json.dumps(r.get(key), ensure_ascii=False)[:1500]}")
+					lines.append(f"    {key} stock:   {printed(s.get(key), 1500)}")
+					lines.append(f"    {key} rfrappe: {printed(r.get(key), 1500)}")
 			if s["statements"] != r["statements"]:
-				lines.append(f"    statements stock:   {json.dumps(s['statements'], ensure_ascii=False)[:3000]}")
-				lines.append(f"    statements rfrappe: {json.dumps(r['statements'], ensure_ascii=False)[:3000]}")
+				lines.append(f"    statements stock:   {printed(s['statements'], 3000)}")
+				lines.append(f"    statements rfrappe: {printed(r['statements'], 3000)}")
 			if r.get("traceback"):
 				lines.append("    " + r["traceback"].strip().splitlines()[-1])
 		else:

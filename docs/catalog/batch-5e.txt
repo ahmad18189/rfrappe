@@ -1,0 +1,57 @@
+BOT-03 batch 5e (desk: what the apps' own setup calls of Frappe's, get_events, Kanban Board): the names resolved, with
+stock's source, RFrappe's home and how each was compared. Pair C only (SRS p.3): stock Frappe 16.66.0 on m5a.localhost,
+RFrappe on m5b.localhost, bench /benches/m5/b, fixture tools/m5-fixture. The keys these names share with stock:
+docs/decisions/0005-shared-redis-cache-tier.md, the last amendment. What differs and what is not built:
+batch-5e-deviations.txt.
+
+Compared by: desk5e = tools/db-diff --corpus desk5e_corpus (tools/desk5e_corpus.py with tools/desk5e_qa_cases.py and
+tools/desk5e_qa_prelude.py): 128 cases of QA (internal QA list internal/qa5e-cases.md in Rbench, labels "qa5e "), 11 of
+them run again warm ("[warm]"), and the builder's ("b5e "), 233 in all, in a cold and a warm pass, as Administrator,
+m5-clerk, m5-clerk2, m5-other, m5-web and Guest; typed values, exception class and args, message log, new Error Logs,
+events of the documents, Redis state, RQ jobs with their payload, realtime messages, and every statement by full text
+(cases that write or that start without a user's records: writes, locking reads and transaction control). For
+`make_records` the records are the shapes the apps pass (erpnext:erpnext/setup/setup_wizard/operations/
+install_fixtures.py:26-506, erpnext:erpnext/setup/doctype/company/company.py:547-633, hrms:hrms/setup.py:598-667),
+with DocTypes of the fixture where the app's own is not installed.
+cross = tools/form-cross --cases desk5e_cross_cases (tools/desk5e_cross_cases.py): 31 cases, stock and RFrappe
+processes on one site and one Redis: one side fills a key, the other clears it, in both directions; records and a
+board one side makes and the other reads, changes and deletes; defaults. The expected values are stock's: with stock
+in both places all 31 pass.
+walk = tools/bot03-walk resolves it. Stock lines are frappe:frappe/<path>:<line> at the pinned commit (baseline.json).
+A name is counted only through cases that are the same. Over HTTP the functions that stock does not whitelist answer 403 as
+stock's: desk5e "b5e functions that are not whitelisted", twelve names as three users.
+
+Imports (8 resolved, 7 counted: make_records is not; tools/bot03-walk imports 632 -> 645 of 805):
+
+name | stock | RFrappe | compared
+frappe.desk.page.setup_wizard.install_fixtures._ | desk/page/setup_wizard/install_fixtures.py:11 | python/frappe/desk/page/setup_wizard/install_fixtures.py | desk5e "qa5e FX1", "qa5e FX2", "b5e fixtures' _"
+frappe.desk.page.setup_wizard.install_fixtures.update_genders | install_fixtures.py:25 | crates/frappe-py/src/setup_wizard.rs setup_insert_names | desk5e "qa5e GN*", "qa5e SL2", "b5e fixtures *"; cross "b5e X9"
+frappe.desk.page.setup_wizard.install_fixtures.update_salutations | install_fixtures.py:40 | setup_wizard.rs setup_insert_names | desk5e "qa5e SL1", "qa5e SL2", "b5e fixtures *"
+frappe.desk.page.setup_wizard.setup_wizard.make_records | setup_wizard.py:692 | setup_wizard.rs setup_new_record, setup_insert_record, setup_insert_failed; setup_records.rs (the controllers of Address Template, Email Template, UTM Source) | desk5e "qa5e MR*", "b5e records *"; cross "b5e X9". Resolved, not counted: hrms:hrms/setup.py:595-598 passes an Email Account record, whose controller is not built, and make_records raises there. The Email Account controller closes it
+frappe.desk.page.setup_wizard.setup_wizard.add_all_roles_to | setup_wizard.py:538 | setup_wizard.rs setup_add_all_roles_to; user_doc.rs (the User controller's save and append_roles) | desk5e "qa5e RL1", "qa5e RL6", "qa5e RL8", "qa5e RL12", "b5e roles *", "b5e User *"; cross "b5e X7". For Administrator, whom the apps name; another user raises (deviations, 1)
+frappe.desk.doctype.global_search_settings.global_search_settings.update_global_search_doctypes | desk/doctype/global_search_settings/global_search_settings.py:62 | setup_wizard.rs global_search_update_doctypes, global_search_settings_validate | desk5e "qa5e GS*", "b5e search *"; cross "qa5e X1", "qa5e X2"
+frappe.desk.doctype.kanban_board.kanban_board.quick_kanban_board | desk/doctype/kanban_board/kanban_board.py:685 (whitelisted; not routed over HTTP yet) | crates/frappe-py/src/kanban_board.rs, doctype_cache.rs | desk5e "qa5e QK*", "b5e board *", "b5e clear_cache *"; cross "qa5e X5", "b5e X10"
+frappe.desk.doctype.sidebar.convert_fixtures.export_path | desk/doctype/sidebar/convert_fixtures.py:156 | python/frappe/desk/doctype/sidebar/convert_fixtures.py | desk5e "qa5e EP1"-"EP4", "b5e export_path"
+
+Counted before (batch 5a), now with the cases that were missing:
+frappe.desk.doctype.event.event.get_events | desk/doctype/event/event.py:342 | desk_event.rs event_get_events | desk5e "qa5e GE*", "b5e events *". Event's two permission handlers (event.py:286-308) are also functions of the module now: "qa5e EH1"-"EH5"
+
+Built on the way, and compared through the names above or by cases of their own:
+frappe.clear_cache(doctype=) and frappe.cache_manager.clear_doctype_cache, clear_controller_cache, reset_metadata_version
+(cache_manager.py:132-212, 297-346; doctype_cache.rs), frappe.model.utils.user_settings.clear_user_settings_cache
+(user_settings.py:46), frappe.defaults.set_default, add_default, clear_default (defaults.py:153-279; defaults.rs): desk5e "b5e
+clear_cache *", "b5e defaults *"; cross "b5e X1"-"X8".
+The controllers Gender, Salutation, Print Heading, UTM Source, Address Template, Email Template (insert and save), Global Search
+Settings, Global Search DocType, Kanban Board with its three child tables, Event Participants; a save of Administrator or Guest with
+User's own methods; the Password fields of any save (document.py:3486-3506: "b5e a password field *"); Notification Settings'
+toggle_notifications (notification_settings.py:132).
+Loadable, so that a User or an Event can be read, and refusing to be saved: Event, User Type, Language, Module Profile.
+The packages of Frappe's modules that had none (automation, build, custom, data, flow, studio, system, users): empty, for
+frappe.get_module_path.
+
+The walk also resolves, and nothing of it is counted: frappe.defaults with set_default and clear_default (built and
+compared above; the rest of the module is not built), EmailTemplate (rendering is not built) and setup_complete (it raises).
+
+Outside this batch: frappe.desk.page.setup_wizard.setup_wizard.setup_complete and
+frappe.desk.doctype.sidebar.sidebar.resolve_sidebar (stock's sidebar.py alone has 2,680 lines, with Custom Sidebar, Workspace and Module
+Onboarding behind it) raise NotImplementedError.

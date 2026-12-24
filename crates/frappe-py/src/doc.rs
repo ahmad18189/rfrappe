@@ -600,7 +600,7 @@ fn frappe_handler_check(
     ) -> PyResult<bool> {
         Ok(match check {
             Check::Rows(q) => ctx.any_row(q, doctype, method)?,
-            Check::AttachFields => !ctx.meta(doctype)?.meta.attach_fields().is_empty(),
+            Check::AttachFields => attaches_files(ctx, doc, doctype)?,
             Check::ControllerAttr(attr) => doc.0.hasattr(*attr)?,
             // Built (rust:notifications), run above before any check.
             Check::NotificationConfig => false,
@@ -625,6 +625,26 @@ fn frappe_handler_check(
         ));
     }
     Ok(())
+}
+
+/// Whether `attach_files_to_document` would act (core/doctype/file/utils.py:346-356): an Attach field whose
+/// value this save changed is the address of a file. Finding or making the File is not built.
+fn attaches_files(ctx: &Ctx<'_>, doc: &Doc<'_>, doctype: &str) -> PyResult<bool> {
+    let meta = ctx.meta(doctype)?;
+    for df in meta.meta.attach_fields() {
+        let value = doc.val(&df.fieldname)?;
+        let is_file = ["/files", "/private/files", "http://", "https://"]
+            .iter()
+            .any(|start| value.cstr().starts_with(start));
+        if is_file
+            && doc
+                .call1("has_value_changed", (&df.fieldname,))?
+                .is_truthy()?
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn arg<'py>(
@@ -942,19 +962,7 @@ fn kernel<'py>(
             Ok(none(py))
         }
         "_sanitize_content" => unit(sanitize_content(&ctx, &doc, a(0, "action")?)),
-        "_save_passwords" => {
-            if doc
-                .flag_value("ignore_save_passwords")?
-                .is(pybool(py, true))
-            {
-                return Ok(none(py));
-            }
-            let meta = doc_meta(&ctx, &doc)?;
-            if !meta.meta.fields_of_type("Password").is_empty() {
-                return Err(ctx.not_built("Password fields (__Auth)", &meta.meta.name));
-            }
-            Ok(none(py))
-        }
+        "_save_passwords" => unit(save_passwords(&ctx, &doc)),
         "validate_workflow" | "set_workflow_state_on_cancel" => {
             if name == "validate_workflow" && ctx.flag("in_install")?.eq("frappe")? {
                 return Ok(none(py));
@@ -2003,13 +2011,17 @@ fn validate_links(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
     };
     if invalid.is_truthy()? {
         return Err(ctx.throw(
-            &format!("Could not find {}", join(&invalid)?),
+            &said(py, "Could not find {0}", &join(&invalid)?)?,
             "LinkValidationError",
         ));
     }
     if cancelled.is_truthy()? {
         return Err(ctx.throw(
-            &format!("Cannot link cancelled document: {}", join(&cancelled)?),
+            &said(
+                py,
+                "Cannot link cancelled document: {0}",
+                &join(&cancelled)?,
+            )?,
             "CancelledLinkError",
         ));
     }
@@ -2535,6 +2547,36 @@ fn update_single(ctx: &Ctx<'_>, doc: &Doc<'_>, d: &Bound<'_, PyAny>) -> PyResult
     Ok(())
 }
 
+/// `_save_passwords` (document.py:3486-3506): a Password field's value goes to `__Auth`, the row keeps
+/// asterisks; an empty one takes its entry away (BOT-03 batch 5e).
+fn save_passwords(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
+    const PASSWORD: &str = "frappe.utils.password";
+    let py = ctx.py;
+    let ignored = doc.flag_value("ignore_save_passwords")?;
+    if ignored.is(pybool(py, true)) {
+        return Ok(());
+    }
+    let some_ignored = ignored.is_truthy()?;
+    let meta = doc_meta(ctx, doc)?;
+    for df in meta.meta.fields_of_type("Password") {
+        let fieldname = df.fieldname.as_str();
+        if some_ignored && ignored.contains(fieldname)? {
+            continue;
+        }
+        let password = doc.get(fieldname)?;
+        let of = (doc.0.getattr("doctype")?, doc.0.getattr("name")?);
+        if !password.is_truthy()? {
+            crate::desk_assign::mattr(py, PASSWORD, "remove_encrypted_password")?
+                .call1((of.0, of.1, fieldname))?;
+        } else if !doc.call1("is_dummy_password", (&password,))?.is_truthy()? {
+            crate::desk_assign::mattr(py, PASSWORD, "set_encrypted_password")?
+                .call1((of.0, of.1, &password, fieldname))?;
+            doc.call1("set", (fieldname, "*".repeat(password.len()?)))?;
+        }
+    }
+    Ok(())
+}
+
 /// `_validate_length` (:3332-3365).
 fn validate_length(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
     let py = ctx.py;
@@ -2736,10 +2778,8 @@ fn db_insert(ctx: &Ctx<'_>, doc: &Doc<'_>, ignore_if_duplicate: bool) -> PyResul
                         bold(&doc.name()?.str()?.to_string())
                     );
                     ctx.frappe.getattr("msgprint")?.call((text,), Some(&kw))?;
-                    return Err(ctx.exc(
-                        "DuplicateEntryError",
-                        (meta.meta.name.as_str(), doc.name()?, e.value(py)),
-                    ));
+                    let args = (meta.meta.name.as_str(), doc.name()?, e.value(py));
+                    return Err(raised_while(py, ctx.exc("DuplicateEntryError", args), &e)?);
                 }
             } else if duplicate && msg.contains("Duplicate") {
                 return Err(unique_validation_error(ctx, doc, &meta.meta, e));
@@ -2750,6 +2790,18 @@ fn db_insert(ctx: &Ctx<'_>, doc: &Doc<'_>, ignore_if_duplicate: bool) -> PyResul
     }
     doc.dict()?.set_item("__islocal", false)?;
     Ok(())
+}
+
+/// `_(msg).format(value)`.
+fn said(py: Python<'_>, msg: &str, value: &str) -> PyResult<String> {
+    let text = crate::desk_assign::tr(py, msg)?.call_method1("format", (value,))?;
+    Ok(text.str()?.to_string())
+}
+
+/// `new` as raised in the `except` block of `old`, which a traceback shows before it.
+fn raised_while(py: Python<'_>, new: PyErr, old: &PyErr) -> PyResult<PyErr> {
+    new.value(py).setattr("__context__", old.value(py))?;
+    Ok(new)
 }
 
 /// `show_unique_validation_message` (:2981-2997).
@@ -2779,11 +2831,9 @@ fn unique_validation_error(ctx: &Ctx<'_>, doc: &Doc<'_>, meta: &DocMeta, e: PyEr
             .field(&fieldname)
             .and_then(|f| f.label.clone())
             .unwrap_or(fieldname);
-        ctx.msgprint(&format!("{label} must be unique"))?;
-        Ok(ctx.exc(
-            "UniqueValidationError",
-            (meta.name.as_str(), doc.name()?, e.value(py)),
-        ))
+        ctx.msgprint(&said(py, "{0} must be unique", &label)?)?;
+        let args = (meta.name.as_str(), doc.name()?, e.value(py));
+        raised_while(py, ctx.exc("UniqueValidationError", args), &e)
     };
     match build() {
         Ok(err) => err,

@@ -936,6 +936,35 @@ fn clear_caches_of(py: Python<'_>) -> PyResult<()> {
     Ok(())
 }
 
+/// The DocTypes of the site whose metadata this process keeps, for this transaction or longer.
+pub(crate) fn kept_metas(py: Python<'_>) -> PyResult<Vec<String>> {
+    let ctx = Ctx::new(py)?;
+    let mut names: Vec<String> = lock(&META)
+        .keys()
+        .filter(|(site, _)| *site == ctx.site)
+        .map(|(_, doctype)| doctype.clone())
+        .collect();
+    let unkept: Vec<String> = ctx
+        .db()?
+        .get()
+        .meta_txn(|t| t.unkept.keys().cloned().collect());
+    names.extend(unkept);
+    Ok(names)
+}
+
+/// Drop the kept metadata of `doctypes`: the part of `frappe.clear_cache(doctype=...)` that stock's
+/// deleted `doctype_meta` keys are, for this process.
+pub(crate) fn forget_metas(py: Python<'_>, doctypes: &[String]) -> PyResult<()> {
+    let ctx = Ctx::new(py)?;
+    let db = ctx.db()?;
+    for doctype in doctypes {
+        let kept = lock(&META).remove(&(ctx.site.clone(), doctype.clone()));
+        let unkept = db.get().meta_txn(|t| t.unkept.remove(doctype));
+        drop((kept, unkept));
+    }
+    Ok(())
+}
+
 pub(crate) use crate::permissions::check_doctype_permission;
 
 /// `frappe.permissions.has_permission` (frappe:frappe/permissions.py:80-226), built in

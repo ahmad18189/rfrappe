@@ -1,0 +1,18 @@
+BOT-03 batch 5e, merged onto batches 5d, 5c, 1b and 1c.
+Tree 779ff230b2ae67e75d97228897c853d4be6ca041, 2026-12-24, counted run, 16:53 to 16:53 UTC; x86-64 under WSL2, debug build.
+Ran on Bench 5. The run was split: Bench 3 desk5c, desk5d, form-cross-5e, form-cross-5e-stock, report-cross-rf; Bench 5 db, docs, docs4b; Bench 6 desk5a, desk5b, utils1b, utils1c, utils1c_files, utils1c_writes, walk; Bench 7 desk5e, p3-serve; Bench 8 deep-values, deep-values-release, desk5d_prepared, form-cross, p3-serve-release, prepared-cross; Bench 10 cache-0005, cargo, cross1b, cross1b-control, m5-lifecycle, meta-invalidation, proto-test, query-diff, recursion-check, report-cross-both, report-timer, utils-diff.
+After the counted run two comments of the code changed, texts, one case of desk5e and what tools/db-diff prints: the final code was built, linted and tested again (cargo.txt, proto-test.txt).
+
+== cold pass
+stock:   /benches/upd/b/apps/frappe/frappe
+rfrappe: /benches/5e/snap/src/python/frappe
+
+total: 182 cases, 182 same, 0 differ (walk 0, value 0, statements 0, harness error 0), 0 NotImplementedError; statements in the cases that are the same: 170; in all cases: stock 170, rfrappe 170
+== warm pass
+stock:   /benches/upd/b/apps/frappe/frappe
+rfrappe: /benches/5e/snap/src/python/frappe
+
+total: 182 cases, 182 same, 0 differ (walk 0, value 0, statements 0, harness error 0), 0 NotImplementedError; statements in the cases that are the same: 164; in all cases: stock 164, rfrappe 164
+
+total over cold+warm: 364 cases, 364 same, 0 differ, 0 NotImplementedError
+db_corpus: exit 0

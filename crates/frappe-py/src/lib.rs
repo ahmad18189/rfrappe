@@ -27,6 +27,7 @@ mod cache_manager;
 mod comment;
 mod context;
 mod db;
+mod defaults;
 mod delete;
 mod desk;
 mod desk_assign;
@@ -40,6 +41,7 @@ mod desk_user;
 mod doc;
 mod doc_db_set;
 mod doc_print;
+mod doctype_cache;
 mod engine;
 mod engine_perm;
 mod fieldlevel;
@@ -52,6 +54,7 @@ mod global_search;
 mod goal;
 mod imports;
 mod jobs;
+mod kanban_board;
 mod links;
 mod mapper;
 mod meta_cache;
@@ -79,6 +82,8 @@ mod safe_exec;
 mod scheduler;
 mod serve;
 mod sessions;
+mod setup_records;
+mod setup_wizard;
 mod shared_value;
 mod site;
 mod stock_attributes;
@@ -87,6 +92,7 @@ mod templates;
 mod trace;
 mod translate;
 mod typing_validations;
+mod user_doc;
 mod user_utils;
 mod utils;
 mod utils_data;
@@ -1419,13 +1425,13 @@ impl Database {
     fn count<'py>(
         &self,
         py: Python<'py>,
-        dt: &str,
+        dt: Bound<'py, PyAny>,
         filters: Option<Bound<'py, PyAny>>,
         debug: bool,
         cache: bool,
         distinct: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
-        engine::count(py, dt, filters, debug, cache, distinct)
+        engine::count(py, &dt, filters, debug, cache, distinct)
     }
 
     /// `delete` (database.py:1500-1515).
@@ -2201,6 +2207,13 @@ fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     // Prepared reports and File insert (batch 5d, second part).
     prepared_report::register(module)?;
     file_doc::register(module)?;
+    // BOT-03 batch 5e
+    defaults::register(module)?;
+    doctype_cache::register(module)?;
+    kanban_board::register(module)?;
+    setup_records::register(module)?;
+    setup_wizard::register(module)?;
+    user_doc::register(module)?;
     let utils = PyModule::new(py, "utils")?;
     utils::register_utils(&utils)?;
     utils_date::register_dates(&utils)?;

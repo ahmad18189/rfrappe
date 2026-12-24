@@ -951,15 +951,18 @@ def clear_last_message():
 
 
 def clear_cache(user=None, doctype=None):
-	"""`frappe.clear_cache` (frappe:frappe/cache_manager.py:297-339), of one user or of everything.
+	"""`frappe.clear_cache` (frappe:frappe/cache_manager.py:297-339), of one user, of one DocType or of
+	everything.
 
 	Everything, in Redis: every key of the site but the `persistent_cache_keys`, the bench's shared keys and a
 	new `metadata_version`, as stock deletes them, so stock workers sharing the Redis see the
 	change (decision 0005). Then RFrappe's own metadata and hook caches, and the `frappe.local` state
-	stock resets. `frappe.controllers` stays, as in stock: only the doctype form, which is not built,
-	clears it (cache_manager.py:202-212)."""
+	stock resets. `frappe.controllers` stays, as in stock: only the doctype form clears it
+	(cache_manager.py:202-212)."""
 	if doctype:
-		raise NotImplementedError("frappe.clear_cache(doctype=) is not implemented in RFrappe yet")
+		# in Rust (`rust:doctype_cache`, BOT-03 batch 5e)
+		_core.cache_clear_cache_of_doctype(doctype)
+		return
 	if user:
 		from frappe.cache_manager import clear_user_cache
 
@@ -1377,6 +1380,7 @@ import frappe.core.doctype.domain_settings.domain_settings  # noqa: E402
 import frappe.core.doctype.permission_type.permission_type  # noqa: E402
 import frappe.core.doctype.system_settings.system_settings  # noqa: E402
 import frappe.database.utils  # noqa: E402
+import frappe.defaults  # noqa: E402
 import frappe.desk.doctype.notification_log.notification_log  # noqa: E402
 import frappe.desk.form.document_follow  # noqa: E402
 import frappe.email  # noqa: E402
@@ -1404,7 +1408,6 @@ _NOT_BUILT = (
 	"_optimizations",
 	"automation_engine",
 	"concurrency_limiter",
-	"defaults",
 	"realtime",
 	"sendmail",
 )

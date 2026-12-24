@@ -3,9 +3,11 @@
 between requests (decision 0007, A, B1 and B2; BOT-03 batch 5c).
 
     tools/form-cross --stock-python P --rfrappe-python P --bench DIR [--site m5b.localhost]
-        [--only TEXT ...] [--out DIR]
+        [--only TEXT ...] [--out DIR] [--cases MODULE]
 
-The cases are QA's (internal/qa5c-cases.md in Rbench, section 1.7, labels `qa5c X`), copied verbatim
+The cases are those of a module beside this tool: form_cross_cases, or the one `--cases` names (batch 5e:
+desk5e_cross_cases). A module with a `STATE` has its tables' checksums compared around every case. The cases
+of form_cross_cases are QA's (internal/qa5c-cases.md in Rbench, section 1.7, labels `qa5c X`), copied verbatim
 into tools/form_cross_cases.py, which also has the builder's (`b5c X`). Each is a list of steps `(worker, code[, option])` with the value every
 step must print. Workers: `S`, `S2` long-lived stock processes, `R`, `R2` long-lived RFrappe processes,
 `s`, `r` a fresh process per step. A step is one request (init, connect, the code, `frappe.destroy()`)
@@ -21,6 +23,7 @@ Run it alone on the bench: it holds transactions open and clears the whole site'
 """
 
 import argparse
+import importlib
 import json
 import os
 import subprocess
@@ -28,7 +31,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import form_cross_cases as C  # noqa: E402
+C = importlib.import_module("form_cross_cases")
 
 WORKER = r"""
 import json, os, sys, traceback
@@ -155,13 +158,16 @@ def main():
 	ap.add_argument("--site", default="m5b.localhost")
 	ap.add_argument("--only", action="append", default=[])
 	ap.add_argument("--out")
+	ap.add_argument("--cases", default="form_cross_cases")
 	args = ap.parse_args()
+	global C
+	C = importlib.import_module(args.cases)
 	cwd = os.path.join(args.bench, "sites")
 	python = {"s": args.stock_python, "r": args.rfrappe_python}
 
 	cases = list(C.CROSS)
-	x9 = next(c for c in cases if c[0].startswith("qa5c X9 "))
-	cases.append((x9[0] + " [S2 in R's place]", [("S2" if w == "R" else w, *rest) for w, *rest in x9[1]], ["RECORD: stock"] * len(x9[2])))
+	for x9 in [c for c in cases if c[0].startswith("qa5c X9 ")]:
+		cases.append((x9[0] + " [S2 in R's place]", [("S2" if w == "R" else w, *rest) for w, *rest in x9[1]], ["RECORD: stock"] * len(x9[2])))
 	cases = [c for c in cases if not args.only or any(t in c[0] for t in args.only)]
 
 	def once(code):
@@ -172,6 +178,7 @@ def main():
 			sys.exit(f"form-cross: {answer['error']}")
 		return answer["v"]
 
+	state = once(C.STATE) if hasattr(C, "STATE") else None
 	queued, trail = once(JOBS.replace("BEFORE", "None")), once(TRAIL.replace("BEFORE", "None"))
 	records, failed = [], 0
 	for label, steps, expected in cases:
@@ -208,6 +215,8 @@ def main():
 			# what stock's own controllers queued (delete_dynamic_links, rebuild_for_doctype)
 			once(JOBS.replace("BEFORE", repr(queued)))
 			once(TRAIL.replace("BEFORE", repr(trail)))
+		if state is not None and (now := once(C.STATE)) != state:
+			bad.append(f"left something behind in {[k for k in state if now[k] != state[k]]}")
 		recorded = [
 			f"step {i + 1} ({steps[i][0]}) {values[i]!r}"
 			for i, want in enumerate(expected[: len(values)])

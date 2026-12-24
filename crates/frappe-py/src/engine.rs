@@ -4389,7 +4389,7 @@ pub(crate) fn exists<'py>(
 /// `count` (database.py:1350-1365).
 pub(crate) fn count<'py>(
     py: Python<'py>,
-    dt: &str,
+    dt: &Bound<'py, PyAny>, // a DocType's name or a query builder's table
     filters: Option<Bound<'py, PyAny>>,
     debug: bool,
     cache: bool,
@@ -4404,7 +4404,7 @@ pub(crate) fn count<'py>(
     if cache && no_filters && slot.contains("COUNT(*)")? {
         return slot.get_item("COUNT(*)");
     }
-    let mut a = Args::new(s(py, dt));
+    let mut a = Args::new(dt.clone());
     a.filters = filters;
     a.fields = Some(
         py.module("frappe.query_builder.functions")?

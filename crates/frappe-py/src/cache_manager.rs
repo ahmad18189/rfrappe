@@ -46,7 +46,7 @@ const ROUTING: [&str; 4] = [
 /// `clear_routing_cache` (frappe:frappe/website/router.py:313-323), which every `clear_cache` ends
 /// with (cache_manager.py:339). RFrappe fills none of these keys yet; stock's workers read them.
 #[pyfunction]
-fn cache_clear_routing_cache(py: Python<'_>) -> PyResult<()> {
+pub(crate) fn cache_clear_routing_cache(py: Python<'_>) -> PyResult<()> {
     let cache = frappe(py)?.getattr("cache")?;
     for prefix in ROUTING {
         cache.call_method1("delete_keys", (prefix,))?;

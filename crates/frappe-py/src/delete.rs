@@ -5,7 +5,7 @@ use crate::imports::Modules;
 use crate::is_db_error;
 use crate::site::Ctx;
 use pyo3::prelude::*;
-use pyo3::types::{PyDict, PyInt, PyString};
+use pyo3::types::{PyDict, PyInt, PySet, PyString};
 
 /// `delete_doc` (delete_doc.py:24-247).
 #[pyfunction]
@@ -298,21 +298,25 @@ fn delete_from_table(
         vec![name.clone()],
     )?;
     let meta = ctx.meta(doctype)?;
-    let mut done: Vec<String> = Vec::new();
+    // A Python set, as stock's (delete_doc.py:279-293): the order of the statements is its order.
+    let children = PySet::empty(ctx.py)?;
     for df in meta.meta.table_fields(false) {
         let child = df.options.clone().unwrap_or_default();
-        if ignore.contains(&child)
-            || done.contains(&child)
-            // frappe.get_meta(d.options).is_virtual == 0 (delete_doc.py:279-281).
-            || ctx.meta(&child)?.meta.is_virtual
-        {
-            continue;
+        // frappe.get_meta(d.options).is_virtual == 0
+        if !ctx.meta(&child)?.meta.is_virtual {
+            children.add(child)?;
         }
+    }
+    let ignored = PySet::new(ctx.py, ignore)?;
+    for child in children
+        .call_method1("difference", (ignored,))?
+        .try_iter()?
+    {
+        let child: String = child?.extract()?;
         ctx.builder_sql(
             &format!("DELETE FROM `tab{child}` WHERE `parenttype`=%s AND `parent`=%s"),
             vec![ctx.s(doctype), name.clone()],
         )?;
-        done.push(child);
     }
     Ok(())
 }

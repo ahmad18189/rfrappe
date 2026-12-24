@@ -1,6 +1,6 @@
 """`frappe.model.utils.user_settings` (frappe:frappe/model/utils/user_settings.py), in Rust
 (`rust:model_utils`), on stock's shared `_user_settings` hash (decision 0005). The whitelisted
-`save`/`get` are thin wrappers, as stock's; `clear_user_settings_cache` is not built."""
+`save`/`get` are thin wrappers, as stock's."""
 
 import json
 
@@ -16,6 +16,11 @@ def get_user_settings(doctype, for_update=False):
 def update_user_settings(doctype, user_settings, for_update=False):
 	"""user_settings.py:30-43."""
 	return _core.user_settings_update(doctype, user_settings, for_update)
+
+
+def clear_user_settings_cache(doctype: str):
+	"""user_settings.py:46-55 (`rust:doctype_cache`, BOT-03 batch 5e)."""
+	_core.user_settings_clear_cache(doctype)
 
 
 def sync_user_settings():

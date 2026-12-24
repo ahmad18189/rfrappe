@@ -1,0 +1,18 @@
+BOT-03 batch 5e, merged onto batches 5d, 5c, 1b and 1c.
+Tree 779ff230b2ae67e75d97228897c853d4be6ca041, 2026-12-24, counted run, 16:48 to 16:49 UTC; x86-64 under WSL2, debug build.
+Ran on Bench 10. The run was split: Bench 3 desk5c, desk5d, form-cross-5e, form-cross-5e-stock, report-cross-rf; Bench 5 db, docs, docs4b; Bench 6 desk5a, desk5b, utils1b, utils1c, utils1c_files, utils1c_writes, walk; Bench 7 desk5e, p3-serve; Bench 8 deep-values, deep-values-release, desk5d_prepared, form-cross, p3-serve-release, prepared-cross; Bench 10 cache-0005, cargo, cross1b, cross1b-control, m5-lifecycle, meta-invalidation, proto-test, query-diff, recursion-check, report-cross-both, report-timer, utils-diff.
+After the counted run two comments of the code changed, texts, one case of desk5e and what tools/db-diff prints: the final code was built, linted and tested again (cargo.txt, proto-test.txt).
+
+before:   SELECT `name` FROM `tabToDo` ORDER BY `creation` DESC
+changed:  SELECT `name` FROM `tabToDo` ORDER BY `idx` ASC
+restored: SELECT `name` FROM `tabToDo` ORDER BY `creation` DESC
+held:     SELECT `name` FROM `tabToDo` ORDER BY `creation` DESC
+committed: SELECT `name` FROM `tabToDo` ORDER BY `idx` DESC
+ok   same request keeps its meta
+ok   next request orders by the new meta
+ok   after the restore, the old meta again
+ok   while stock's transaction is open, the old meta
+ok   after stock's commit, the Property Setter
+ok   after it is deleted, the old meta again
+total: 6 checks, 6 passed, 0 failed
+meta-invalidation: exit 0
