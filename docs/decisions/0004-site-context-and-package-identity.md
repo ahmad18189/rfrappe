@@ -36,7 +36,8 @@ is the `frappe` package identified, given that ERPNext, CRM and HRMS are not mod
      Redis client cache (`:1068-1070`). Only with that cache cold, after a cache clear, does stock
      read them through `connect()` inside `init`, which leaves the context as Administrator until
      the request authenticates. RFrappe never takes that path: it grants nothing stock's usual
-     path does not.
+     path does not. (Since batch 6a the connection is opened only when the site's shared defaults
+     do not hold the installed apps: decision 0005, its last amendment.)
 2. **Python** keeps what the apps touch:
    - `frappe.local` is a `ContextVar` namespace with stock's semantics: any attribute can be set,
      `hasattr` works, `release_local` empties it, and each context and thread has its own

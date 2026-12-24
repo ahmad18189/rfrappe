@@ -403,17 +403,22 @@ def get_installed_apps(*, _ensure_on_bench=False):
 
 
 def _installed_apps_for_module_map():
-	"""The site's installed apps, read through a connection of its own that is closed at once.
+	"""The site's installed apps, from the shared defaults of the site (`defaults::__global`, which a clear of
+	the whole site leaves filled, decision 0005), else read through a connection of its own that is closed at once.
 
 	Stock keeps the installed-app module map in its Redis client cache
 	(frappe:frappe/__init__.py:1068-1070), so a request or job normally finds it there: no
 	query, no `local.db`, and the user stays as it was. Only after the cache is cleared does
 	stock fall back to `get_installed_apps()`, which binds `local.db` through `connect()` and so
-	makes the user Administrator until the request authenticates. RFrappe has no Redis layer yet;
-	it reads the value every time, the warm path's way (decision 0004).
+	makes the user Administrator until the request authenticates. RFrappe keeps to the warm path's
+	way there too (decision 0004).
 	"""
 	if getattr(flags, "in_install_db", True):
 		return []
+	all_apps = get_all_apps()
+	shared = (_core.cache_get_shared("defaults::__global") or {}).get("installed_apps")
+	if isinstance(shared, str):
+		return [app for app in json.loads(shared) if app in all_apps]
 	database = get_db(
 		socket=conf.db_socket,
 		host=conf.db_host,
@@ -430,7 +435,6 @@ def _installed_apps_for_module_map():
 	finally:
 		database.close()
 	installed = json.loads((rows[0][0] if rows else None) or "[]")
-	all_apps = get_all_apps()
 	return [app for app in installed if app in all_apps]
 
 
@@ -646,6 +650,11 @@ def is_table(doctype: str) -> bool:
 
 def get_value(*args, **kwargs):
 	return local.db.get_value(*args, **kwargs)
+
+
+def get_desk_link(doctype, name, show_title_with_name=False, open_in_new_tab=False):
+	"""frappe:frappe/__init__.py:1517-1540 (BOT-03 batch 6a)."""
+	return _core.perm_get_desk_link(doctype, name, show_title_with_name, open_in_new_tab)
 
 
 def _evaluate_app_hooks(app):
@@ -980,6 +989,11 @@ def clear_cache(user=None, doctype=None):
 	local.cache = {}
 	local.valid_columns = {}
 	local.new_doc_templates = {}
+	# Stock's get_hooks loads the hooks again here, over the installed apps, and so fills
+	# `defaults::__global` at once (frappe:frappe/__init__.py:987, 957; cache_manager.py:324). Not through
+	# get_installed_apps: the request's copy of its answer may be there already, as it seldom is in stock.
+	if db and not getattr(flags, "in_install_db", True):
+		db.get_global("installed_apps")
 	for fn in get_hooks("clear_cache"):
 		get_attr(fn)()
 	# frappe:frappe/cache_manager.py:328-329. RFrappe keeps no client_cache local tier

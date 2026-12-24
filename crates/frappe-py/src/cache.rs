@@ -421,6 +421,11 @@ fn site_keys<'py>(py: Python<'py>, prefix: &str) -> PyResult<Vec<Bound<'py, PyAn
     }
 }
 
+/// `client_cache.delete_keys(pattern)` (redis_wrapper.py:655-660) with no local tier.
+pub(crate) fn delete_shared_keys(py: Python<'_>, pattern: &str) -> PyResult<()> {
+    delete_names(py, &site_keys(py, pattern)?)
+}
+
 /// `get_document_cache_key` (frappe:frappe/model/document.py:4058-4059).
 pub(crate) fn document_cache_key(doctype: &str, name: &str) -> String {
     format!("document_cache::{doctype}::{name}")

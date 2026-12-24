@@ -1,0 +1,38 @@
+BOT-03 batch 6a, merged onto batch 5e and the batches before it.
+Tree 74125c155a38170b73384c644ad7b032e2eb00e4, 2026-12-24, counted run, 17:57 to 18:00 UTC; x86-64 under WSL2, debug build.
+Ran on Bench 3. The run was split: Bench 3 desk5c, desk5d, form-cross-5e, form-cross-5e-stock, report-cross-both, report-cross-rf, report-timer; Bench 5 cache-0005, db, desk5b, desk5e, docs, docs4b, meta-invalidation, perm-cross, perm6a; Bench 6 cross1b, cross1b-control, deep-values, desk5a, form-cross, m5-lifecycle, p3-serve, query-diff, utils-diff, utils1b, utils1c, utils1c_files, utils1c_writes; Bench 8 deep-values-release, desk5d_prepared, p3-serve-release, prepared-cross, recursion-check, walk; Bench 9 cargo, maturin, proto-test.
+After it one comment of the code, texts and the order of two calls of tools/p3-serve changed: the final code was built, linted and tested, and p3-serve and deep-values run, again (cargo.txt, proto-test.txt, p3-serve.txt, deep-values.txt).
+
+ok   qa5e X1 the search priorities of one read by the other, stock first
+ok   qa5e X1 the search priorities of one read by the other, RFrappe first
+ok   qa5e X2 a save takes the other's priorities away, stock first
+ok   qa5e X2 a save takes the other's priorities away, RFrappe first
+ok   qa5e X3 the active domains of one read by the other, stock first
+ok   qa5e X3 the active domains of one read by the other, RFrappe first
+ok   qa5e X5 what a new board takes away of the other's keys, stock first
+ok   qa5e X5 what a new board takes away of the other's keys, RFrappe first
+ok   qa5e X6 roles of a user after add_all_roles_to by the other, stock first
+ok   qa5e X6 roles of a user after add_all_roles_to by the other, RFrappe first
+ok   b5e X1 one DocType cleared after a change, by RFrappe
+ok   b5e X1 one DocType cleared after a change, by stock
+ok   b5e X2 cleared in an open transaction, then committed, by RFrappe   recorded: step 3 (S) 'B5E'
+ok   b5e X2 cleared in an open transaction, then committed, by stock   recorded: step 3 (R) 'B5E'
+ok   b5e X3 cleared in an open transaction, then rolled back, by RFrappe
+ok   b5e X3 cleared in an open transaction, then rolled back, by stock
+ok   b5e X4 the parent of a cleared child table, by RFrappe
+ok   b5e X4 the parent of a cleared child table, by stock
+ok   b5e X5 every key of a DocType and of the site, stock first
+ok   b5e X5 every key of a DocType and of the site, RFrappe first
+ok   b5e X6 the controllers a stock process remembers
+ok   b5e X7 Administrator's caches after add_all_roles_to by the other, stock first
+ok   b5e X7 Administrator's caches after add_all_roles_to by the other, RFrappe first
+ok   b5e X8 a default set and cleared by the other, stock first
+ok   b5e X8 a default set and cleared by the other, RFrappe first
+ok   b5e X9 records of make_records read, changed and deleted by the other, stock first
+ok   b5e X9 records of make_records read, changed and deleted by the other, RFrappe first
+ok   b5e X10 a board made by the other, stock first
+ok   b5e X10 a board made by the other, RFrappe first
+ok   b5e X11 the save of a user with a Contact, whole or not at all, stock first
+ok   b5e X11 the save of a user with a Contact, whole or not at all, RFrappe first
+31/31 cases pass
+form-cross-5e-stock: exit 0

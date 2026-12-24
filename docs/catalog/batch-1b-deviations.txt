@@ -33,8 +33,7 @@ Not built inside the resolved names; each raises NotImplementedError naming what
    site_config.json (frappe:frappe/utils/password.py:246-248); frappe.installer.update_site_config is
    not built. A key another process wrote is found. SQLite and PostgreSQL forms of the password
    statements; a Redis Sentinel cache or queue; use_rq_auth and RQ_ADMIN_PASWORD; workers' JSON log;
-   xlsxutils.build_xlsx_response (:690-693); frappe.clear_cache(doctype=); clear_user_cache and
-   clear_defaults_cache for every user; Dashboard Chart's and File's save paths (both controllers load
+   xlsxutils.build_xlsx_response (:690-693); clear_user_cache for every user; Dashboard Chart's and File's save paths (both controllers load
    only); the Global Search Settings controller (its validate drops the shared `global_search` hash,
    frappe:frappe/desk/doctype/global_search_settings/global_search_settings.py:45); the job that fills
    __global_search.
@@ -70,7 +69,8 @@ Differences:
    goal results permissions" and "b1b FrappeWorker as erpnext's test uses it"; the values, the locking reads and every other statement are the same.
 11. A document whose controller is not built cannot be loaded: over HTTP "q1b-goal-doc-refused" (a Role,
    frappe:frappe/core/doctype/role/role.py) is 500 where stock answers 403. The same refusal of a
-   document RFrappe has the controller of is the same ("b1b-goal-doc-refused").
+   document RFrappe has the controller of is the same ("b1b-goal-doc-refused"). (A Role can be read since
+   batch 6a: the same.)
 12. Over HTTP, a call whose stock answer is a 5xx: "q1b-goal-missing-args" and "q1b-search-no-text" (a
    TypeError for the missing argument), "q1b-goal-list-text-filters" (a TypeError at frappe:frappe/utils/
    goal.py:101) and "q1b-goal-missing-doctype" (ImportError, frappe:frappe/model/document.py:356-362 with

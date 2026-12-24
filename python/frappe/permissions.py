@@ -1,9 +1,9 @@
 """frappe:frappe/permissions.py: the permission decisions are Rust's (ARC-01, BOT-03 batch 3).
 
 Every function body is one call into `frappe._core`; app `has_permission` hooks are called from
-Rust as stock calls them. The writers (add_permission, reset_perms, update_permission_property,
-add_user_permission, ...) are not built and not defined, so a caller fails with AttributeError and
-tools/bot03-walk keeps them unresolved. get_doctypes_with_read is Rust's (batch 5a).
+Rust as stock calls them. The three writers of User Permissions are built (batch 6a); those of a DocType's
+own rules (add_permission, reset_perms, update_permission_property, setup_custom_perms, copy_perms) are not
+built and not defined, so a caller fails with AttributeError and tools/bot03-walk keeps them unresolved. get_doctypes_with_read is Rust's (batch 5a).
 """
 
 import frappe
@@ -118,6 +118,29 @@ def get_perms_for(roles, perm_doctype="DocPerm", filters=None):
 def get_doctypes_with_custom_docperms():
 	"""frappe:frappe/permissions.py:601-605."""
 	return _core.perm_get_doctypes_with_custom_docperms()
+
+
+def add_user_permission(
+	doctype,
+	name,
+	user,
+	ignore_permissions=False,
+	applicable_for=None,
+	is_default=0,
+	hide_descendants=0,
+):
+	"""frappe:frappe/permissions.py:608-633 (BOT-03 batch 6a)."""
+	_core.perm_add_user_permission(doctype, name, user, ignore_permissions, applicable_for, is_default, hide_descendants)
+
+
+def remove_user_permission(doctype, name, user, ignore_permissions=False):
+	"""frappe:frappe/permissions.py:636-642 (BOT-03 batch 6a)."""
+	_core.perm_remove_user_permission(doctype, name, user, ignore_permissions)
+
+
+def clear_user_permissions_for_doctype(doctype, user=None):
+	"""frappe:frappe/permissions.py:645-651 (BOT-03 batch 6a)."""
+	_core.perm_clear_user_permissions_for_doctype(doctype, user)
 
 
 def get_doc_name(doc):

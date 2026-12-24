@@ -84,6 +84,7 @@ mod serve;
 mod sessions;
 mod setup_records;
 mod setup_wizard;
+mod share;
 mod shared_value;
 mod site;
 mod stock_attributes;
@@ -93,6 +94,7 @@ mod trace;
 mod translate;
 mod typing_validations;
 mod user_doc;
+mod user_permission;
 mod user_utils;
 mod utils;
 mod utils_data;
@@ -1818,6 +1820,45 @@ impl Database {
         db::get_default(py, &key, parent)
     }
 
+    /// `set_global(key, val, user="__global")` (database.py:1153-1155).
+    #[pyo3(signature = (key, val, user=None))]
+    fn set_global<'py>(
+        slf: &Bound<'py, Self>,
+        key: Bound<'py, PyAny>,
+        val: Bound<'py, PyAny>,
+        user: Option<Bound<'py, PyAny>>,
+    ) -> PyResult<()> {
+        let user = user.unwrap_or_else(|| utils::s(slf.py(), "__global"));
+        slf.call_method1("set_default", (key, val, user))?;
+        Ok(())
+    }
+
+    /// `set_default(key, val, parent="__default", parenttype=None)` (database.py:1166-1169).
+    #[staticmethod]
+    #[pyo3(signature = (key, val, parent=defaults::Parent::Default, parenttype=None))]
+    fn set_default<'py>(
+        py: Python<'py>,
+        key: Bound<'py, PyAny>,
+        val: Bound<'py, PyAny>,
+        parent: defaults::Parent<'py>,
+        parenttype: Option<Bound<'py, PyAny>>,
+    ) -> PyResult<()> {
+        defaults::through_db(py, "set_default", key, val, parent, parenttype)
+    }
+
+    /// `add_default(key, val, parent="__default", parenttype=None)` (database.py:1171-1174).
+    #[staticmethod]
+    #[pyo3(signature = (key, val, parent=defaults::Parent::Default, parenttype=None))]
+    fn add_default<'py>(
+        py: Python<'py>,
+        key: Bound<'py, PyAny>,
+        val: Bound<'py, PyAny>,
+        parent: defaults::Parent<'py>,
+        parenttype: Option<Bound<'py, PyAny>>,
+    ) -> PyResult<()> {
+        defaults::through_db(py, "add_default", key, val, parent, parenttype)
+    }
+
     /// `get_global(key, user="__global")` (database.py:1157-1159).
     #[pyo3(signature = (key, user="__global"))]
     fn get_global<'py>(
@@ -2203,6 +2244,8 @@ fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     report_doc::register(module)?;
     doc_db_set::register(module)?;
     permission_log::register(module)?;
+    share::register(module)?;
+    user_permission::register(module)?;
     report_export::register(module)?;
     // Prepared reports and File insert (batch 5d, second part).
     prepared_report::register(module)?;

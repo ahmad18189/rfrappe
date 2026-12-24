@@ -40,10 +40,10 @@ Rust Bench CLI, on 2026-12-19, with its history.
 - Installing ERPNext, CRM and HRMS on a Rust-built site.
 - For G1:
   - **BOT-03 fails.** Every DocType the apps link to is there. Of the 805 framework names
-    ERPNext, CRM and HRMS import, 628 are built and compared and 177 are still missing (784 at M4);
+    ERPNext, CRM and HRMS import, 649 are built and compared and 156 are still missing (784 at M4);
     of the 65 routes they call, 25 are and 40 are missing (`tools/bot03-walk`; first run in
-    [evidence/m4](../evidence/m4/README.md), step 21). The walk itself resolves 645 names and 26
-    routes: 17 names and 1 route exist but are not counted, because their main use or one that an app
+    [evidence/m4](../evidence/m4/README.md), step 21). The walk itself resolves 663 names and 26
+    routes: 14 names and 1 route exist but are not counted, because their main use or one that an app
     makes of them is not built, or because they belong to a later batch.
     It is being built area by area, each batch compared call by call with stock (SQL text and
     parameters, typed results, full database log):
@@ -259,6 +259,28 @@ Rust Bench CLI, on 2026-12-19, with its history.
       not regress: two cases of 5d and one of 1b became the same, one other of 1b differs by a
       statement ([deviations](catalog/batch-5e-deviations.txt), 12). In the release run of
       `tools/deep-values` stock's process reached the limit of 8 GB in one case more, as in 5d.
+    - Batch 6a, core: defaults, sharing and user permissions. Built: `frappe.defaults` whole and
+      `frappe.db.set_default`; `frappe.share.add`, `remove` and `get_users`; `clear_doctype_map`; the users
+      of a role; `add_user_permission`, `remove_user_permission`, `clear_user_permissions_for_doctype` and
+      `add_user_permissions` with User Permission's controller and its message to the browser;
+      `frappe.get_desk_link` ([decision 0005](decisions/0005-shared-redis-cache-tier.md), its batch 6a
+      amendment). 21 import names are counted: `tools/db-diff --corpus perm6a_corpus`, 280 of 284 the same
+      over a cold and a warm pass (142 cases), as Administrator, a System Manager, a clerk, a website user
+      and Guest; stock and RFrappe on one site and one Redis, one writing and the other reading:
+      `tools/perm-cross`, 30 of 30; over HTTP 70 of the 73 calls "q6a-*" of `tools/p3-serve` (the other
+      three answer 500) ([batch-6a.txt](catalog/batch-6a.txt),
+      [deviations](catalog/batch-6a-deviations.txt), [evidence](../evidence/bot03-6a/)). Pair C only. Not
+      built: changing a DocType's permissions (`add_permission`, `update_permission_property`,
+      `setup_custom_perms`, `reset_perms`: a later batch), `frappe.share.set_permission`, sharing a chat,
+      saving a Role, the list page of User Permission. Not compared over HTTP: a System Manager who is not
+      Administrator.
+    - 6a was compared in one run on the tree merged with 5e and the batches before it
+      ([evidence/bot03-6a](../evidence/bot03-6a/)), on x86-64 under WSL2, with debug builds;
+      `tools/p3-serve` and `tools/deep-values` ran on a release build too. The earlier batches did not
+      regress: two cases of 1c (`frappe.db.set_default` in a template and in a script) and two refused
+      calls of `tools/p3-serve` became the same. In one case of `tools/deep-values` ("main as_json deep")
+      stock's process reached the limit of 8 GB in the release run, as in 5e, and both sides' processes
+      in one of two debug runs.
     - Next: what is left of desk (the setup wizard, the sidebars), then the rest of core.
   - Site context (BOT-05) and package identity (ARC-02) are recorded (2026-12-20,
     [decision 0004](decisions/0004-site-context-and-package-identity.md),

@@ -591,6 +591,13 @@ fn frappe_handler_check(
             Some(event),
         );
     }
+    // on_share_removed (frappe:frappe/flow/doctype/flow_session/flow_session.py:456-459) acts for a
+    // chat's share alone; that part is not built and falls through to the refusal below.
+    if handler == "frappe.flow.doctype.flow_session.flow_session.on_share_removed"
+        && !doc.get("share_doctype")?.eq("Flow Session")?
+    {
+        return Ok(());
+    }
     fn holds(
         ctx: &Ctx<'_>,
         doc: &Doc<'_>,

@@ -11,7 +11,8 @@ Not built; each fails visibly:
    get_shared_doctypes, get_share_name, check_share_permission (frappe:frappe/share.py:22-178,
    217-278). They are not defined (AttributeError) and stay unresolved in tools/bot03-walk.
    Saving a User Permission or a Permission Type: their controller hooks raise
-   NotImplementedError.
+   NotImplementedError. (Built since: the readers of frappe.share in 5a, add_docshare in 5b, its add,
+   remove and get_users, the writers of user permissions and User Permission's controller in 6a.)
 2. A Permission Query Server Script for the DocType (frappe:frappe/database/query.py:1792-1797):
    NotImplementedError. RFrappe reads stock's shared server_script_map (decision 0005), and
    builds it with stock's query on a miss.

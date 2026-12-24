@@ -1,0 +1,18 @@
+BOT-03 batch 6a, merged onto batch 5e and the batches before it.
+Tree 74125c155a38170b73384c644ad7b032e2eb00e4, 2026-12-24, counted run, 17:46 to 17:47 UTC; x86-64 under WSL2, debug build.
+Ran on Bench 5. The run was split: Bench 3 desk5c, desk5d, form-cross-5e, form-cross-5e-stock, report-cross-both, report-cross-rf, report-timer; Bench 5 cache-0005, db, desk5b, desk5e, docs, docs4b, meta-invalidation, perm-cross, perm6a; Bench 6 cross1b, cross1b-control, deep-values, desk5a, form-cross, m5-lifecycle, p3-serve, query-diff, utils-diff, utils1b, utils1c, utils1c_files, utils1c_writes; Bench 8 deep-values-release, desk5d_prepared, p3-serve-release, prepared-cross, recursion-check, walk; Bench 9 cargo, maturin, proto-test.
+After it one comment of the code, texts and the order of two calls of tools/p3-serve changed: the final code was built, linted and tested, and p3-serve and deep-values run, again (cargo.txt, proto-test.txt, p3-serve.txt, deep-values.txt).
+
+== cold pass
+stock:   /benches/upd/b/apps/frappe/frappe
+rfrappe: /benches/6a/snap/src/python/frappe
+
+total: 148 cases, 148 same, 0 differ (walk 0, value 0, statements 0, harness error 0), 0 NotImplementedError; statements in the cases that are the same: 436; in all cases: stock 436, rfrappe 436
+== warm pass
+stock:   /benches/upd/b/apps/frappe/frappe
+rfrappe: /benches/6a/snap/src/python/frappe
+
+total: 148 cases, 148 same, 0 differ (walk 0, value 0, statements 0, harness error 0), 0 NotImplementedError; statements in the cases that are the same: 435; in all cases: stock 435, rfrappe 435
+
+total over cold+warm: 296 cases, 296 same, 0 differ, 0 NotImplementedError
+docs_corpus: exit 0

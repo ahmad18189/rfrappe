@@ -571,6 +571,45 @@ def rows5d(cur, db, cache_url, before):
 	}
 
 
+TABLES6A = ("tabDocShare", "tabUser Permission", "tabDefaultValue", "tabComment", "tabPermission Log", "tabDeleted Document", "tabDocument Follow", "tabVersion")
+
+
+def state6a(cur, db):
+	"""Every row of the tables a 6a call can write, whole, by name."""
+	out = {}
+	for table in TABLES6A:
+		cur.execute(f"select * from `{db}`.`{table}`")
+		columns = [d[0] for d in cur.description]
+		out[table] = {r[columns.index("name")]: dict(zip(columns, r, strict=True)) for r in cur.fetchall()}
+	return out
+
+
+def rows6a(cur, db, cache_url, before):
+	"""The rows a 6a call added, changed and took away, by every column but the random names and the times, and the
+	users whose user permissions Redis holds. The rows are then put back, and the shared copies of them dropped."""
+	import redis
+
+	def view(row):
+		return {k: normal5b(str(v)) for k, v in row.items() if k not in ("name", "creation", "modified", "data")}
+
+	out, after, r = {}, state6a(cur, db), redis.from_url(cache_url)
+	for table in TABLES6A:
+		was, now = before[table], after[table]
+		new, gone, changed = [n for n in now if n not in was], [n for n in was if n not in now], [n for n in was if n in now and was[n] != now[n]]
+		for kind, rows_ in (("added", [now[n] for n in new]), ("gone", [was[n] for n in gone]), ("changed", [now[n] for n in changed])):
+			if rows_:
+				out[f"{table[3:]} {kind}"] = sorted((view(x) for x in rows_), key=lambda x: json.dumps(x, sort_keys=True))
+		for n in new + changed:
+			cur.execute(f"delete from `{db}`.`{table}` where name=%s", (n,))
+		for n in gone + changed:
+			row = was[n]
+			cur.execute(f"insert into `{db}`.`{table}` ({', '.join(f'`{c}`' for c in row)}) values ({', '.join(['%s'] * len(row))})", tuple(row.values()))
+	cur.connection.commit()
+	out["user_permissions held"] = sorted(k.decode() for k in r.hkeys(f"{db}|user_permissions"))
+	r.delete(f"{db}|user_permissions")
+	return out
+
+
 def run_time(response):
 	"""An answer of `query_report.run` with the time it took as its type and sign."""
 	message = response["body"].get("message") if isinstance(response.get("body"), dict) else None
@@ -904,6 +943,7 @@ def run_http(side, python, bench, env, root, out, auths, common):
 	steps5c = {c["step"] for c in p3_scenario.CALLS_5C}
 	steps1b = {c["step"] for c in p3_scenario.CALLS_1B}
 	steps5d = {c["step"] for c in p3_scenario.CALLS_5D}
+	steps6a = {c["step"] for c in p3_scenario.CALLS_6A}
 	bench_id = common["bench_id"]
 	import redis as _redis
 
@@ -957,6 +997,9 @@ def run_http(side, python, bench, env, root, out, auths, common):
 			if call["step"] in steps5d:
 				jobs_before = {j for q in QUEUES for j in queue_jobs(common["redis_queue"], bench_id, q)}
 				before5d = {t: state5d(cur, dbs[t], common["redis_cache"]) for t in ("X", "Y")}
+			if call["step"] in steps6a:
+				jobs_before = {j for q in QUEUES for j in queue_jobs(common["redis_queue"], bench_id, q)}
+				before6a = state6a(cur, db)
 			started = time.monotonic()
 			if call.get("kind") == "die":
 				pre_crash |= workers_before
@@ -1070,6 +1113,13 @@ def run_http(side, python, bench, env, root, out, auths, common):
 				entry["rows5d"] = {t: normal(rows5d(cur, dbs[t], common["redis_cache"], before5d[t]), names) for t in ("X", "Y")}
 				entry["realtime"] = normal5b(normal(drain_events(events), names))
 				entry["key_order"] = list(r["body"]["message"]) if isinstance((r.get("body") or {}).get("message"), dict) else None
+				entry["jobs"] = []
+				for q, j in [(q, j) for q in QUEUES for j in queue_jobs(common["redis_queue"], bench_id, q) if j not in jobs_before]:
+					entry["jobs"].append(normal5b(jobview5b(common["redis_queue"], j, names)))
+					drop_job(common["redis_queue"], bench_id, j, q)
+			if call["step"] in steps6a:
+				entry["rows6a"] = normal(rows6a(cur, db, common["redis_cache"], before6a), names)
+				entry["realtime"] = normal5b(normal(drain_events(events), names))
 				entry["jobs"] = []
 				for q, j in [(q, j) for q in QUEUES for j in queue_jobs(common["redis_queue"], bench_id, q) if j not in jobs_before]:
 					entry["jobs"].append(normal5b(jobview5b(common["redis_queue"], j, names)))

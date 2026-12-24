@@ -46,7 +46,6 @@ def test_bot03_5e_every_method_of_stocks_controllers_is_there_or_raises():
 		("frappe.email.doctype.email_template.email_template", "get_email_template"),
 		("frappe.core.doctype.user_type.user_type", "get_user_linked_doctypes"),
 		("frappe.core.doctype.language.language", "sync_languages"),
-		("frappe.defaults", "get_defaults_for"),
 		("frappe.cache_manager", "clear_global_cache"),
 	],
 )
@@ -64,9 +63,9 @@ def test_bot03_5e_the_setup_wizard_raises_before_it_writes(ctx):
 
 
 def test_bot03_5e_clearing_every_user_or_doctype_raises(ctx):
-	from frappe.cache_manager import clear_defaults_cache, clear_doctype_cache, clear_user_cache
+	from frappe.cache_manager import clear_doctype_cache, clear_user_cache
 
-	for call in (clear_doctype_cache, clear_user_cache, clear_defaults_cache):
+	for call in (clear_doctype_cache, clear_user_cache):
 		with pytest.raises(NotImplementedError):
 			call()
 

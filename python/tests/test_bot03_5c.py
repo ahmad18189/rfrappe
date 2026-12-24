@@ -34,6 +34,8 @@ def error_log(ctx, observer):
 			" values (%s, 'Error Log', 'DocType', 'fields', %s, %s, %s, 'Code')",
 			(f"error-log-{f}", i, f, f),
 		)
+	# clear_cache reads the installed apps, as stock's does: the first one (ctx) opened a snapshot without these rows.
+	frappe.db.rollback()
 	frappe.clear_cache()
 	yield
 	frappe.db.rollback()

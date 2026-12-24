@@ -28,8 +28,8 @@ Not built; each raises NotImplementedError naming what is missing:
 6. Over HTTP, quick_kanban_board and reset_global_search_settings_doctypes are not served yet and were not compared: each
    needs its line in BUILT_METHODS (crates/frappe-py/src/serve.rs), which comes with the batch of the routes. No app calls
    them by HTTP, and a call fails visibly. get_events is served since batch 5a.
-7. Reading defaults through frappe.defaults (get_defaults_for, get_user_default and the rest), and the forms of
-   clear_doctype_cache, clear_user_cache and clear_defaults_cache for every DocType or user.
+7. The forms of clear_doctype_cache and clear_user_cache for every DocType or user. (frappe.defaults is whole since batch
+   6a.)
 
 Differences:
 8. export_path of one of Frappe's own modules gives stock's path, and no file is there: RFrappe ships no sidebar files.

@@ -5,7 +5,7 @@
 
 use crate::cache::delete_shared;
 use crate::desk_assign::mattr;
-use crate::utils::{frappe, pystr};
+use crate::utils::{frappe, pystr, s};
 use pyo3::prelude::*;
 
 const CACHE_MANAGER: &str = "frappe.cache_manager";
@@ -20,7 +20,7 @@ fn cache_clear_user_cache(py: Python<'_>, user: Bound<'_, PyAny>) -> PyResult<()
         "hdel_names",
         (mattr(py, CACHE_MANAGER, "user_cache_keys")?, &user),
     )?;
-    cache.call_method1("delete_keys", (format!("user:{}", pystr(&user)?),))?;
+    cache.call_method1("delete_keys", (s(py, "user:").add(&user)?,))?;
     mattr(py, CACHE_MANAGER, "clear_defaults_cache")?.call1((user,))?;
     Ok(())
 }

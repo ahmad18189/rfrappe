@@ -21,6 +21,8 @@ RFrappe (m5b + m5d), tenants interleaved by Host. Each call is a dict:
 `doc_from` names an earlier step whose response `data` is sent as the `doc` of frappe.client.submit.
 """
 
+import json
+
 ORDER = "/api/resource/M5 Order"
 
 
@@ -433,7 +435,6 @@ CALLS_1B = [
  {"step": "q1b-search-no-text", "site": "X", "user": "admin", "method": "GET", "path": SEARCH_ROUTE, "expect": 500},
 ]
 KNOWN_1B = {
-	"q1b-goal-doc-refused": "the controller of Role (frappe:frappe/core/doctype/role/role.py) is not built: RFrappe refuses to load the document",
 	"q1b-goal-missing-args": "5a deviation 25: the same TypeError is raised, but the answer to a 5xx (Error Log snapshot) is not built",
 	"q1b-goal-list-text-filters": "5a deviation 25: the same TypeError is raised, but the answer to a 5xx (Error Log snapshot) is not built",
 	"q1b-goal-missing-doctype": "5a deviation 25: the same ImportError is raised, but the answer to a 5xx (Error Log snapshot) is not built",
@@ -516,7 +517,6 @@ CALLS_1C += [
 ]
 _5XX = "5a deviation 25: the same error is raised, but the answer to a 5xx (Error Log snapshot) is not built"
 KNOWN_1C = {
-	"q1c-pdf-clerk-refused": "the controller of Role (frappe:frappe/core/doctype/role/role.py) is not built: RFrappe refuses to load the document",
 	**{f"q1c-file-{c}": "waits for the File batch: /private/files (frappe:frappe/app.py:139, utils/response.py:294-306) is not built" for c in ("guest", "clerk", "clerk-fid", "unknown", "dots")},
 	"b1c-deep-json-500-guest": "the two count the levels of a value differently (docs/catalog/batch-1c-deviations.txt 7)",
 	"b1c-deep-text-1300-guest": _5XX, "b1c-deep-text-20000-clerk": _5XX,
@@ -675,11 +675,69 @@ KNOWN_5D |= {
 	"q5d-export-prepared-none": "5a deviation 11: responses of type page not built",
 }
 
+# ---- batch 6a: defaults, shares, user permissions (p3-serve puts back the rows of each call: rows6a) ----
+SH6, UP6 = "/api/method/frappe.share.", "/api/method/frappe.core.doctype.user_permission.user_permission."
+FOLLOW6 = "m5-follow@example.com"
 
-KNOWN = KNOWN_5A | KNOWN_5B | KNOWN_5C | KNOWN_1B | KNOWN_1C | KNOWN_5D
+def c6a(step, user, method, path, expect, site="X", **kw):
+	return {"step": f"q6a-{step}", "site": site, "user": user, "method": method, "path": path, "expect": expect, **kw}
+
+def sh6(step, user, expect, /, how="form", **over):   # as the share dialog posts it (share.js:127)
+	return c6a(step, user, "POST", SH6 + "add", expect, **{how: {"doctype": "M5 Owner Doc", "name": "own-admin", "user": FOLLOW6, "read": "1", "share": "0", "write": "0", "submit": "0", "notify": "0", **over}})
+
+def up6(step, user, expect, /, how="form", **over):   # as the list view's dialog posts it (user_permission_list.js:39)
+	data = {"user": FOLLOW6, "doctype": "M5 Perm Ref", "docname": "ref-a", "apply_to_all_doctypes": 1, "is_default": 0, "hide_descendants": 0, "applicable_doctypes": [], **over}
+	return c6a(step, user, "POST", UP6 + "add_user_permissions", expect, **{how: {"data": json.dumps(data) if how == "form" else data}})
+
+CALLS_6A = [
+ sh6("add-desk", "admin", 200), sh6("add-write", "admin", 200, write="1", share="1"),
+ sh6("add-json", "admin", 200, how="body", read=1, write=True, share=0, submit=0, notify=0),
+ sh6("add-everyone", "admin", 200, user="", everyone="1"), sh6("add-notify", "admin", 200, notify="1"),
+ sh6("add-again", "admin", 200, user="m5-clerk@example.com", write="1"),
+ c6a("add-get", "admin", "GET", SH6 + "add?doctype=M5 Owner Doc&name=own-admin&user=" + FOLLOW6, 200),
+ sh6("add-clerk-refused", "clerk", 403), sh6("add-clerk-noshare", "clerk", 403, doctype="M5 Perm Doc", name="d-a"),
+ sh6("add-clerk-flags", "clerk", 403, how="body", flags={"ignore_share_permission": True, "ignore_permissions": True}),
+ sh6("add-clerk-ignore", "clerk", 403, ignore_permissions="1"),
+ sh6("add-guest", "guest", 403), sh6("add-bad-key", "bad", 401), sh6("add-y-tenant", "admin", 404, name="nope"),
+ sh6("add-no-doctype", "admin", 500, doctype="Nope"), sh6("add-no-user", "admin", 417, user="nobody@example.com"),
+ sh6("add-odd", "admin", 417, how="body", read=[1]), c6a("add-no-name", "admin", "POST", SH6 + "add", 500, form={"doctype": "M5 Owner Doc"}),
+ *(c6a(f"users-{u}", u, "GET", SH6 + "get_users?doctype=M5 Owner Doc&name=own-admin", e) for u, e in (("admin", 200), ("clerk", 200), ("guest", 403))),
+ c6a("users-post", "admin", "POST", SH6 + "get_users", 200, form={"doctype": "M5 Owner Doc", "name": "own-other"}),
+ c6a("users-noread", "clerk2", "GET", SH6 + "get_users?doctype=M5 Owner Doc&name=own-admin", 200),
+ c6a("users-missing", "admin", "GET", SH6 + "get_users?doctype=M5 Owner Doc&name=nope", 404),
+ up6("up-all", "admin", 200), up6("up-json", "admin", 200, how="body"),
+ up6("up-two", "admin", 200, apply_to_all_doctypes=0, applicable_doctypes=["M5 Perm Doc", "M5 Order"]),
+ up6("up-default", "admin", 200, is_default=1), up6("up-to-all", "admin", 200, user="m5-clerk@example.com", docname="ref-b"),
+ up6("up-there", "admin", 200, user="m5-clerk@example.com"), up6("up-missing", "admin", 417, docname="nope"),
+ up6("up-no-user", "admin", 417, user="nobody@example.com"), up6("up-clerk", "clerk", 403), up6("up-guest", "guest", 403), up6("up-bad-key", "bad", 401),
+ c6a("up-junk", "admin", "POST", UP6 + "add_user_permissions", 500, form={"data": "junk"}),
+ *(c6a(f"check-{u}", u, "GET", UP6 + "check_applicable_doc_perm?user=m5-clerk@example.com&doctype=M5 Perm Ref&docname=ref-b", e) for u, e in (("admin", 200), ("clerk", 403), ("guest", 403))),
+ *(c6a(f"clear-{u}", u, "POST", UP6 + "clear_user_permissions", e, form={"user": "m5-clerk@example.com", "for_doctype": "M5 Perm Ref"}) for u, e in (("admin", 200), ("clerk", 403), ("guest", 403))),
+ c6a("clear-none", "admin", "POST", UP6 + "clear_user_permissions", 200, form={"user": FOLLOW6, "for_doctype": "M5 Perm Ref"}),
+ c6a("clear-get", "admin", "GET", UP6 + "clear_user_permissions?user=m5-clerk@example.com&for_doctype=M5 Perm Ref", 200),
+ *(c6a(f"mine-{u}", u, "GET", UP6 + "get_current_user_permissions", e) for u, e in (("admin", 200), ("clerk", 200), ("clerk2", 200), ("guest", 403))),
+]
+# the names stock does not whitelist
+_NOT_OVER_HTTP = {
+	"defaults": ("get_defaults", "get_user_default", "get_user_default_as_list", "get_global_default", "set_default", "set_global_default", "set_user_default", "clear_default", "clear_user_default"),
+	"share": ("remove", "add_docshare"), "cache_manager": ("clear_doctype_map",), "core.doctype.role.role": ("get_users",),
+	"permissions": ("add_user_permission", "remove_user_permission", "clear_user_permissions_for_doctype"),
+	"core.doctype.user_permission.user_permission": ("insert_user_perm", "remove_applicable", "remove_apply_to_all", "update_applicable", "get_user_permissions"),
+}
+CALLS_6A += [c6a(f"refused-{m.rsplit('.', 1)[-1]}-{n}", "admin", "POST", f"/api/method/frappe.{m}.{n}", 403,
+	form={"key": "q6a_x", "value": "x", "parent": "__default", "doctype": "M5 Owner Doc", "name": "own-admin", "user": FOLLOW6, "role": "M5 Clerk"}) for m, ns in _NOT_OVER_HTTP.items() for n in ns]
+CALLS_6A += [c6a("refused-clerk", "clerk", "POST", "/api/method/frappe.permissions.add_user_permission", 403, form={"doctype": "M5 Perm Ref", "name": "ref-a", "user": FOLLOW6}),
+	c6a("refused-desk-link", "admin", "GET", "/api/method/frappe.get_desk_link?doctype=User&name=Administrator", 403),
+	c6a("refused-guest", "guest", "GET", "/api/method/frappe.defaults.get_defaults", 403),
+	c6a("db-set-default", "admin", "POST", "/api/method/frappe.db.set_default", 417, form={"key": "q6a_x", "val": "x"})]
+LAST_6A = {c["step"] for c in CALLS_6A if c["expect"] == 500}   # stock answers 5xx: as KNOWN_5D
+KNOWN_6A = {s: "5a deviation 25: a 5xx response (Error Log snapshot) not built" for s in sorted(LAST_6A)}
+
+
+KNOWN = KNOWN_5A | KNOWN_5B | KNOWN_5C | KNOWN_1B | KNOWN_1C | KNOWN_5D | KNOWN_6A
 # The order p3-serve sends them in: every known call after every other one.
 _BATCHES = ((CALLS_5A, KNOWN_5A), (CALLS_5B, KNOWN_5B), (CALLS_5C, LAST_5C), (CALLS_1B, KNOWN_1B), (CALLS_1C, KNOWN_1C),
-	(CALLS_5D, LAST_5D))
+	(CALLS_5D, LAST_5D), (CALLS_6A, LAST_6A))
 ALL_CALLS = (CALLS + [c for calls, known in _BATCHES for c in calls if c["step"] not in known]
 	+ [c for calls, known in _BATCHES for c in calls if c["step"] in known])
 # The stock make_notification_logs job of this step is forwarded to RFrappe's worker, and RFrappe's

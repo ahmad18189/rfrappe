@@ -1,0 +1,48 @@
+BOT-03 batch 6a, merged onto batch 5e and the batches before it.
+Tree 74125c155a38170b73384c644ad7b032e2eb00e4, 2026-12-24, counted run, 17:55 to 17:55 UTC; x86-64 under WSL2, debug build.
+Ran on Bench 6. The run was split: Bench 3 desk5c, desk5d, form-cross-5e, form-cross-5e-stock, report-cross-both, report-cross-rf, report-timer; Bench 5 cache-0005, db, desk5b, desk5e, docs, docs4b, meta-invalidation, perm-cross, perm6a; Bench 6 cross1b, cross1b-control, deep-values, desk5a, form-cross, m5-lifecycle, p3-serve, query-diff, utils-diff, utils1b, utils1c, utils1c_files, utils1c_writes; Bench 8 deep-values-release, desk5d_prepared, p3-serve-release, prepared-cross, recursion-check, walk; Bench 9 cargo, maturin, proto-test.
+After it one comment of the code, texts and the order of two calls of tools/p3-serve changed: the final code was built, linted and tested, and p3-serve and deep-values run, again (cargo.txt, proto-test.txt, p3-serve.txt, deep-values.txt).
+
+M5 lifecycle: M5 Order (qa_m5) under stock Frappe 16.66.0 (m5a) and RFrappe (m5b)
+
+stock   imported /benches/upd/b/apps/frappe/frappe/__init__.py (frappe._core: None)
+rfrappe imported /benches/6a/snap/src/python/frappe/__init__.py (frappe._core: /benches/6a/snap/src/python/frappe/_core.cpython-314-x86_64-linux-gnu.so; RFrappe 0.1.0, target 16.66.0)
+
+ 1 same      insert O-1
+ 2 same      save O-1: change a field, edit, drop and add rows
+ 3 same      stale save of O-1
+ 4 same      submit O-1
+ 5 same      save a submitted O-1 without changes
+ 6 same      cancel O-1
+ 7 same      save a cancelled O-1
+ 8 same      delete the cancelled O-1
+ 9 same      insert O-2
+10 same      insert O-2 again (duplicate)
+11 same      insert with no title
+12 same      insert with a party that does not exist
+13 same      insert with a negative amount
+14 same      insert an item with no item
+15 same      cancel a draft O-2
+16 same      insert O-4, whose hook reads it and inserts a note (ARC-04)
+17 same      delete O-4 while a note links to it
+18 same      commit inside a doc_events hook, then roll back
+19 same      commit inside a controller hook, then roll back
+20 same      delete the M5 Note rows and O-2
+21 same      clerk inserts O-7
+22 same      clerk saves O-7
+23 same      clerk's save of O-7 denied by the has_permission hook
+24 same      clerk submits O-7
+25 same      clerk deletes a submitted O-7
+26 same      clerk cancels O-7
+27 same      clerk deletes O-7
+28 same      Guest inserts O-8
+29 same      clerk inserts O-10, whose hook checks user, site and connection (ARC-04)
+30 same      insert O-9 through a run_before_save_methods override that sets the amount
+31 same      save O-9 through a check_if_latest override that sets the amount
+32 same      submit O-9 through the submit override
+33 same      cancel O-9 through the cancel override
+
+Deleted Document rows: same
+
+33 of 33 steps the same
+m5-lifecycle: exit 0

@@ -623,3 +623,31 @@ by the other ("b5e X8").
 
 One difference, 0007's: while a transaction that changed a DocType and cleared it is open, RFrappe writes nothing to the
 DocType's shared metadata keys, and stock's readers may fill them until the commit clears them ("b5e X2").
+
+## Amendment, 2026-12-24 (BOT-03 batch 6a: defaults, user permissions, the maps of a DocType)
+
+`frappe.defaults` is whole, the writers of user permissions and User Permission's controller are built. Where an amendment above
+says that one of them raises, this one replaces it: 5a item 10, and in 5e's "Still not built" `clear_defaults_cache()`.
+
+- `defaults::{parent}` (client-cache key; `_dict` of key to text or list of texts, no TTL; frappe:frappe/defaults.py:241-273): read
+  and filled by both, one entry for each user, `__default` and `__global`. Deleted by stock in `clear_defaults_cache(user)`
+  (frappe:frappe/cache_manager.py:124-129: the user's, `__default`'s and `__global`'s; without a user every `defaults::` key),
+  which `set_default`, `add_default`, `clear_default` and `clear_user_cache` call, and by the clear of the site. RFrappe:
+  crates/frappe-py/src/defaults.rs and cache_manager.rs, the same keys at the same moments.
+  Stock's clear of the site reads the installed apps at once and so leaves `defaults::__global` filled (frappe:frappe/
+  __init__.py:957, 987); RFrappe's does the same, and the next request reads the installed apps for its module map
+  there, without the separate connection of decision 0004.
+- For a user, `defaults._clear_cache(parent)` (:276-279) clears his other caches too: `clear_user_cache(user)`, as in 1b. For
+  `__default` and `__global` it clears the site.
+- `user_permissions` (hash, field: the user; `dict` of DocType to a list of `_dict`; frappe:frappe/core/doctype/user_permission/
+  user_permission.py:95-150): read and filled by both since batch 3. Deleted by the save and the delete of a User Permission
+  (:38-44: the user's field) and, with the whole site's, by `clear_user_permissions` (:233-248). RFrappe: crates/frappe-py/
+  src/user_permission.rs. Both publish `update_user_permissions` to the user's room after the commit.
+- `assignment_rule_map::*`, `milestone_tracker_map::*`, `document_naming_rule_map::*` (client-cache keys of `get_doctype_map`):
+  deleted by `clear_doctype_map(doctype, name="*")` (:222-223), a pattern: `*` for every name. RFrappe deletes them, neither
+  reads nor fills them (5b).
+- A share deletes no shared key of its own.
+
+Compared by tools/perm6a_corpus.py (each write starts from one planted key of every kind that stock can delete there and
+lists which are gone) and tools/perm-cross in both directions: one side writes, the other reads, with a read between the
+write and the commit, a rollback, and a reader that keeps the entry in stock's client cache.

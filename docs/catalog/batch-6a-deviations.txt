@@ -1,0 +1,32 @@
+Batch 6a (defaults, sharing, user permissions, BOT-03): what is not built, what differs from stock, what the comparison
+normalises and warms. Compared on pair C only (stock Frappe 16.66.0 on m5a.localhost, RFrappe on m5b.localhost).
+Nothing here is a claim about pairs A, B or D.
+
+a. Defaults
+1. The normalisation of perm6a_corpus is desk5b_corpus's and the random name of a new DefaultValue, User Permission or DocShare
+   inside a text: MandatoryError's message, a document's repr, the link to a User Permission, the subject of a delete's Comment.
+2. A write is compared by its writes, locking reads and transaction control, not by the reads of the document's lifecycle
+   (batch-4a-deviations.txt).
+3. TypeError of frappe.db.set_default, add_default and set_global called without their arguments has PyO3's words, as every
+   method of frappe.db.
+
+b. Sharing
+4. Not built, raising NotImplementedError: frappe.share.set_permission and set_docshare_permission; a share of a chat (Flow
+   Session: its controller is not built, "b6a b remove a share of a chat" differs); frappe.cache_manager.get_doctype_map;
+   saving, renaming or deleting a Role and the other functions of role.py.
+5. frappe.share.get_users of a document whose controller is not built raises NotImplementedError, as frappe.get_doc does: "b6a b
+   get_users of a DocType's own document" (get_users("DocType", "User")) differs. No app asks for the shares of a DocType.
+6. The keys of get_doctype_map (`assignment_rule_map::`, `milestone_tracker_map::`, `document_naming_rule_map::`) are deleted
+   and never filled by RFrappe, which reads the rules with a statement of its own (batch-4a-deviations.txt).
+
+c. User permissions
+7. Not built, raising NotImplementedError: get_user_permission_list and get_applicable_for_doctype_list of user_permission.py (the
+   list page of User Permission); add_permission, update_permission_property, setup_custom_perms and reset_perms (a later batch).
+8. A fresh process loads other metadata than stock's before the first answer (batch-1a-deviations.txt): the cases that compare
+   every statement load the metadata of their DocTypes, and the user translations, first.
+
+HTTP
+9. A call that stock answers with 500 (tools/p3_scenario.py KNOWN_6A: no name given, a DocType that is not there, data that is no
+   JSON) gets RFrappe's bare 500 (batch-5a-deviations.txt 25).
+10. A System Manager who is not Administrator was compared in process and through frappe.call, not over HTTP: the fixture has no
+   API key for one.

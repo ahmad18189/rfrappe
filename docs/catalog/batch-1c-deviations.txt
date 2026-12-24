@@ -18,7 +18,7 @@ Of the batch, not counted:
    the right to print it. Making the page needs frappe.get_print. Over HTTP its refusals are stock's.
    frappe.concurrent_limit (:403) is not built and not on the function: it counts renders, and there is none.
    A document whose controller is not built cannot be loaded, so it cannot be refused either: p3
-   "q1c-pdf-clerk-refused" (Role) is a 500 instead of a 403.
+   "q1c-pdf-clerk-refused" (Role) is a 500 instead of a 403. (A Role can be read since batch 6a: the same.)
 4. frappe.utils.get_html_for_route (frappe:frappe/utils/__init__.py:1060): the website's router.
 
 Not built inside the counted names; each raises NotImplementedError naming what is missing:

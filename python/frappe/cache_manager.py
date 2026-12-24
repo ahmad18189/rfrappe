@@ -1,11 +1,27 @@
 """`frappe.cache_manager` (frappe:frappe/cache_manager.py): clearing one user's caches, in Rust
 (`rust:cache_manager`, BOT-03 batch 1b), and one DocType's (`rust:doctype_cache`, batch 5e).
-`frappe.clear_cache()` for the whole site is in `frappe/__init__.py`; the forms for every user or
-DocType and the caches' builders are not built and fail visibly."""
+`frappe.clear_cache()` for the whole site is in `frappe/__init__.py`; `clear_user_cache` and
+`clear_doctype_cache` for every user or DocType and the caches' builders are not built and fail visibly."""
 
+import frappe
 from frappe import _core
 
 common_default_keys = ["__default", "__global"]
+
+# cache_manager.py:8-12
+doctypes_for_mapping = {
+	"Assignment Rule",
+	"Milestone Tracker",
+	"Document Naming Rule",
+}
+
+
+def get_doctype_map_key(doctype, name="*") -> str:
+	"""cache_manager.py:15-16."""
+	return frappe.scrub(doctype) + f"_map::{name}"
+
+
+doctype_map_keys = tuple(map(get_doctype_map_key, doctypes_for_mapping))
 
 # cache_manager.py:59-77
 user_cache_keys = (
@@ -40,11 +56,15 @@ def clear_user_cache(user=None):
 
 def clear_defaults_cache(user=None):
 	"""cache_manager.py:124-129."""
-	if not user:
-		raise NotImplementedError(
-			"frappe.cache_manager.clear_defaults_cache() for every user is not implemented in RFrappe yet (frappe:frappe/cache_manager.py:128-129)"
-		)
-	_core.cache_clear_defaults_cache(user)
+	if user:
+		_core.cache_clear_defaults_cache(user)
+	else:
+		_core.cache_clear_defaults_cache_of_all()
+
+
+def clear_doctype_map(doctype, name="*"):
+	"""cache_manager.py:222-223 (BOT-03 batch 6a)."""
+	_core.cache_clear_doctype_map(doctype, name)
 
 
 # cache_manager.py:79-83

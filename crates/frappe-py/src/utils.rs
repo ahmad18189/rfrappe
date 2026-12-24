@@ -253,56 +253,9 @@ pub(crate) fn session_user(py: Python<'_>) -> PyResult<Option<String>> {
     }
 }
 
-/// `frappe.defaults.get_defaults(user)` (frappe:frappe/defaults.py:109-122).
-pub(crate) fn get_defaults<'py>(py: Python<'py>, user: Option<String>) -> R<'py> {
-    let global = defaults_for(py, "__default")?;
-    let user = match user.filter(|u| !u.is_empty()) {
-        Some(u) => Some(u),
-        None => Some(session_user(py)?.unwrap_or_else(|| "Guest".into())),
-    };
-    let Some(user) = user.filter(|u| !u.is_empty()) else {
-        return Ok(global);
-    };
-    let defaults = global.call_method0("copy")?;
-    defaults.call_method1("update", (defaults_for(py, &user)?,))?;
-    defaults.call_method(
-        "update",
-        (),
-        Some(&kw(py, &[("user", s(py, &user)), ("owner", s(py, &user))])?),
-    )?;
-    Ok(defaults)
-}
-
-/// `get_user_permissions(user)` (frappe:frappe/core/doctype/user_permission/user_permission.py:
-/// 95-152), built in `permissions`.
-fn user_permissions<'py>(py: Python<'py>, user: &str) -> R<'py> {
-    crate::permissions::get_user_permissions(py, Some(user))
-}
-
-/// `not_in_user_permission(key, value)` (frappe:frappe/defaults.py:86-97) for the session user.
-fn not_in_user_permission(py: Python<'_>, key: &str, value: &Bound<'_, PyAny>) -> PyResult<bool> {
-    let user = session_user(py)?.unwrap_or_default();
-    let unscrubbed = frappe(py)?.getattr("unscrub")?.call1((key,))?;
-    let perms = user_permissions(py, &user)?.call_method1("get", (unscrubbed,))?;
-    if !perms.is_truthy()? {
-        return Ok(false);
-    }
-    for perm in perms.try_iter()? {
-        if perm?.call_method1("get", ("doc",))?.eq(value)? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
-}
-
-/// `frappe.defaults.get_global_default(key)` (frappe:frappe/defaults.py:140-147).
-pub(crate) fn global_default<'py>(py: Python<'py>, key: &str) -> R<'py> {
-    let d = get_defaults(py, None)?.call_method1("get", (key,))?;
-    let value = first_if_list(&d)?;
-    if not_in_user_permission(py, key, &value)? {
-        return Ok(py.None().into_bound(py));
-    }
-    Ok(value)
+/// `frappe.defaults.get_global_default(key)`: `crate::defaults`.
+fn global_default<'py>(py: Python<'py>, key: &str) -> R<'py> {
+    crate::defaults::get_global_default(py, &s(py, key))
 }
 
 /// A document's row as stock's document cache serves it to `get_cached_value` and
@@ -910,7 +863,7 @@ fn money_in_words<'py>(
     if number < 0.0 {
         return Ok(s(py, ""));
     }
-    let d = get_defaults(py, None)?;
+    let d = crate::defaults::get_defaults(py, &py.None().into_bound(py))?;
     let main_currency = match main_currency.filter(|c| c.is_truthy().unwrap_or(false)) {
         Some(c) => c,
         None => d.call_method1("get", ("currency", "INR"))?,

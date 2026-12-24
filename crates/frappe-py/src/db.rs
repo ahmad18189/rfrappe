@@ -1286,47 +1286,9 @@ pub(crate) fn estimate_count<'py>(
     Ok(count)
 }
 
-/// `get_defaults_for(parent)` (frappe:frappe/defaults.py:241-273): the client-cache key
-/// `defaults::{parent}`, else the rows of `tabDefaultValue` by creation, through `frappe.qb`.
+/// `frappe.defaults.get_defaults_for(parent)`: `crate::defaults`.
 pub(crate) fn defaults_for<'py>(py: Python<'py>, parent: &str) -> R<'py> {
-    let key = format!("defaults::{parent}");
-    if let Some(v) = crate::cache::get_shared(py, &key)? {
-        return Ok(v);
-    }
-    let qb = qb(py)?;
-    let table = py
-        .module("frappe.query_builder")?
-        .getattr("DocType")?
-        .call1(("DefaultValue",))?;
-    let res = qb
-        .call_method1("from_", (&table,))?
-        .call_method1("where", (eq(&table.getattr("parent")?, parent)?,))?
-        .call_method1(
-            "select",
-            (table.getattr("defkey")?, table.getattr("defvalue")?),
-        )?
-        .call_method1("orderby", ("creation",))?
-        .run_query_with(Some(&kw(py, &[("as_dict", truthy(py))])?))?;
-    let defaults = frappe(py)?.getattr("_dict")?.call0()?;
-    for d in res.try_iter()? {
-        let d = d?;
-        let k = d.get_item("defkey")?;
-        let v = d.get_item("defvalue")?;
-        if defaults.contains(&k)? {
-            let current = defaults.get_item(&k)?;
-            if !current.is_instance_of::<PyList>() && current.ne(&v)? {
-                defaults.set_item(&k, PyList::new(py, [current])?)?;
-            }
-            let current = defaults.get_item(&k)?;
-            if !current.contains(&v)? {
-                current.call_method1("append", (&v,))?;
-            }
-        } else if !v.is_none() {
-            defaults.set_item(&k, &v)?;
-        }
-    }
-    crate::cache::set_shared(py, &key, &defaults)?;
-    Ok(defaults)
+    crate::defaults::get_defaults_for(py, &PyString::new(py, parent).into_any())
 }
 
 /// `get_defaults(key=None, parent)` (database.py:1176-1186).

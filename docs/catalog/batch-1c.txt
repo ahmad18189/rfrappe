@@ -99,7 +99,7 @@ w1c, writing; 48 of 239 cases differ, the same in both passes
   saves the file it reads.
 - wait for a name outside this batch, 8: Document.db_set ("b1c write render: db_set", "b1c write script: db_set", "qa1c write refused: document
   helpers"), Document.add_tag ("b1c write render: add_tag", "b1c write script: add_tag", "qa1c write half done: tag") and
-  Database.set_default (two "b1c write *: db.set_default").
+  Database.set_default (two "b1c write *: db.set_default"; built in batch 6a, the same since).
 - wait for frappe.get_print, 2: "qa1c print request for quotation", "qa1c print a Print Format".
 - "qa1c script add_index": the Property Setter that an index on a standard DocType writes
   (frappe:frappe/database/mariadb/mysqlclient.py:472-480).

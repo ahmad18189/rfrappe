@@ -1,0 +1,16 @@
+BOT-03 batch 6a, merged onto batch 5e and the batches before it.
+Tree 055a858f5f63edd2ae086a0c24d434985562307d, 2026-12-24, the final code, 17:56 to 17:56 UTC; x86-64 under WSL2, debug build.
+Ran on Bench 9. The run was split: Bench 3 desk5c, desk5d, form-cross-5e, form-cross-5e-stock, report-cross-both, report-cross-rf, report-timer; Bench 5 cache-0005, db, desk5b, desk5e, docs, docs4b, meta-invalidation, perm-cross, perm6a; Bench 6 cross1b, cross1b-control, deep-values, desk5a, form-cross, m5-lifecycle, p3-serve, query-diff, utils-diff, utils1b, utils1c, utils1c_files, utils1c_writes; Bench 8 deep-values-release, desk5d_prepared, p3-serve-release, prepared-cross, recursion-check, walk; Bench 9 cargo, maturin, proto-test.
+
+cargo fmt --all --check: exit 0
+cargo clippy -q --workspace --all-targets -- -D warnings: exit 0
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 124 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+cargo test -q --workspace: exit 0
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+cargo test -q -p frappe-py --lib: exit 0
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+cargo test -q -p frappe-core --features db --bins: exit 0

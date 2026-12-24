@@ -1,0 +1,58 @@
+BOT-03 batch 6a (defaults, sharing, user permissions): the names resolved, with stock's source, RFrappe's home and how
+each was compared.
+
+Pair C only (SRS p.3): stock Frappe 16.66.0 on m5a.localhost, RFrappe on m5b.localhost, bench /benches/m5/b, fixture
+tools/m5-fixture. What differs and what is not built: batch-6a-deviations.txt.
+
+Compared by: perm6a = tools/db-diff --corpus perm6a_corpus (tools/perm6a_corpus.py), a cold and a warm pass: typed
+values, exception class and text, message log, every column of the rows written, the shared Redis keys a write deletes,
+every statement of a read and the writes, locking reads and transaction control of a write by full text.
+cross = tools/perm-cross (tools/perm_cross_cases.py): stock and RFrappe workers on one site and one Redis, one writes and
+commits, the other reads, both ways, against what stock answers with itself.
+p3 = tools/p3-serve, the calls "q6a-*" of tools/p3_scenario.py: over HTTP, with the rows each call left by every column, its
+realtime messages and jobs.
+The users: Administrator, a System Manager, m5-clerk, a website user and Guest, in process and through frappe.call; over HTTP
+Administrator, m5-clerk, m5-clerk2, Guest and a wrong key. The names stock does not whitelist answer 403 as stock's: p3 "q6a-refused-*",
+perm6a "b6a a the module's names are refused over HTTP", "b6a b which names HTTP refuses", "b6a c which names HTTP refuses".
+
+a. Defaults: frappe:frappe/defaults.py -> python/frappe/defaults.py over crates/frappe-py/src/defaults.rs
+  frappe.defaults                          defaults.py            perm6a "b6a a ", cross
+  frappe.defaults.get_defaults             defaults.py:109-122    "b6a a get_defaults *", "b6a a no session"
+  frappe.defaults.get_user_default         defaults.py:20-43      "b6a a get_user_default every key", "b6a a user permissions and *"
+  frappe.defaults.get_user_default_as_list defaults.py:64-79      "b6a a get_user_default_as_list every key", "b6a a user permissions and *"
+  frappe.defaults.get_global_default       defaults.py:140-147    "b6a a get_global_default every key", "b6a a user permissions and *"
+  frappe.defaults.set_default              defaults.py:153-182    "b6a a set_default *"
+  frappe.defaults.set_global_default       defaults.py:132-133    "b6a a set_global_default", "b6a a is_pos as a POS Profile does"
+  frappe.defaults.set_user_default         defaults.py:12-13      "b6a a set_user_default *"
+  frappe.defaults.clear_default            defaults.py:200-238    "b6a a clear_default *"
+  frappe.defaults.clear_user_default       defaults.py:125-126    "b6a a clear_user_default *"
+  frappe.db.set_default                    database/database.py:1166-1169 "b6a a db.set_default *", "b6a a CRM's demo keys"
+Built with them: the module's other functions (add_user_default, add_global_default, add_default, get_defaults_for,
+get_user_permission_default, is_a_user_permission_key, not_in_user_permission, get_user_permissions), frappe.db.add_default and
+set_global, frappe.cache_manager.clear_defaults_cache() for every user and get_doctype_map_key. The reads of batch 1a and 1b
+(crates/frappe-py/src/utils.rs, db.rs) now go through the same functions.
+
+b. Sharing, the maps of a DocType, the users of a role -> crates/frappe-py/src/share.rs, cache_manager.rs, defaults.rs
+  frappe.share.add                         share.py:21-47 (whitelisted)  "b6a b add *", "b6a b route add *"; cross "b6a X a share*"; p3 "q6a-add-*"
+  frappe.share.remove                      share.py:104-108       "b6a b remove *"; cross "b6a X a share*"
+  frappe.share.get_users                   share.py:163-167 (whitelisted) "b6a b get_users *", "b6a b route get_users *"; p3 "q6a-users-*"
+  frappe.cache_manager.clear_doctype_map   cache_manager.py:222-223 "b6a b clear_doctype_map"; cross "b6a X the maps of a DocType"
+  frappe.core.doctype.role.role.get_users  core/doctype/role/role.py:148-152 "b6a b role.get_users *"
+Built with them: the delete of a DocShare with its Comment; the Role module (STANDARD_ROLES, a Role that can be read).
+
+c. User permissions: frappe:frappe/permissions.py and frappe:frappe/core/doctype/user_permission/user_permission.py ->
+crates/frappe-py/src/user_permission.rs
+  frappe.permissions.add_user_permission   permissions.py:608-633 "b6a c add_user_permission*", "b6a c a second default*"; cross "b6a X a user permission*"
+  frappe.permissions.remove_user_permission permissions.py:636-642 "b6a c remove_user_permission *"; cross "b6a X a user permission*"
+  frappe.permissions.clear_user_permissions_for_doctype permissions.py:645-651 "b6a c clear_user_permissions_for_doctype *"; cross "b6a X a user permission"
+  frappe.core.doctype.user_permission.user_permission.add_user_permissions user_permission.py:289-336 (whitelisted) "b6a c add_user_permissions*",
+                                           "b6a c route add_user_permissions *"; cross "b6a X add_user_permissions"; p3 "q6a-up-*"
+  frappe.get_desk_link                     __init__.py:1515-1540  "b6a c get_desk_link*" (found on the way: a User Permission's message links to the other one)
+Built with them: the controller of User Permission (validate, on_update, on_trash, get_permission_log_options) and with it its save,
+rename-free delete and realtime message ("b6a c a User Permission saved as a document", cross "b6a X the message to the browser"),
+get_current_user_permissions, check_applicable_doc_perm, clear_user_permissions (whitelisted, served over HTTP: p3 "q6a-mine-*",
+"q6a-check-*", "q6a-clear-*"), user_permission_exists, insert_user_perm, remove_applicable, remove_apply_to_all, update_applicable
+("b6a c the helpers").
+
+tools/bot03-walk: imports 645 -> 663 of 805 resolved. frappe.defaults, set_default and clear_default were resolved in batch 5e and
+not counted there; they are counted here.

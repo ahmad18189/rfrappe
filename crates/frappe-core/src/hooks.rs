@@ -370,7 +370,7 @@ pub const FRAPPE_STAR_EVENTS: &[(&str, &[&str])] = &[
 ];
 
 /// Frappe's per-DocType `doc_events` (`frappe:frappe/hooks.py:258-277`); none is rebuilt, so a
-/// document of these DocTypes fails visibly when one would run.
+/// document of these DocTypes fails visibly when one would run (DocShare: a share of a chat).
 const FRAPPE_DOCTYPE_EVENTS: &[(&str, &[(&str, &str)])] = &[
     (
         "Event",

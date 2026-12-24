@@ -1,0 +1,31 @@
+BOT-03 batch 6a, merged onto batch 5e and the batches before it.
+Tree 74125c155a38170b73384c644ad7b032e2eb00e4, 2026-12-24, counted run, 18:12 to 18:13 UTC; x86-64 under WSL2, release build.
+Ran on Bench 8. The run was split: Bench 3 desk5c, desk5d, form-cross-5e, form-cross-5e-stock, report-cross-both, report-cross-rf, report-timer; Bench 5 cache-0005, db, desk5b, desk5e, docs, docs4b, meta-invalidation, perm-cross, perm6a; Bench 6 cross1b, cross1b-control, deep-values, desk5a, form-cross, m5-lifecycle, p3-serve, query-diff, utils-diff, utils1b, utils1c, utils1c_files, utils1c_writes; Bench 8 deep-values-release, desk5d_prepared, p3-serve-release, prepared-cross, recursion-check, walk; Bench 9 cargo, maturin, proto-test.
+After it one comment of the code, texts and the order of two calls of tools/p3-serve changed: the final code was built, linted and tested, and p3-serve and deep-values run, again (cargo.txt, proto-test.txt, p3-serve.txt, deep-values.txt).
+With 8 GB of memory for the container stock's process reached the limit in "main as_json deep"; the other 1,161 cases have the result of the debug build.
+
+DIFF  sync search_link filters 480 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 200, 'class': None}
+DIFF  sync search_link filters 480 json-text: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 200, 'class': None}
+DIFF  sync search_link filters 480 form: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 200, 'class': None}
+DIFF  sync get_list filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  sync reportview filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  sync assign_to filters 480 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 404, 'class': 'DoesNotExistError'}
+DIFF  sync assign_multiple filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'TypeError'}
+DIFF  sync get_list children 480 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  sync get_list-items children 480 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'TypeError'}
+DIFF  sync reportview children 480 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  sync resource clerk filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  sync resource guest-read filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  sync resource guest-select filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  gthread get_list filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  gthread reportview filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  gthread assign_multiple filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'TypeError'}
+DIFF  gthread get_list children 480 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  gthread get_list-items children 480 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'TypeError'}
+DIFF  gthread reportview children 480 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  gthread resource clerk filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  gthread resource guest-read filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  gthread resource guest-select filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  main as_json deep: stock {'class': None, 'exit': -9} (lost) | rfrappe {'class': 'builtins.RecursionError', 'exit': 0}
+deep-values: 1162 cases, 1139 the same, 23 differ, 0 lost
+deep-values: exit 1

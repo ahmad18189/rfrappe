@@ -1781,9 +1781,14 @@ fn linked_with_remove_excluded_doctypes<'py>(
             continue;
         }
         let excluded = match here(py, "load_doctype_module")?.call1((&dt,)) {
-            Ok(module) => match module.getattr_opt("exclude_from_linked_with")? {
-                Some(v) => v.is_truthy()?,
-                None => false,
+            Ok(module) => match module.getattr_opt("exclude_from_linked_with") {
+                Ok(Some(v)) => v.is_truthy()?,
+                Ok(None) => false,
+                // A module built in part: its `__getattr__` refuses the names it has not built.
+                Err(e) if e.is_instance_of::<PyNotImplementedError>(py) => {
+                    EXCLUDED_FRAPPE_DOCTYPES.contains(&dt.extract::<String>()?.as_str())
+                }
+                Err(e) => return Err(e),
             },
             Err(e)
                 if e.is_instance_of::<PyImportError>(py) || e.is_instance_of::<PyKeyError>(py) =>

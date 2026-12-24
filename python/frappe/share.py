@@ -1,8 +1,9 @@
 """frappe:frappe/share.py: `get_shared` (BOT-03 batch 3), `get_shared_doctypes` (batch 5a),
-`add_docshare`, `validate_user_access` and their helpers (batch 5b) and `_get_users` (batch 5c) are
-Rust's. The whitelisted `add`, `remove`, `set_permission`, `get_users` and the rest are not built and
-fail visibly."""
+`add_docshare`, `validate_user_access` and their helpers (batch 5b), `_get_users` (batch 5c), `add`,
+`remove` and `get_users` (batch 6a) are Rust's. `set_permission` and `set_docshare_permission` are not
+built and fail visibly."""
 
+import frappe
 from frappe import _core
 from frappe.core.doctype.permission_type.permission_type import get_doctype_ptype_map  # noqa: F401
 from frappe.desk.doctype.notification_log.notification_log import (  # noqa: F401
@@ -12,6 +13,35 @@ from frappe.desk.doctype.notification_log.notification_log import (  # noqa: F40
 )
 from frappe.desk.form.document_follow import _follow_document  # noqa: F401
 from frappe.utils import cint  # noqa: F401
+
+
+@frappe.whitelist()
+def add(
+	doctype: str,
+	name: str | int,
+	user: str | None = None,
+	read: str | bool | int = 1,
+	write: str | bool | int = 0,
+	submit: str | bool | int = 0,
+	share: str | bool | int = 0,
+	everyone: str | bool | int = 0,
+	notify: str | bool | int = 0,
+	**kwargs,
+):
+	"""frappe:frappe/share.py:21-47 (BOT-03 batch 6a)."""
+	rights = {"read": read, "write": write, "submit": submit, "share": share, "everyone": everyone, "notify": notify}
+	return _core.share_add(doctype, name, user, rights, kwargs)
+
+
+def remove(doctype, name, user, flags=None):
+	"""frappe:frappe/share.py:104-108 (BOT-03 batch 6a)."""
+	_core.share_remove(doctype, name, user, flags)
+
+
+@frappe.whitelist()
+def get_users(doctype: str, name: str) -> list:
+	"""frappe:frappe/share.py:163-167 (BOT-03 batch 6a)."""
+	return _core.share_get_users(doctype, name)
 
 
 def _get_users(doc) -> list:

@@ -3777,10 +3777,22 @@ impl<'a, 'py> FromPyObject<'a, 'py> for TableArg<'py> {
             });
         }
         Ok(TableArg {
-            name: ob.extract()?,
+            name: table_name(&ob)?,
             table: None,
         })
     }
+}
+
+/// A DocType's name; anything else fails in `TABLE_NAME_PATTERN.match`
+/// (frappe:frappe/query_builder/builder.py:68-73).
+fn table_name(doctype: &Bound<'_, PyAny>) -> PyResult<String> {
+    if !doctype.is_instance_of::<PyString>() {
+        return Err(PyTypeError::new_err(format!(
+            "expected string or bytes-like object, got '{}'",
+            doctype.get_type().name()?
+        )));
+    }
+    doctype.extract()
 }
 
 impl<'py> Values<'py> {
@@ -4377,7 +4389,7 @@ pub(crate) fn exists<'py>(
         (dt.clone(), dn)
     };
     let mut v = Values::default_for(py);
-    v.doctype = doctype.extract()?;
+    v.doctype = table_name(&doctype)?;
     v.filters = dn;
     v.ignore = true;
     v.cache = cache;

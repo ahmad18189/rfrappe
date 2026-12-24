@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""tools/perm-cross: stock and RFrappe workers on one site and one Redis, for defaults, shares and user
+permissions (BOT-03 batch 6a): what one writes and commits, the other serves.
+
+    tools/perm-cross --stock-python P --rfrappe-python P --bench DIR [--site m5b.localhost]
+        [--only TEXT ...] [--out DIR]
+
+A case of tools/perm_cross_cases.py is a list of steps `(worker, code[, "hold"])` for two long-lived workers, `W` (it
+writes) and `X` (it reads); the workers and their steps are those of tools/form-cross (one step is one request). Every
+case runs three times: with stock as both (what stock answers with itself: the expected values), then with RFrappe
+writing and stock reading, and the reverse. A case passes when both give stock's values.
+
+It commits. Stock puts back what a case changed after each run of it (CLEAN), and at the end the rows of every table
+a case can write, by name and `modified`, are compared with the start. Run it alone on the bench.
+"""
+
+import argparse
+import json
+import os
+import re
+import sys
+import time
+from importlib.machinery import SourceFileLoader
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.dont_write_bytecode = True
+import perm_cross_cases as C  # noqa: E402
+
+form_cross = SourceFileLoader("form_cross", os.path.join(HERE, "form-cross")).load_module()
+
+STATE = """
+tables = ("DefaultValue", "DocShare", "User Permission", "Comment", "Version", "Deleted Document", "Permission Log", "Notification Log",
+    "Activity Log", "Error Log", "User", "Has Role", "M5 Perm Ref", "M5 Perm Doc", "M5 Owner Doc")
+import json, redis
+c = redis.Redis.from_url(frappe.conf.redis_queue)
+rows = {t: sorted([str(x) for x in r] for r in frappe.db.sql(f"select name, modified from `tab{t}`")) for t in tables}
+rows["jobs"] = [[q, j.decode()] for q in ("default", "short", "long") for j in c.lrange(f"rq:queue:{frappe.get_conf().get('bench_id')}:{q}", 0, -1)]
+out(v=rows)
+"""
+HASH = re.compile(r"\b[0-9a-v]{10}\b")
+TIME = re.compile(r"20\d\d-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?")
+
+
+def normal(value):
+	"""An answer as text, without the random names and the times of its rows."""
+	return TIME.sub("<ts>", HASH.sub("<hash>", json.dumps(value, ensure_ascii=False, sort_keys=True)))
+
+
+def main():
+	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+	ap.add_argument("--stock-python", required=True)
+	ap.add_argument("--rfrappe-python", required=True)
+	ap.add_argument("--bench", required=True)
+	ap.add_argument("--site", default="m5b.localhost")
+	ap.add_argument("--only", action="append", default=[])
+	ap.add_argument("--out")
+	args = ap.parse_args()
+	cwd = os.path.join(args.bench, "sites")
+	form_cross.C = type("Cases", (), {"CROSS_PRE": C.PRE})
+	s, r = args.stock_python, args.rfrappe_python
+
+	def once(code):
+		worker = form_cross.Worker(s, args.site, cwd)
+		answer = worker.step(code)
+		worker.close()
+		if "error" in answer:
+			sys.exit(f"perm-cross: {answer['error']}\n{answer.get('traceback', '')}")
+		return answer["v"]
+
+	before = once(STATE)
+	names = {t: [x[0] for x in rows] for t, rows in before.items() if t != "jobs"}
+	jobs = [j for _, j in before["jobs"]]
+	clean = f"NAMES = {names!r}\nJOBS = {jobs!r}\n" + C.CLEAN
+
+	def run(steps, pythons):
+		workers = {w: form_cross.Worker(p, args.site, cwd) for w, p in pythons.items()}
+		values = []
+		try:
+			for who, code, *hold in steps:
+				# a stock worker hears of another's deletes a moment later (its invalidation thread)
+				time.sleep(0.15)
+				answer = workers[who].step(code, bool(hold))
+				values.append(answer.get("v") if "error" not in answer else {"raised": answer["error"]})
+		finally:
+			for worker in workers.values():
+				worker.close()
+			once(clean)
+		return values
+
+	records, failed, total = [], 0, 0
+	try:
+		for label, steps in C.CASES:
+			if args.only and not any(t in label for t in args.only):
+				continue
+			want = run(steps, {"W": s, "X": s})
+			for way, pythons in (("RFrappe writes, stock reads", {"W": r, "X": s}), ("stock writes, RFrappe reads", {"W": s, "X": r})):
+				got = run(steps, pythons)
+				bad = [i + 1 for i, (a, b) in enumerate(zip(want, got, strict=True)) if normal(a) != normal(b)]
+				total, failed = total + 1, failed + bool(bad)
+				records.append({"label": label, "way": way, "stock": want, "got": got, "differ at": bad})
+				print(f"{'FAIL' if bad else 'ok  '} {label}: {way}", flush=True)
+				for i in bad:
+					print(f"       step {i} ({steps[i - 1][0]})\n         stock: {normal(want[i - 1])[:600]}\n         got:   {normal(got[i - 1])[:600]}", flush=True)
+	finally:
+		after = once(STATE)
+	left = {t: [x for x in after[t] if x not in before[t]] + [["gone", *x] for x in before[t] if x not in after[t]] for t in before}
+	left = {t: rows for t, rows in left.items() if rows}
+	print(f"{total - failed}/{total} runs answer as stock with itself")
+	print("the site is as it was" if not left else f"LEFT ON THE SITE: {json.dumps(left)[:2000]}")
+	if args.out:
+		os.makedirs(args.out, exist_ok=True)
+		with open(os.path.join(args.out, "perm-cross.json"), "w") as f:
+			json.dump({"runs": records, "left": left}, f, indent=1, ensure_ascii=False)
+	return bool(failed or left)
+
+
+if __name__ == "__main__":
+	sys.exit(main())
