@@ -1,0 +1,25 @@
+BOT-03 batch 6b1, merged onto batch 6b2 and the batches before it.
+Tree 59886213048af7e016e9cb1e5690c96254808bab, 2026-12-24, counted run, 19:15 to 19:16 UTC; x86-64 under WSL2, debug build.
+Ran on Bench 7. The run was split: Bench 3 desk5c, desk5d, report-cross-both, report-cross-rf, report-timer; Bench 5 client6b2, contacts6b1, db, desk5e, docs, docs4b, perm-cross, perm6a; Bench 6 cache-0005, cross1b, cross1b-control, desk5a, form-cross, m5-lifecycle, meta-invalidation, query-diff, utils-diff, utils1b, utils1c, utils1c_files, utils1c_writes; Bench 7 cargo, client-cross, client-cross-stock, contacts-cross, contacts-cross-stock, form-cross-5e, form-cross-5e-stock, maturin, proto-test; Bench 8 p3-serve; Bench 9 deep-values, desk5b, desk5d_prepared, prepared-cross, recursion-check, walk; Bench 10 deep-values-release, p3-serve-release.
+After it only texts, tools/p3-serve and this folder changed.
+
+ok   b6b1 X1 a contact read, changed and deleted by the other, stock first
+ok   b6b1 X1 a contact read, changed and deleted by the other, RFrappe first
+ok   b6b1 X2 an address both keep in their processes, stock first
+ok   b6b1 X2 an address both keep in their processes, RFrappe first
+ok   b6b1 X3 an address the other deletes, stock first
+ok   b6b1 X3 an address the other deletes, RFrappe first
+ok   b6b1 X4 the primary address and contact moved by the other, stock first
+ok   b6b1 X4 the primary address and contact moved by the other, RFrappe first
+ok   b6b1 X5 a document of an extended class, pickled by the other, stock first
+ok   b6b1 X5 a document of an extended class, pickled by the other, RFrappe first
+ok   b6b1 X6 the contact of a user the other saved, made by this side's worker, stock first
+ok   b6b1 X6 the contact of a user the other saved, made by this side's worker, RFrappe first
+ok   b6b1 X7 the lock on the documents of a primary contact, stock first
+ok   b6b1 X7 the lock on the documents of a primary contact, RFrappe first
+ok   b6b1 X8 the list of addresses with a template the other changed, stock first
+ok   b6b1 X8 the list of addresses with a template the other changed, RFrappe first
+ok   b6b1 X9 the users of a Role Profile the other changed, one with an email account, saved by this side's worker, stock first
+ok   b6b1 X9 the users of a Role Profile the other changed, one with an email account, saved by this side's worker, RFrappe first
+18/18 cases pass
+contacts-cross-stock: exit 0

@@ -14,26 +14,76 @@ pub struct Row<'a> {
     pub idx: &'a Val,
 }
 
+/// `frappe._(text, context=context)`, given by the caller: a message is put together only when it
+/// is raised, in the language of the request.
+pub type Translate<'a> = &'a dyn Fn(&str, Option<&str>) -> String;
+
+/// `str.format` for the numbered fields of a (translated) message.
+pub fn fill(template: &str, args: &[&str]) -> String {
+    let mut out = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(start) = rest.find('{') {
+        out.push_str(&rest[..start]);
+        rest = &rest[start..];
+        let field = rest.find('}').and_then(|end| {
+            let index: usize = rest[1..end].parse().ok()?;
+            Some((args.get(index)?, end))
+        });
+        match field {
+            Some((arg, end)) => {
+                out.push_str(arg);
+                rest = &rest[end + 1..];
+            }
+            None => {
+                out.push('{');
+                rest = &rest[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// `_(df.label, context=df.parent)`.
+fn label_of(meta: &DocMeta, df: &DocField, say: Translate) -> String {
+    say(df.label(), Some(&meta.name))
+}
+
 /// `_get_missing_mandatory_fields` (`frappe:frappe/model/document.py:3063-3107`): `(fieldname,
 /// message)` for each required field without content, then `parent` and `parenttype` of a child.
-pub fn missing_mandatory(meta: &DocMeta, values: &dyn Values, row: Row) -> Vec<(String, String)> {
+pub fn missing_mandatory(
+    meta: &DocMeta,
+    values: &dyn Values,
+    row: Row,
+    say: Translate,
+) -> Vec<(String, String)> {
     let msg = |df: Option<&DocField>, label: &str| -> String {
+        let label_text = say(label, df.map(|_| meta.name.as_str()));
         if df.is_some_and(DocField::is_table) {
-            format!("Error: Data missing in table {label}")
+            fill(
+                &say("Error: Data missing in table {0}", None),
+                &[&label_text],
+            )
         } else if row.is_child_row {
-            format!(
-                "Error: {} Row #{}: Value missing for: {label}",
-                bold(row.doctype),
-                row.idx.cstr_py()
+            fill(
+                &say("Error: {0} Row #{1}: Value missing for: {2}", None),
+                &[
+                    &bold(&say(row.doctype, None)),
+                    &row.idx.cstr_py(),
+                    &label_text,
+                ],
             )
         } else {
             // `_(df.parent)`: the DocType, or None for the synthetic parent fields.
             let parent = if df.is_some() {
-                meta.name.as_str()
+                say(&meta.name, None)
             } else {
-                "None"
+                "None".into()
             };
-            format!("Error: Value missing for {parent}: {label}")
+            fill(
+                &say("Error: Value missing for {0}: {1}", None),
+                &[&parent, &label_text],
+            )
         }
     };
     let mut missing = Vec::new();
@@ -74,25 +124,31 @@ pub fn mandatory_error(doctype: &str, name: &Val, missing: &[(String, String)]) 
 
 /// `_validate_non_negative` (`frappe:frappe/model/document.py:1106-1126`): the message of the first
 /// negative field, if any.
-pub fn non_negative(meta: &DocMeta, values: &dyn Values, row: Row) -> Option<String> {
+pub fn non_negative(
+    meta: &DocMeta,
+    values: &dyn Values,
+    row: Row,
+    say: Translate,
+) -> Option<String> {
     let types = ["Int", "Float", "Currency", "Percent"];
     meta.fields
         .iter()
         .filter(|f| f.non_negative && types.contains(&f.fieldtype.as_str()))
         .find(|f| values.get(&f.fieldname).flt() < 0.0)
         .map(|df| {
+            let label = bold(&label_of(meta, df, say));
             if row.is_child_row {
                 format!(
-                    "{} Row #{}: Value cannot be negative for {}",
-                    bold(row.doctype),
+                    "{} {} #{}: {} {label}",
+                    bold(&say(row.doctype, None)),
+                    say("Row", None),
                     row.idx.cstr_py(),
-                    bold(df.label())
+                    say("Value cannot be negative for", None),
                 )
             } else {
-                format!(
-                    "Value cannot be negative for {}: {}",
-                    meta.name,
-                    bold(df.label())
+                fill(
+                    &say("Value cannot be negative for {0}: {1}", None),
+                    &[&say(&meta.name, None), &label],
                 )
             }
         })
@@ -151,15 +207,21 @@ pub fn too_long_message(
     fieldname: &str,
     max: i64,
     value: &str,
+    say: Translate,
 ) -> String {
+    let doctype = say(row.doctype, None);
     let reference = if row.is_child_row {
-        format!("{}, Row {}", row.doctype, row.idx.cstr_py())
+        fill(&say("{0}, Row {1}", None), &[&doctype, &row.idx.cstr_py()])
     } else {
-        format!("{} {}", row.doctype, name.cstr_py())
+        format!("{doctype} {}", name.cstr_py())
     };
-    format!(
-        "{reference}: '{}' ({value}) will get truncated, as max characters allowed is {max}",
-        bold(&meta.label(fieldname))
+    let label = say(&meta.label(fieldname), Some(&meta.name));
+    fill(
+        &say(
+            "{0}: '{1}' ({3}) will get truncated, as max characters allowed is {2}",
+            None,
+        ),
+        &[&reference, &bold(&label), &max.to_string(), value],
     )
 }
 
@@ -171,6 +233,7 @@ pub fn select_value(
     value: &Val,
     row: Row,
     in_test: bool,
+    say: Translate,
 ) -> Option<Result<String, String>> {
     let options = df.options.as_deref()?;
     if df.fieldname == "naming_series" || !value.truthy() || options.is_empty() {
@@ -185,23 +248,39 @@ pub fn select_value(
         return Some(Ok(stripped));
     }
     let prefix = if row.is_child_row {
-        format!("Row #{}:", row.idx.cstr_py())
+        fill(&say("Row #{0}:", None), &[&row.idx.cstr_py()])
     } else {
         String::new()
     };
-    Some(Err(format!(
-        "{prefix} {} cannot be \"{stripped}\". It should be one of \"{}\"",
-        meta.label(&df.fieldname),
-        options.join("\", \"")
+    let options: Vec<String> = options.iter().map(|o| say(o, None)).collect();
+    Some(Err(fill(
+        &say(
+            "{0} {1} cannot be \"{2}\". It should be one of \"{3}\"",
+            None,
+        ),
+        &[
+            &prefix,
+            &say(&meta.label(&df.fieldname), None),
+            &stripped,
+            &options.join("\", \""),
+        ],
     )))
 }
 
 /// The text `get_invalid_links` reports for a link (`frappe:frappe/model/document.py:3114-3119`).
-pub fn link_message(df: &DocField, docname: &str, row: Row) -> String {
+pub fn link_message(
+    meta: &DocMeta,
+    df: &DocField,
+    docname: &str,
+    row: Row,
+    say: Translate,
+) -> String {
+    let label = label_of(meta, df, say);
     if row.is_child_row {
-        format!("Row #{}: {}: {docname}", row.idx.cstr_py(), df.label())
+        let word = say("Row", None);
+        format!("{word} #{}: {label}: {docname}", row.idx.cstr_py())
     } else {
-        format!("{}: {docname}", df.label())
+        format!("{label}: {docname}")
     }
 }
 
@@ -228,6 +307,33 @@ mod tests {
             .collect()
     }
 
+    /// The source texts themselves, as for an English request.
+    const EN: Translate = &|text, _| text.to_string();
+
+    #[test]
+    fn messages_are_filled_after_translation() {
+        assert_eq!(
+            fill("{1} vor {0} {x} {2}", &["a", "{0}"]),
+            "{0} vor a {x} {2}"
+        );
+        let order = m5_order();
+        let say: Translate = &|text, context| match (text, context) {
+            ("Row", None) => "Zeile".into(),
+            ("Party", Some("M5 Order")) => "Partei".into(),
+            _ => text.to_string(),
+        };
+        let row = Row {
+            is_child_row: true,
+            idx: &Val::Int(2),
+            ..PARENT
+        };
+        let party = order.field("party").unwrap();
+        assert_eq!(
+            link_message(&order, party, "nobody", row, say),
+            "Zeile #2: Partei: nobody"
+        );
+    }
+
     const PARENT: Row = Row {
         doctype: "M5 Order",
         is_child_row: false,
@@ -237,7 +343,12 @@ mod tests {
     #[test]
     fn doc_mandatory_collects_parent_and_child_messages() {
         let order = m5_order();
-        let got = missing_mandatory(&order, &vals(&[("title", Val::Str("  ".into()))]), PARENT);
+        let got = missing_mandatory(
+            &order,
+            &vals(&[("title", Val::Str("  ".into()))]),
+            PARENT,
+            EN,
+        );
         assert_eq!(
             got,
             [(
@@ -257,7 +368,7 @@ mod tests {
             ("parenttype", Val::Str("M5 Order".into())),
         ]);
         assert_eq!(
-            missing_mandatory(&item, &child, row),
+            missing_mandatory(&item, &child, row, EN),
             [(
                 "item".into(),
                 "Error: <strong>M5 Order Item</strong> Row #1: Value missing for: Item".into()
@@ -272,18 +383,18 @@ mod tests {
             "[M5 Order, O-3]: item"
         );
         let html_only = vals(&[("title", Val::Str("<p></p>".into()))]);
-        assert_eq!(missing_mandatory(&order, &html_only, PARENT).len(), 1);
+        assert_eq!(missing_mandatory(&order, &html_only, PARENT, EN).len(), 1);
     }
 
     #[test]
     fn doc_non_negative_message_matches_stock() {
         let order = m5_order();
         assert_eq!(
-            non_negative(&order, &vals(&[("amount", Val::Int(-1))]), PARENT).as_deref(),
+            non_negative(&order, &vals(&[("amount", Val::Int(-1))]), PARENT, EN).as_deref(),
             Some("Value cannot be negative for M5 Order: <strong>Amount</strong>")
         );
         assert_eq!(
-            non_negative(&order, &vals(&[("amount", Val::Int(0))]), PARENT),
+            non_negative(&order, &vals(&[("amount", Val::Int(0))]), PARENT, EN),
             None
         );
     }
@@ -326,19 +437,22 @@ mod tests {
         });
         let df = order.field("status").unwrap().clone();
         assert_eq!(
-            select_value(&order, &df, &Val::Str(" Open ".into()), PARENT, false),
+            select_value(&order, &df, &Val::Str(" Open ".into()), PARENT, false, EN),
             Some(Ok("Open".into()))
         );
         assert_eq!(
-            select_value(&order, &df, &Val::Str("X".into()), PARENT, false),
+            select_value(&order, &df, &Val::Str("X".into()), PARENT, false, EN),
             Some(Err(
                 " Status cannot be \"X\". It should be one of \"Open\", \"Closed\"".into()
             ))
         );
-        assert_eq!(select_value(&order, &df, &Val::Null, PARENT, false), None);
+        assert_eq!(
+            select_value(&order, &df, &Val::Null, PARENT, false, EN),
+            None
+        );
         let party = order.field("party").unwrap();
         assert_eq!(
-            link_message(party, "nobody@example.com", PARENT),
+            link_message(&order, party, "nobody@example.com", PARENT, EN),
             "Party: nobody@example.com"
         );
     }

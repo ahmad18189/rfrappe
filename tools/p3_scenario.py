@@ -921,10 +921,109 @@ KNOWN_6B2 = {c["step"]: _5XX for c in CALLS_6B2 if c["expect"] == 500}
 KNOWN_6B2 |= {f"q62-v2-put-{u}": "PUT of /api/v2/document is not served yet" for u in WHO62[:2]}
 
 
-KNOWN = KNOWN_5A | KNOWN_5B | KNOWN_5C | KNOWN_1B | KNOWN_1C | KNOWN_5D | KNOWN_6A | KNOWN_6B2
+# ---- BOT-03 batch 6b1: the routes of Contact and Address -------------------------------------------
+# p3-serve seeds the X site (site6b1: the contacts p6-c, p6-shared and p6-bare, the addresses p6-a and
+# p6-shared, the templates of two countries, the document they are linked to; "clerk" has a share of the
+# shared ones, "clerk2" none) and compares after every call the rows of both DocTypes (rows6b1).
+GCD = "/api/method/frappe.contacts.doctype.contact.contact.get_contact_details"
+GAD = "/api/method/frappe.contacts.doctype.address.address.get_address_display"
+GDA = "/api/method/frappe.contacts.doctype.address.address.get_default_address"
+P6USER = "/api/resource/User/p6-user@example.com"
+
+def c6b1(step, user, method, path, expect, site="X", **kw):
+	return {"step": f"b6b1-{step}", "site": site, "user": user, "method": method, "path": path, "expect": expect, **kw}
+
+_DICT = {"address_line1": "1 <b>St</b>", "city": "Pune", "country": "Nepal", "state": None, "pincode": 5}
+CALLS_6B1 = [
+ # erpnext/public/js/utils/party.js:176 and crm posts the contact's name form-encoded
+ c6b1("contact", "admin", "POST", GCD, 200, form={"contact": "p6-c"}),
+ c6b1("contact-get", "admin", "GET", GCD + "?contact=p6-c", 200),
+ c6b1("contact-json", "admin", "POST", GCD, 200, body={"contact": "p6-c"}),
+ c6b1("contact-bare", "admin", "POST", GCD, 200, form={"contact": "p6-bare"}),
+ c6b1("contact-clerk", "clerk", "POST", GCD, 403, form={"contact": "p6-c"}),
+ c6b1("contact-clerk-shared", "clerk", "POST", GCD, 200, form={"contact": "p6-shared"}),
+ c6b1("contact-clerk2-shared", "clerk2", "POST", GCD, 403, form={"contact": "p6-shared"}),
+ c6b1("contact-clerk-extra", "clerk", "POST", GCD, 403, form={"contact": "p6-c", "ignore_permissions": "1", "user": "Administrator"}),
+ c6b1("contact-guest", "guest", "GET", GCD + "?contact=p6-c", 403),
+ c6b1("contact-missing", "admin", "GET", GCD + "?contact=p6-nope", 404),
+ c6b1("contact-missing-clerk", "clerk", "GET", GCD + "?contact=p6-nope", 404),
+ c6b1("contact-other-site", "admin", "GET", GCD + "?contact=p6-c", 404, site="Y"),
+ c6b1("contact-list", "admin", "POST", GCD, 417, body={"contact": ["p6-c"]}),
+ c6b1("contact-dict", "admin", "POST", GCD, 417, body={"contact": {"name": "p6-c"}}),
+ # erpnext/public/js/utils/party.js:223-226 (address_dict: a name), and forms that send the fields
+ c6b1("display", "admin", "POST", GAD, 200, form={"address_dict": "p6-a"}),
+ c6b1("display-get", "admin", "GET", GAD + "?address_dict=p6-a", 200),
+ c6b1("display-clerk", "clerk", "POST", GAD, 403, form={"address_dict": "p6-a"}),
+ c6b1("display-clerk-shared", "clerk", "POST", GAD, 200, form={"address_dict": "p6-shared"}),
+ c6b1("display-clerk2-shared", "clerk2", "POST", GAD, 403, form={"address_dict": "p6-shared"}),
+ c6b1("display-clerk-unchecked", "clerk", "POST", GAD, 403, form={"address_dict": "p6-a", "check_permissions": "0", "address_template": '["x", "y"]'}),
+ c6b1("display-fields", "clerk", "POST", GAD, 200, body={"address_dict": _DICT}),
+ c6b1("display-fields-other-country", "clerk", "POST", GAD, 200, body={"address_dict": _DICT | {"country": "France"}}),
+ c6b1("display-empty", "clerk", "POST", GAD, 200, form={"address_dict": ""}),
+ c6b1("display-null", "clerk", "POST", GAD, 200, body={"address_dict": None}),
+ c6b1("display-guest", "guest", "POST", GAD, 403, body={"address_dict": _DICT}),
+ c6b1("display-missing", "admin", "GET", GAD + "?address_dict=p6-nope", 404),
+ c6b1("display-list", "admin", "POST", GAD, 417, body={"address_dict": ["p6-a"]}),
+ # erpnext and hrms ask for a party's address by name
+ c6b1("default", "admin", "GET", GDA + "?doctype=M5 Tree&name=p6-acme", 200),
+ c6b1("default-clerk", "clerk", "POST", GDA, 200, form={"doctype": "M5 Tree", "name": "p6-acme"}),
+ c6b1("default-shipping", "admin", "POST", GDA, 200, form={"doctype": "M5 Tree", "name": "p6-acme", "sort_key": "is_shipping_address"}),
+ c6b1("default-other-key", "admin", "POST", GDA, 200, form={"doctype": "M5 Tree", "name": "p6-acme", "sort_key": "disabled; drop"}),
+ c6b1("default-none", "admin", "GET", GDA + "?doctype=M5 Tree&name=", 200),
+ c6b1("default-null", "admin", "POST", GDA, 200, body={"doctype": "M5 Tree", "name": None}),
+ c6b1("default-odd", "admin", "GET", GDA + "?doctype=Nope&name=%27 or 1=1", 200),
+ c6b1("default-guest", "guest", "GET", GDA + "?doctype=M5 Tree&name=p6-acme", 403),
+ c6b1("default-dict", "admin", "POST", GDA, 417, body={"doctype": {"a": 1}, "name": "p6-acme"}),
+ # the documents themselves
+ c6b1("read-clerk", "clerk", "GET", "/api/resource/Contact/p6-c", 403),
+ c6b1("read-clerk-shared", "clerk", "GET", "/api/resource/Contact/p6-shared", 200),
+ c6b1("read-address-clerk", "clerk", "GET", "/api/resource/Address/p6-a", 403),
+ c6b1("new", "admin", "POST", "/api/resource/Contact", 200, body={"first_name": "p6 New", "company_name": "Co",
+	"email_ids": [{"email_id": "p6.new@example.com", "is_primary": 1}], "phone_nos": [{"phone": "+91 1", "is_primary_phone": 1}], "links": [{"link_doctype": "M5 Tree", "link_name": "p6-acme"}]}),
+ c6b1("new-clerk", "clerk", "POST", "/api/resource/Contact", 200, body={"first_name": "p6 Clerk"}),   # everyone may make his own
+ c6b1("new-guest", "guest", "POST", "/api/resource/Contact", 403, body={"first_name": "p6 Guest"}),
+ c6b1("change-own", "clerk", "PUT", "/api/resource/Contact/p6 Clerk", 200, body={"last_name": "L"}),
+ c6b1("change-not-own", "clerk2", "PUT", "/api/resource/Contact/p6 Clerk", 403, body={"last_name": "M"}),
+ c6b1("new-bad-mail", "admin", "POST", "/api/resource/Contact", 417, body={"first_name": "p6 Bad", "email_ids": [{"email_id": "nope"}]}),
+ c6b1("new-bad-link", "admin", "POST", "/api/resource/Contact", 417, body={"first_name": "p6 Bad", "links": [{"link_doctype": "M5 Tree", "link_name": "p6-nope"}]}),
+ c6b1("change", "admin", "PUT", "/api/resource/Contact/p6 New-p6-acme", 200, body={"is_primary_contact": 1, "last_name": "L"}),
+ c6b1("change-clerk", "clerk", "PUT", "/api/resource/Contact/p6-shared", 403, body={"last_name": "L"}),
+ c6b1("default-after", "admin", "POST", GCD, 200, form={"contact": "p6 New-p6-acme"}),
+ c6b1("new-address", "admin", "POST", "/api/resource/Address", 200, body={"address_title": "p6 New", "address_type": "Office", "address_line1": "2", "city": "Goa", "country": "India",
+	"is_primary_address": 1, "links": [{"link_doctype": "M5 Tree", "link_name": "p6-acme"}]}),
+ c6b1("new-address-clerk", "clerk", "POST", "/api/resource/Address", 200, body={"address_title": "p6 Own", "address_type": "Office", "address_line1": "2", "city": "Goa", "country": "India"}),
+ c6b1("new-address-empty", "admin", "POST", "/api/resource/Address", 417, body={"address_type": "Office"}),
+ c6b1("default-moved", "clerk", "POST", GDA, 200, form={"doctype": "M5 Tree", "name": "p6-acme"}),
+ # a User (site6b1: p6-user@example.com, with a session and two Role Profiles): what an administrator does with him
+ c6b1("user-phone", "admin", "PUT", P6USER, 200, body={"phone": "+91 5"}),
+ c6b1("user-clerk", "clerk", "PUT", P6USER, 403, body={"phone": "+91 6"}),
+ # he himself, with a session open: his document has the computed table active_sessions
+ c6b1("user-own-read", "p6", "GET", P6USER, 200),
+ c6b1("user-own-save", "p6", "PUT", P6USER, 200, body={"phone": "+91 7"}),
+ c6b1("user-session-read", "admin", "GET", P6USER, 200),
+ c6b1("user-profile", "admin", "PUT", P6USER, 200, body={"role_profiles": [{"role_profile": "p6 One"}]}),
+ c6b1("user-profile-more", "admin", "PUT", P6USER, 200, body={"role_profiles": [{"role_profile": "p6 One"}, {"role_profile": "p6 Two"}]}),
+ c6b1("user-disable", "admin", "PUT", P6USER, 200, body={"enabled": 0}),
+ c6b1("user-disabled-changed", "admin", "PUT", P6USER, 200, body={"last_name": "Off"}),
+ c6b1("user-enable", "admin", "PUT", P6USER, 200, body={"enabled": 1}),
+ c6b1("delete-clerk", "clerk", "DELETE", "/api/resource/Contact/p6 New-p6-acme", 403),
+ c6b1("delete", "admin", "DELETE", "/api/resource/Contact/p6 New-p6-acme", 202),
+ c6b1("delete-address", "admin", "DELETE", "/api/resource/Address/p6 New-Office", 202),
+]
+# stock answers 5xx: run last, compare status, rows and ARC-03 only (as KNOWN_5C)
+CALLS_6B1 += [
+ c6b1("contact-no-args", "admin", "POST", GCD, 500),
+ c6b1("display-no-args", "admin", "GET", GAD, 500),
+]
+LAST_6B1 = {c["step"] for c in CALLS_6B1 if c["expect"] == 500}
+KNOWN_6B1 = {s: "5a deviation 25: a 5xx response (Error Log snapshot) not built" for s in sorted(LAST_6B1)}
+
+
+KNOWN = KNOWN_5A | KNOWN_5B | KNOWN_5C | KNOWN_1B | KNOWN_1C | KNOWN_5D | KNOWN_6A | KNOWN_6B2 | KNOWN_6B1
 # The order p3-serve sends them in: every known call after every other one.
 _BATCHES = ((CALLS_5A, KNOWN_5A), (CALLS_5B, KNOWN_5B), (CALLS_5C, LAST_5C), (CALLS_1B, KNOWN_1B), (CALLS_1C, KNOWN_1C),
-	(CALLS_5D, LAST_5D), (CALLS_6A, LAST_6A), (CALLS_6B2, KNOWN_6B2))
+	(CALLS_5D, LAST_5D), (CALLS_6A, LAST_6A), (CALLS_6B2, KNOWN_6B2),
+	(CALLS_6B1, LAST_6B1))
 ALL_CALLS = (CALLS + [c for calls, known in _BATCHES for c in calls if c["step"] not in known]
 	+ [c for calls, known in _BATCHES for c in calls if c["step"] in known])
 # The stock make_notification_logs job of this step is forwarded to RFrappe's worker, and RFrappe's

@@ -20,12 +20,15 @@ use pyo3::IntoPyObjectExt;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 
+mod address;
 mod after_response;
+mod attach;
 mod bulk_update;
 mod cache;
 mod cache_manager;
 mod client;
 mod comment;
+mod contact;
 mod context;
 mod db;
 mod defaults;
@@ -2259,8 +2262,13 @@ fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     setup_records::register(module)?;
     setup_wizard::register(module)?;
     user_doc::register(module)?;
+    // BOT-03 batch 6b2
     client::register(module)?;
     doc_method::register(module)?;
+    // BOT-03 batch 6b1
+    attach::register(module)?;
+    contact::register(module)?;
+    address::register(module)?;
     let utils = PyModule::new(py, "utils")?;
     utils::register_utils(&utils)?;
     utils_date::register_dates(&utils)?;

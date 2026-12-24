@@ -40,6 +40,11 @@ def extract_images_from_html(doc, content: str, is_private: bool = False):
 	return _core.file_extract_images_from_html(doc, content, is_private)
 
 
+def attach_files_to_document(doc, event) -> None:
+	"""utils.py:339-406: the File of every Attach field that the save changed (`rust:attach`, batch 6b1)."""
+	_core.file_utils_attach_files_to_document(doc)
+
+
 def decode_file_content(content: bytes) -> bytes:
 	"""utils.py:477-482."""
 	return _core.file_decode_file_content(content)

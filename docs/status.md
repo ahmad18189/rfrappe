@@ -40,9 +40,9 @@ Rust Bench CLI, on 2026-12-19, with its history.
 - Installing ERPNext, CRM and HRMS on a Rust-built site.
 - For G1:
   - **BOT-03 fails.** Every DocType the apps link to is there. Of the 805 framework names
-    ERPNext, CRM and HRMS import, 660 are built and compared and 145 are still missing (784 at M4);
-    of the 65 routes they call, 35 are and 30 are missing (`tools/bot03-walk`; first run in
-    [evidence/m4](../evidence/m4/README.md), step 21). The walk itself resolves 674 names and 36
+    ERPNext, CRM and HRMS import, 674 are built and compared and 131 are still missing (784 at M4);
+    of the 65 routes they call, 38 are and 27 are missing (`tools/bot03-walk`; first run in
+    [evidence/m4](../evidence/m4/README.md), step 21). The walk itself resolves 688 names and 39
     routes: 14 names and 1 route exist but are not counted, because their main use or one that an app
     makes of them is not built, or because they belong to a later batch.
     It is being built area by area, each batch compared call by call with stock (SQL text and
@@ -233,11 +233,10 @@ Rust Bench CLI, on 2026-12-19, with its history.
       limit of 8 GB there. No ARC check fails on RFrappe's side of `tools/p3-serve`; the three that fail on
       stock's side had failed before the merge.
     - Batch 5e, desk: what the apps' own setup calls of Frappe's, and the rest of the calendar's events.
-      Two gaps first. `make_records` is not counted: it raises NotImplementedError at HRMS's Email
+      A gap first. `make_records` is not counted: it raises NotImplementedError at HRMS's Email
       Account record until that controller is built; the Email Templates of ERPNext and HRMS go
-      through. `add_all_roles_to` gives the roles to Administrator, the user ERPNext names (or to
-      Guest); to give them to any other user it raises NotImplementedError before anything is
-      written, whoever calls it, because saving that user needs the Contact controller.
+      through. `add_all_roles_to` gave the roles to Administrator and Guest only; since batch 6b1,
+      which has the Contact controller that saving a user needs, it gives them to any user.
       Built: `install_fixtures._`, `update_genders`, `update_salutations`, `make_records`,
       `add_all_roles_to`, `update_global_search_doctypes`, `quick_kanban_board` and
       `convert_fixtures.export_path`, with the controllers they reach (a User's save, Gender,
@@ -309,6 +308,36 @@ Rust Bench CLI, on 2026-12-19, with its history.
       `tools/cross1b` and `tools/cache-0005` had started RFrappe by a fixed path, which in 6a's run held an
       older tree; they now take the Python to run and print the code it has, and both ran again here, on
       the tree that has 6a in it.
+    - Batch 6b1, core: Contact, Address and Dynamic Link, and what the apps call of them. Built: the
+      controllers of Contact, Address, Contact Email, Contact Phone and Dynamic Link; `get_default_contact`,
+      `get_full_name`, `get_address_display` and its list, `get_address_templates`, `get_company_address`,
+      `get_default_address`, `render_address`, `load_address_and_contact`, `delete_contact_and_address` and
+      `deduplicate_dynamic_links`; the routes `get_contact_details`, `get_address_display` and
+      `get_default_address`; the save of any User, with the Contact it makes, his Role Profiles, his email
+      accounts, and the end of his sessions when he is disabled; child tables that are computed, as a user's
+      open sessions; the file of an Attach field; an app's own controller (`override_doctype_class`,
+      `extend_doctype_class`); a save's messages in the user's language. 14 import
+      names and 3 routes are counted: `tools/db-diff --corpus contacts6b1_corpus`, 198 of 198 the same over a
+      cold and a warm pass (99 cases), as Administrator, a System Manager, a sales user, a clerk, a website user
+      and Guest; stock and RFrappe on one site and one Redis: `tools/form-cross --cases contacts6b1_cross_cases`,
+      18 of 18; over HTTP 66 of the 68 calls "b6b1-*" of `tools/p3-serve` (the other two answer 500)
+      ([batch-6b1.txt](catalog/batch-6b1.txt), [deviations](catalog/batch-6b1-deviations.txt),
+      [evidence](../evidence/bot03-6b1/)). Pair C only. Not built: inserting, renaming and deleting a User, a new
+      password, a user who disables himself, a Contact's card (vCard), sending a Contact to Google, the list of
+      addresses on a website page. Not compared: the apps themselves, whose calls are made with the fixture's
+      DocTypes in the place of Customer, Supplier, Company and Lead.
+    - 6b1 was compared in one run on the tree merged with 6b2 and the batches before it
+      ([evidence/bot03-6b1](../evidence/bot03-6b1/)), on x86-64 under WSL2, with debug builds;
+      `tools/p3-serve` and `tools/deep-values` ran on a release build too. The earlier batches did not
+      regress: 11 cases of 5e and the 5 of 1b's `add_role`, which had waited for the save of a user, give what
+      stock gives. One case of 1b (`site_age`) failed its own check, on both sides alike: it takes the
+      database's day for the site's, and from 18:30 to 24:00 UTC they are two days. `tools/p3-serve` ran again
+      on the same code, after it learned to compare the fields of a document in a queued job; one count of the
+      connections at a probe (ARC-03) was one too high on RFrappe's side in the debug run, after
+      "b6b1-user-disabled-changed", and not in the release run.
+      Known and not closed: a user who saves himself again within 5 ms of the answer to a save that changed
+      nothing can get a visible error 500 on the second save (79 of 160 on the release build, 0 of 160 in
+      stock); nothing of the refused save is stored, and sent once more it goes through (deviation 11).
     - Next: what is left of desk (the setup wizard, the sidebars), then the rest of core.
   - Site context (BOT-05) and package identity (ARC-02) are recorded (2026-12-20,
     [decision 0004](decisions/0004-site-context-and-package-identity.md),

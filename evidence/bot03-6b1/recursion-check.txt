@@ -1,0 +1,48 @@
+BOT-03 batch 6b1, merged onto batch 6b2 and the batches before it.
+Tree 59886213048af7e016e9cb1e5690c96254808bab, 2026-12-24, counted run, 19:14 to 19:14 UTC; x86-64 under WSL2, debug build.
+Ran on Bench 9. The run was split: Bench 3 desk5c, desk5d, report-cross-both, report-cross-rf, report-timer; Bench 5 client6b2, contacts6b1, db, desk5e, docs, docs4b, perm-cross, perm6a; Bench 6 cache-0005, cross1b, cross1b-control, desk5a, form-cross, m5-lifecycle, meta-invalidation, query-diff, utils-diff, utils1b, utils1c, utils1c_files, utils1c_writes; Bench 7 cargo, client-cross, client-cross-stock, contacts-cross, contacts-cross-stock, form-cross-5e, form-cross-5e-stock, maturin, proto-test; Bench 8 p3-serve; Bench 9 deep-values, desk5b, desk5d_prepared, prepared-cross, recursion-check, walk; Bench 10 deep-values-release, p3-serve-release.
+After it only texts, tools/p3-serve and this folder changed.
+
+30901 functions, 17 hold a guard
+  guarded  <_core::engine::Run>::build_criterion
+  guarded  <_core::engine::Run>::condition_to_criterion
+  guarded  <_core::engine::Run>::parse_and_validate_argument
+  guarded  <_core::engine::Run>::parse_function
+  guarded  <_core::engine::Run>::parse_nested_filters
+  guarded  <_core::engine::Run>::parse_operator
+  guarded  _core::context::to_py
+  guarded  _core::desk::reportview_delete_bulk
+  guarded  _core::engine::convert_to_value
+  guarded  _core::pdf::has_script
+  guarded  _core::pyval::hook_to_py
+  guarded  _core::pyval::json_to_py
+  guarded  _core::pyval::to_hook
+  guarded  _core::pyval::to_json
+  guarded  _core::report::query_report_get_reference_report
+  guarded  _core::report::query_report_get_report_result
+  guarded  _core::templates::resolve
+  bounded  <_core::Database>::commit: the statements it sends are no writes, and only a write can make check_transaction_status commit
+  bounded  <_core::Database>::link: a connection is there when it sends its first statement
+  bounded  <_core::engine::Run>::apply_filters: calls itself for an item that is a dict or a Criterion, and both return without a further call
+  bounded  <_core::engine::Run>::permission_type: one step: for the parent it is called without a parent
+  bounded  <_core::site::Ctx>::read_meta: reads tabDocType and tabProperty Setter through the engine, which asks for no metadata of the DocTypes in CORE_DOCTYPES
+  bounded  <frappe_core::hooks::HookValue as core::clone::Clone>::clone: as above
+  bounded  <frappe_core::hooks::HookValue as core::cmp::PartialEq>::eq: a HookValue is a constant or made by to_hook, which is guarded
+  bounded  _core::db::explain_query: one step: the EXPLAIN itself is sent without `explain`
+  bounded  _core::doc::frappe_handler_check::holds: walks a constant of this crate
+  bounded  _core::engine::execute_child_queries: a level needs a child table with a table field of its own, and each goes through Modules::module
+  bounded  _core::engine::get_singles_dict: reads tabSingles without permission checks
+  bounded  _core::engine::is_single_doctype: asks tabDocType or its metadata, and answers for DocType itself without asking
+  bounded  _core::engine::is_table: reads tabDocType without permission checks
+  bounded  _core::jobs::execute_job: retry_job allows five attempts
+  bounded  _core::model_utils::update_user_settings: one step: get_user_settings calls it with for_update, and then it reads the row and not the settings
+  bounded  _core::permissions::check_doctype_permission: asks without a document, and only a check with one comes here
+  bounded  _core::permissions::decide: one step: the second question has no document
+  bounded  _core::permissions::get_roles: one step: its query on tabHas Role is made without the engine, so it has no `_doctype` and is not masked
+  bounded  _core::permissions::has_child_permission: one step: a parent that is a child table itself is refused
+  bounded  _core::safe_exec::remove_excluded: stops at the third level
+  bounded  _core::translate::from_apps: one step: the parent of a language has no separator, so no parent
+  bounded  _core::version::version_get_diff: one step: the rows of a child table are compared without their own tables
+  bounded  frappe_core::hooks::append_hook: as above
+ok
+recursion-check: exit 0

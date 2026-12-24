@@ -16,8 +16,8 @@ Not built; each raises NotImplementedError naming what is missing:
    fetch_attached_to_field, get_extension, validate_file_url_matches_record, unique_url. Of
    frappe.core.doctype.file.utils: setup_folder_path, get_extension, get_local_image, get_web_image,
    remove_file_by_url, extract_images_from_doc, get_corrupted_image_msg, get_random_filename,
-   update_existing_file_docs, attach_files_to_document, relink_files, check_path_safety,
-   make_home_folder. frappe.utils.image.optimize_image and resize_images.
+   update_existing_file_docs, relink_files, check_path_safety, make_home_folder
+   (attach_files_to_document is built since batch 6b1). frappe.utils.image.optimize_image and resize_images.
 5. The controllers of Scheduled Job Type and Security Settings, which have virtual fields: no document
    of theirs is made, so none is served without its field: "b5p virtual: Frappe's own DocTypes".
 

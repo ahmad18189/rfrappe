@@ -807,6 +807,10 @@ fn builtin_has_permission(
         "frappe.core.doctype.prepared_report.prepared_report.has_permission" => {
             crate::prepared_report::has_permission(ctx.py, doc, user)
         }
+        // frappe:frappe/contacts/address_and_contact.py (`rust:address`).
+        "frappe.contacts.address_and_contact.has_permission" => {
+            crate::address::has_permission(doc, ptype)
+        }
         _ => Err(not_built(method, "frappe:frappe/hooks.py")),
     }
 }

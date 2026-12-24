@@ -227,6 +227,6 @@ CROSS = [
   ("r", 'd = frappe.get_doc("Kanban Board", "b5e cross board"); d.show_labels = 0; d.save(); frappe.db.commit(); out(v=1)'),
   ("s", 'out(v=[row("Kanban Board", "b5e cross board")["show_labels"], frappe.delete_doc("Kanban Board", "b5e cross board"), frappe.db.commit()])')],
   [["b5e cross board", None], BOARD_ROW, 1, [0, None, None]]),
- # RFrappe refuses the save of a user who has a Contact: then no row may have changed; stock saves him.
+ # A save that is refused may leave no row changed (batch 5e refused this one; since 6b1 both sides save him).
  *both("b5e X11 the save of a user with a Contact, whole or not at all", [("s", SAVE_USER), ("r", SAVE_USER)], [[True, True, True]] * 2),
 ]

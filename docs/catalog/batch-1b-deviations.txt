@@ -11,6 +11,8 @@ Resolved in tools/bot03-walk but not counted:
    NotImplementedError naming User.add_roles. Six of QA's seven cases differ for it ("qa1b add_role
    new role", "... already there", "... makes a website user a system user", "... unknown role", "... as
    a clerk", "... disabled role"); "... missing user" is the same.
+   Since batch 6b1 the save of any User is built and all seven give what stock gives. "... as a clerk"
+   still differs in the text of one statement: it writes the user's api_key, and each site has its own.
 2. frappe.utils.telemetry.capture (frappe:frappe/utils/telemetry/__init__.py:29-31): on a site whose
    telemetry is off it does nothing, as stock ("qa1b tele capture off", the same). Where a site has
    turned it on (pulse_api_key with pulse_force_enabled or System Settings' enable_telemetry), stock

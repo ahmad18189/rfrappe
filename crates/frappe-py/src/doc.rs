@@ -591,6 +591,15 @@ fn frappe_handler_check(
             Some(event),
         );
     }
+    if handler == crate::attach::HANDLER {
+        ctx.note(|| format!("[sequence] rust:doc::frappe_handler_check {handler} ({doctype}.{method}) -> rust:attach"));
+        return crate::attach::attach_files_to_document(ctx, doc, doctype);
+    }
+    // The hooks of Contact, and ERPNext's for a new User (erpnext:erpnext/hooks.py:452).
+    if crate::contact::event(&doc.0, handler)? {
+        ctx.note(|| format!("[sequence] rust:doc::frappe_handler_check {handler} ({doctype}.{method}) -> rust:contact"));
+        return Ok(());
+    }
     // on_share_removed (frappe:frappe/flow/doctype/flow_session/flow_session.py:456-459) acts for a
     // chat's share alone; that part is not built and falls through to the refusal below.
     if handler == "frappe.flow.doctype.flow_session.flow_session.on_share_removed"
@@ -607,7 +616,8 @@ fn frappe_handler_check(
     ) -> PyResult<bool> {
         Ok(match check {
             Check::Rows(q) => ctx.any_row(q, doctype, method)?,
-            Check::AttachFields => attaches_files(ctx, doc, doctype)?,
+            // Built (rust:attach), run above before any check.
+            Check::AttachFields => false,
             Check::ControllerAttr(attr) => doc.0.hasattr(*attr)?,
             // Built (rust:notifications), run above before any check.
             Check::NotificationConfig => false,
@@ -632,26 +642,6 @@ fn frappe_handler_check(
         ));
     }
     Ok(())
-}
-
-/// Whether `attach_files_to_document` would act (core/doctype/file/utils.py:346-356): an Attach field whose
-/// value this save changed is the address of a file. Finding or making the File is not built.
-fn attaches_files(ctx: &Ctx<'_>, doc: &Doc<'_>, doctype: &str) -> PyResult<bool> {
-    let meta = ctx.meta(doctype)?;
-    for df in meta.meta.attach_fields() {
-        let value = doc.val(&df.fieldname)?;
-        let is_file = ["/files", "/private/files", "http://", "https://"]
-            .iter()
-            .any(|start| value.cstr().starts_with(start));
-        if is_file
-            && doc
-                .call1("has_value_changed", (&df.fieldname,))?
-                .is_truthy()?
-        {
-            return Ok(true);
-        }
-    }
-    Ok(false)
 }
 
 fn arg<'py>(
@@ -908,7 +898,10 @@ fn kernel<'py>(
                 is_child_row: doc.is_child_row()?,
                 idx: &idx,
             };
-            let missing = validate::missing_mandatory(&meta.meta, &values, row);
+            let say = Say::new(py);
+            let missing =
+                validate::missing_mandatory(&meta.meta, &values, row, &|t, c| say.text(t, c));
+            say.done()?;
             let list = PyList::empty(py);
             for (f, m) in missing {
                 list.append((f, m))?;
@@ -926,8 +919,15 @@ fn kernel<'py>(
                 is_child_row: doc.is_child_row()?,
                 idx: &idx,
             };
-            match validate::non_negative(&meta.meta, &values, row) {
-                Some(msg) => Err(ctx.throw_titled(&msg, "NonNegativeError", "Negative Value")),
+            let say = Say::new(py);
+            let message = validate::non_negative(&meta.meta, &values, row, &|t, c| say.text(t, c));
+            say.done()?;
+            match message {
+                Some(msg) => Err(ctx.throw_titled(
+                    &msg,
+                    "NonNegativeError",
+                    &fill(py, "Negative Value", &[])?,
+                )),
                 None => Ok(none(py)),
             }
         }
@@ -1294,22 +1294,7 @@ fn virtual_value<'py>(
     let Some(options) = options.filter(|o| !o.is_empty()) else {
         return Ok(held);
     };
-    // _evaluate_virtual_field_options (:2602-2609)
-    let safe_eval = ctx.frappe.getattr("safe_eval")?;
-    let globals = py
-        .module("frappe.utils.safe_exec")?
-        .call_method0("expression_safe_globals")?;
-    let locals = PyDict::new(py);
-    locals.set_item("doc", &doc.0)?;
-    let kw = kwargs(
-        py,
-        &[
-            ("code", pystr(py, options)),
-            ("eval_globals", globals),
-            ("eval_locals", locals.into_any()),
-        ],
-    )?;
-    safe_eval.call((), Some(&kw))
+    doc.call1("_evaluate_virtual_field_options", (options,))
 }
 
 /// `get_valid_dict` (:2611-2696).
@@ -1363,7 +1348,11 @@ fn get_valid_dict<'py>(
             let ft = df.fieldtype.as_str();
             if value.is_instance_of::<PyList>() && !df.is_table() {
                 return Err(ctx.throw(
-                    &format!("Value for {} cannot be a list", df.label()),
+                    &fill(
+                        py,
+                        "Value for {0} cannot be a list",
+                        &[&label_in(py, df.label(), &meta.meta.name)?],
+                    )?,
                     "ValidationError",
                 ));
             }
@@ -1915,8 +1904,12 @@ fn validate_name(ctx: &Ctx<'_>, meta: &DocMeta, name: &Bound<'_, PyAny>) -> PyRe
     };
     match naming::validate_name(&meta.name, &text, meta.issingle) {
         Ok(n) => Ok(n),
-        Err(NameError::Missing(m)) => Err(ctx.throw(&m, "ValidationError")),
-        Err(NameError::Invalid(m)) => Err(ctx.throw(&m, "NameError")),
+        Err(NameError::Missing(m, args)) => {
+            Err(ctx.throw(&fill(ctx.py, m, &strs(&args))?, "ValidationError"))
+        }
+        Err(NameError::Invalid(m, args)) => {
+            Err(ctx.throw(&fill(ctx.py, m, &strs(&args))?, "NameError"))
+        }
     }
 }
 
@@ -2070,7 +2063,7 @@ fn get_invalid_links<'py>(
                 Some(o) => o.clone(),
                 None => {
                     return Err(ctx.throw(
-                        &format!("Options not set for link field {}", df.fieldname),
+                        &fill(py, "Options not set for link field {0}", &[&df.fieldname])?,
                         "ValidationError",
                     ))
                 }
@@ -2080,7 +2073,11 @@ fn get_invalid_links<'py>(
             let dt = doc.get(&options)?;
             if !dt.is_truthy()? {
                 return Err(ctx.throw(
-                    &format!("{} must be set first", meta.label(&options)),
+                    &fill(
+                        py,
+                        "{0} must be set first",
+                        &[&fill(py, &meta.label(&options), &[])?],
+                    )?,
                     "ValidationError",
                 ));
             }
@@ -2190,9 +2187,14 @@ fn get_invalid_links<'py>(
                     None => target_meta.meta.field(src).map(|d| d.fieldtype.clone()),
                 };
                 let Some(source_type) = source_type else {
-                    return Err(ctx.throw(
-                        &format!("Please check the value of \"Fetch From\" set for field <strong>{}</strong>", f.label.as_deref().unwrap_or_default()),
+                    return Err(ctx.throw_titled(
+                        &fill(
+                            py,
+                            "Please check the value of \"Fetch From\" set for field {0}",
+                            &[&bold(f.label())],
+                        )?,
                         "ValidationError",
+                        &fill(py, "Wrong Fetch From value", &[])?,
                     ));
                 };
                 if source_type == "Text Editor" && value.is_truthy()? {
@@ -2204,12 +2206,18 @@ fn get_invalid_links<'py>(
             }
             doc.set(&f.fieldname, &value)?;
         }
-        let message = validate::link_message(df, &docname.str()?.to_string(), row);
+        let message = || -> PyResult<String> {
+            let say = Say::new(py);
+            let docname = docname.str()?.to_string();
+            let text = validate::link_message(meta, df, &docname, row, &|t, c| say.text(t, c));
+            say.done()?;
+            Ok(text)
+        };
         match found {
-            None => invalid.append((df.fieldname.as_str(), &docname, message))?,
+            None => invalid.append((df.fieldname.as_str(), &docname, message()?))?,
             Some((_, status)) => {
                 if df.fieldname != "amended_from" && with_status && to_val(&status).cint() == 2 {
-                    cancelled.append((df.fieldname.as_str(), &docname, message))?;
+                    cancelled.append((df.fieldname.as_str(), &docname, message()?))?;
                 }
             }
         }
@@ -2386,7 +2394,11 @@ fn validate_selects(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
     };
     for df in meta.meta.fields_of_type("Select") {
         let value = doc.val(&df.fieldname)?;
-        match validate::select_value(&meta.meta, df, &value, row, in_test) {
+        let say = Say::new(ctx.py);
+        let checked =
+            validate::select_value(&meta.meta, df, &value, row, in_test, &|t, c| say.text(t, c));
+        say.done()?;
+        match checked {
             None => {}
             Some(result) => {
                 doc.call1("set", (df.fieldname.as_str(), value.cstr().trim()))?;
@@ -2619,9 +2631,22 @@ fn validate_length(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
             is_child_row: doc.is_child_row()?,
             idx: &idx,
         };
-        let msg =
-            validate::too_long_message(&meta.meta, row, &doc.val("name")?, &fieldname, max, &text);
-        return Err(ctx.throw_titled(&msg, "CharacterLengthExceededError", "Value too big"));
+        let say = Say::new(py);
+        let msg = validate::too_long_message(
+            &meta.meta,
+            row,
+            &doc.val("name")?,
+            &fieldname,
+            max,
+            &text,
+            &|t, c| say.text(t, c),
+        );
+        say.done()?;
+        return Err(ctx.throw_titled(
+            &msg,
+            "CharacterLengthExceededError",
+            &fill(py, "Value too big", &[])?,
+        ));
     }
     Ok(())
 }
@@ -2650,10 +2675,15 @@ fn validate_set_only_once(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
         };
         if fail {
             return Err(ctx.throw(
-                &format!(
-                    "Value cannot be changed for {}",
-                    bold(&meta.meta.label(&field.fieldname))
-                ),
+                &fill(
+                    ctx.py,
+                    "Value cannot be changed for {0}",
+                    &[&bold(&fill(
+                        ctx.py,
+                        &meta.meta.label(&field.fieldname),
+                        &[],
+                    )?)],
+                )?,
                 "CannotChangeConstantError",
             ));
         }
@@ -2691,16 +2721,20 @@ fn validate_update_after_submit(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
             } else {
                 String::new()
             };
-            let msg = format!(
-                "{prefix} Not allowed to change {} after submission from {} to {}",
-                bold(df.label()),
-                bold(&db_value.str()?.to_string()),
-                bold(&self_value.str()?.to_string())
-            );
+            let msg = fill(
+                py,
+                "{0} Not allowed to change {1} after submission from {2} to {3}",
+                &[
+                    &prefix,
+                    &bold(&label_in(py, df.label(), &meta.meta.name)?),
+                    &bold(&db_value.str()?.to_string()),
+                    &bold(&self_value.str()?.to_string()),
+                ],
+            )?;
             return Err(ctx.throw_titled(
                 &msg,
                 "UpdateAfterSubmitError",
-                "Cannot Update After Submit",
+                &fill(py, "Cannot Update After Submit", &[])?,
             ));
         }
     }
@@ -2775,15 +2809,18 @@ fn db_insert(ctx: &Ctx<'_>, doc: &Doc<'_>, ignore_if_duplicate: bool) -> PyResul
                     let kw = kwargs(
                         py,
                         &[
-                            ("title", pystr(py, "Duplicate Name")),
+                            ("title", crate::desk_assign::tr(py, "Duplicate Name")?),
                             ("indicator", pystr(py, "red")),
                         ],
                     )?;
-                    let text = format!(
-                        "{} {} already exists",
-                        meta.meta.name,
-                        bold(&doc.name()?.str()?.to_string())
-                    );
+                    let text = fill(
+                        py,
+                        "{0} {1} already exists",
+                        &[
+                            &fill(py, &meta.meta.name, &[])?,
+                            &bold(&doc.name()?.str()?.to_string()),
+                        ],
+                    )?;
                     ctx.frappe.getattr("msgprint")?.call((text,), Some(&kw))?;
                     let args = (meta.meta.name.as_str(), doc.name()?, e.value(py));
                     return Err(raised_while(py, ctx.exc("DuplicateEntryError", args), &e)?);
@@ -2801,8 +2838,63 @@ fn db_insert(ctx: &Ctx<'_>, doc: &Doc<'_>, ignore_if_duplicate: bool) -> PyResul
 
 /// `_(msg).format(value)`.
 fn said(py: Python<'_>, msg: &str, value: &str) -> PyResult<String> {
-    let text = crate::desk_assign::tr(py, msg)?.call_method1("format", (value,))?;
+    fill(py, msg, &[value])
+}
+
+fn strs(args: &[String]) -> Vec<&str> {
+    args.iter().map(String::as_str).collect()
+}
+
+/// `_(msg).format(*args)`; without `args` only `_(msg)`.
+fn fill(py: Python<'_>, msg: &str, args: &[&str]) -> PyResult<String> {
+    let text = crate::desk_assign::tr(py, msg)?;
+    if args.is_empty() {
+        return Ok(text.str()?.to_string());
+    }
+    let text = text.call_method1("format", PyTuple::new(py, args)?)?;
     Ok(text.str()?.to_string())
+}
+
+/// `_(df.label, context=df.parent)`.
+fn label_in(py: Python<'_>, label: &str, doctype: &str) -> PyResult<String> {
+    let say = Say::new(py);
+    let text = say.text(label, Some(doctype));
+    say.done()?;
+    Ok(text)
+}
+
+/// `frappe._` for the message kernels of `frappe_core::validate`; what it raises comes from `done`.
+struct Say<'py> {
+    py: Python<'py>,
+    err: std::cell::RefCell<Option<PyErr>>,
+}
+
+impl<'py> Say<'py> {
+    fn new(py: Python<'py>) -> Self {
+        Say {
+            py,
+            err: Default::default(),
+        }
+    }
+
+    fn text(&self, msg: &str, context: Option<&str>) -> String {
+        let call = || -> PyResult<String> {
+            let Some(context) = context else {
+                return Ok(crate::desk_assign::tr(self.py, msg)?.str()?.to_string());
+            };
+            let msg = crate::utils::s(self.py, msg);
+            let text = crate::utils::tr_ctx(self.py, &msg, context)?;
+            Ok(text.str()?.to_string())
+        };
+        call().unwrap_or_else(|e| {
+            self.err.borrow_mut().get_or_insert(e);
+            msg.to_string()
+        })
+    }
+
+    fn done(self) -> PyResult<()> {
+        self.err.into_inner().map_or(Ok(()), Err)
+    }
 }
 
 /// `new` as raised in the `except` block of `old`, which a traceback shows before it.
@@ -2896,14 +2988,13 @@ fn db_update(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
                     .and_then(|f| f.label.clone())
                     .unwrap_or_else(|| "None".into());
                 return Err(ctx.throw_titled(
-                    &format!(
-                        "The value of the field {} is too long in the {} document. To resolve this issue, please reduce the value length or change the {} field Type to Long Text using customize form, and then try again.",
-                        bold(&label),
-                        bold(&meta.meta.name),
-                        bold(&label)
-                    ),
+                    &fill(
+                        py,
+                        "The value of the field {0} is too long in the {1} document. To resolve this issue, please reduce the value length or change the {0} field Type to Long Text using customize form, and then try again.",
+                        &[&bold(&label), &bold(&meta.meta.name)],
+                    )?,
                     "ValidationError",
-                    "Value Too Long",
+                    &fill(py, "Value Too Long", &[])?,
                 ));
             }
         }

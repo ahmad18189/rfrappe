@@ -120,7 +120,7 @@ pub(crate) fn tr_s(py: Python<'_>, msg: &str) -> PyResult<String> {
     tr(py, &s(py, msg))?.extract()
 }
 
-fn tr_ctx<'py>(py: Python<'py>, msg: &Bound<'py, PyAny>, context: &str) -> R<'py> {
+pub(crate) fn tr_ctx<'py>(py: Python<'py>, msg: &Bound<'py, PyAny>, context: &str) -> R<'py> {
     frappe(py)?
         .getattr("_")?
         .call((msg,), Some(&kw(py, &[("context", s(py, context))])?))

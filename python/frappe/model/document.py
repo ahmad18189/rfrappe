@@ -47,16 +47,82 @@ def unlock_document(doctype: str, name: str):
 	return _core.doc_unlock_document(doctype, name)
 
 
+def _reduce_extended_instance(doc):
+	"""document.py:97-103: such a class has no importable name, so a pickle holds its bases."""
+	return (_reconstruct_extended_instance, (type(doc).__bases__,), doc.__getstate__())
+
+
+def _reconstruct_extended_instance(bases):
+	"""document.py:106-109."""
+	extended_class = _create_extended_class(bases)
+	return extended_class.__new__(extended_class)
+
+
+def _get_extended_class(base_class, extensions):
+	"""document.py:208-238: the classes of the `extend_doctype_class` hook before the controller, the last
+	app's first."""
+	if not extensions:
+		return base_class
+	classes = []
+	for path in reversed(extensions):
+		try:
+			classes.append(frappe.get_attr(path))
+		except Exception as e:
+			raise ImportError(f"Error retrieving extension class from path:\n{path}") from e
+	return _create_extended_class((*classes, base_class))
+
+
+@functools.cache
+def _create_extended_class(bases):
+	"""document.py:241-259: one class for one list of bases, in every unpickling too."""
+	base_class = bases[-1]
+	return type(
+		f"Extended{base_class.__name__}",
+		bases,
+		{"__reduce__": _reduce_extended_instance, "__module__": base_class.__module__},
+	)
+
+
+def _update_computed_ct_props(class_, doctype):
+	"""document.py:172-182: the child tables that a class computes (`is_virtual`), once for a class."""
+	if doctype in DOCTYPES_FOR_DOCTYPE or getattr(class_, "_computed_ct_props_updated", False):
+		return class_
+	for df in frappe.get_meta(doctype).get_table_fields(include_computed=True):
+		if df.is_virtual:
+			_update_computed_ct_prop(class_, df)
+	class_._computed_ct_props_updated = True
+	return class_
+
+
+def _update_computed_ct_prop(class_, df):
+	"""document.py:185-205: a computed table gives documents, whatever the class's property gives."""
+	fieldname = df.fieldname
+	original_prop = getattr(class_, fieldname, None)
+
+	def computed_ct_prop(self):
+		if original_prop and isinstance(original_prop, property | cached_property):
+			value = original_prop.__get__(self, type(self))
+		elif options := getattr(df, "options", None):
+			value = self._evaluate_virtual_field_options(options)
+		else:
+			value = []
+		self.set(fieldname, value)
+		return self.__dict__[fieldname]
+
+	setattr(class_, fieldname, property(computed_ct_prop))
+
+
 def get_controller(doctype):
-	"""The class of a DocType's documents (document.py:112-170), cached per site. Rust resolves
-	the module path from the DocType's module (modules.txt) and refuses class overrides."""
+	"""The class of a DocType's documents (document.py:112-170), cached per site. Rust resolves the module
+	path from the DocType's module (modules.txt) and the classes of the apps' hooks."""
 	site_controllers = frappe.controllers.setdefault(frappe.local.site, {})
 	if doctype not in site_controllers:
 		spec = _core.controller_spec(doctype, frappe.local.module_app or {})
 		if spec is None:
 			class_ = Document
 		else:
-			module_path, classname, exists = spec
+			module_path, classname, exists, override, extensions = spec
+			custom_path = None
 			try:
 				module = frappe.get_module(module_path)
 			except ImportError as e:
@@ -72,10 +138,25 @@ def get_controller(doctype):
 					f"\nError: {e}"
 				) from e
 			class_ = getattr(module, classname, None)
+			if override:
+				custom_path, custom_name = override.rsplit(".", 1)
+				custom_class = getattr(frappe.get_module(custom_path), custom_name, None)
+				if not issubclass(custom_class, class_):
+					original = frappe.bold(f"{class_.__module__}.{class_.__name__}")
+					frappe.throw(
+						f"{doctype}: {frappe.bold(override)} must be a subclass of {original}",
+						title=frappe._("Invalid Override"),
+					)
+				class_ = custom_class
 			if class_ is None:
-				raise ImportError(doctype)
+				raise ImportError(
+					doctype
+					if custom_path is None
+					else f"{doctype}: {classname} does not exist in module {custom_path}"
+				)
 			if not issubclass(class_, Document):
 				raise ImportError(f"{doctype}: {classname} is not a subclass of Document")
+			class_ = _update_computed_ct_props(_get_extended_class(class_, extensions), doctype)
 		site_controllers[doctype] = class_
 	return site_controllers[doctype]
 
@@ -172,7 +253,21 @@ def _kernel(name):
 	return method
 
 
-class Document:
+class _DocumentBase:
+	"""document.py:410-419: what `super(Document, self).__init__(d)` of an older controller calls."""
+
+	def __init__(self, d):
+		from frappe.deprecation_dumpster import deprecation_warning
+
+		deprecation_warning(
+			"2026-10-19",
+			"v17",
+			"`super(Document, self).__init__(d)` is deprecated, use `self.init_from_dict(d)` instead.",
+		)
+		self.init_from_dict(d)
+
+
+class Document(_DocumentBase):
 	"""All controllers inherit from `Document`."""
 
 	def __init__(self, *args, **kwargs):
@@ -447,6 +542,12 @@ class Document:
 	@cached_property
 	def _weakref(self):
 		return weakref.ref(self)
+
+	def _evaluate_virtual_field_options(self, options):
+		"""document.py:2602-2609."""
+		from frappe.utils.safe_exec import expression_safe_globals
+
+		return frappe.safe_eval(code=options, eval_globals=expression_safe_globals(), eval_locals={"doc": self})
 
 	@cached_property
 	def _table_fieldnames(self):

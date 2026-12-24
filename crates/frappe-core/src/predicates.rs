@@ -30,7 +30,7 @@ pub enum Param {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Check {
     Rows(Query),
-    /// No-op unless the DocType's meta has an Attach or Attach Image field.
+    /// No-op unless the save changed an Attach or Attach Image field: built (rust:attach).
     AttachFields,
     /// No-op unless the controller defines this attribute.
     ControllerAttr(&'static str),
@@ -88,7 +88,7 @@ pub fn frappe_handler(path: &str) -> Check {
         "frappe.workflow.doctype.workflow_action.workflow_action.process_workflow_actions" => {
             Check::Rows(WORKFLOW)
         }
-        // core/doctype/file/utils.py:346.
+        // core/doctype/file/utils.py:339-406: built in frappe-py (rust:attach), run before checks.
         "frappe.core.doctype.file.utils.attach_files_to_document" => Check::AttachFields,
         // assignment_rule.py:281-308.
         "frappe.automation.doctype.assignment_rule.assignment_rule.apply" => Check::Rows(Query {

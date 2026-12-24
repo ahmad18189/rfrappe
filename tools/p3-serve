@@ -37,6 +37,7 @@ import http.client
 import json
 import os
 import re
+import secrets
 import shutil
 import signal
 import socket
@@ -538,6 +539,92 @@ def site5d(python, bench, env, site, action):
 		sys.exit(f"p3-serve: {action} of the 5d rows on {site} failed: {r.stderr[-1500:]}")
 
 
+SEED6B1 = r"""
+import sys
+sys.path.insert(0, sys.argv[1])
+import frappe
+frappe.init(sys.argv[2])
+frappe.connect()
+def ins(dt, name, **values):
+	values = {"name": name, "creation": "2026-01-02", "modified": "2026-01-02", "owner": "Administrator", "modified_by": "Administrator", **values}
+	frappe.db.sql(f"insert into `tab{dt}` (`{'`,`'.join(values)}`) values ({','.join(['%s'] * len(values))})", list(values.values()))
+for t in ("Contact", "Address"):
+	frappe.db.sql(f"delete from `tab{t}` where name like 'p6%'")
+for t in ("Dynamic Link", "Contact Email", "Contact Phone"):
+	frappe.db.sql(f"delete from `tab{t}` where parent like 'p6%'")
+# a call that rebuilds the tree gives p6-acme a place in it, before the others: they get theirs back
+for left, right in frappe.db.sql("select lft, rgt from `tabM5 Tree` where name='p6-acme' and rgt > 0"):
+	for side in ("lft", "rgt"):
+		frappe.db.sql(f"update `tabM5 Tree` set {side}={side}-%s where {side} > %s", (right - left + 1, right))
+for t in ("M5 Tree", "Address Template", "DocShare"):
+	frappe.db.sql(f"delete from `tab{t}` where name like 'p6%'")
+user = "p6-user@example.com"
+for t, f in (("User", "name"), ("Has Role", "parent"), ("User Role Profile", "parent"), ("User Social Login", "parent"), ("Role Profile", "name"), ("Notification Settings", "name"), ("Sessions", "user"),
+		("Activity Log", "user"), ("Permission Log", "for_document"), ("DefaultValue", "parent")):
+	frappe.db.sql(f"delete from `tab{t}` where `{f}` like 'p6%'")
+frappe.db.sql("delete from `__Auth` where doctype='User' and name like 'p6%'")
+frappe.db.sql("delete from `tabDeleted Document` where deleted_name like 'p6%'")
+frappe.db.sql("delete from `tabVersion` where docname like 'p6%'")
+frappe.db.sql("delete from `tabComment` where reference_name like 'p6%'")
+if sys.argv[3] == "seed":
+	clerk = "m5-clerk@example.com"
+	ins("M5 Tree", "p6-acme", title="Acme")
+	ins("Address Template", "p6-nepal", country="Nepal", template="{{ address_line1 }}|{{ city }}|{{ state }}|{{ pincode }}")
+	ins("Address Template", "p6-india", country="India", is_default=1, template="{{ address_line1 }}<br>{{ city }}<br>{{ country|upper }}")
+	for n in ("p6-c", "p6-shared", "p6-bare"):
+		values = {} if n == "p6-bare" else {"email_id": f"{n}@example.com", "phone": "1", "mobile_no": "2", "designation": "Boss", "department": "D", "salutation": "Dr", "last_name": "<L>"}
+		ins("Contact", n, first_name=n, full_name=n, **values)
+	for n, primary in (("p6-a", 1), ("p6-shared", 0)):
+		ins("Address", n, address_title=n, address_type="Billing", address_line1="1 <b>St</b>", city="Pune", country="India", is_primary_address=primary, is_shipping_address=1 - primary)
+		ins("Dynamic Link", f"{n}-l", parent=n, parenttype="Address", parentfield="links", idx=1, link_doctype="M5 Tree", link_name="p6-acme", link_title="Acme")
+	ins("User", user, email=user, first_name="p6 User", full_name="p6 User", enabled=1, user_type="System User", username="p6user", language="en", time_zone="Asia/Kolkata", api_key="p6-key", api_secret="*" * 16)
+	from frappe.utils.password import set_encrypted_password
+	set_encrypted_password("User", user, sys.stdin.read(), "api_secret")
+	ins("User Social Login", "p6-sl0", parent=user, parenttype="User", parentfield="social_logins", idx=1, provider="frappe", userid="p6-social")   # a save gives a user without one a random id
+	ins("Has Role", "p6-hr0", parent=user, parenttype="User", parentfield="roles", idx=1, role="Report Manager")
+	for n, role in (("p6 One", "Sales User"), ("p6 Two", "Purchase User")):
+		ins("Role Profile", n, role_profile=n)
+		ins("Has Role", f"{n}-r", parent=n, parenttype="Role Profile", parentfield="roles", idx=1, role=role)
+	ins("Notification Settings", user, enabled=1)
+	frappe.db.sql("insert into tabSessions (user, sid, sessiondata, ipaddress, lastupdate) values (%s, 'p6-hash', %s, '127.0.0.1', '2026-01-02')",
+		(user, '{"user": "p6-user@example.com", "session_ip": "127.0.0.1", "last_updated": "2026-01-02 10:00:00", "creation": "2026-01-02 09:00:00", "user_agent": "p6 browser"}'))
+	for dt in ("Contact", "Address"):
+		ins("DocShare", f"p6-{dt}", user=clerk, share_doctype=dt, share_name="p6-shared", read=1)
+frappe.db.commit()
+for t, names in (("Contact", ("p6-c", "p6-shared", "p6-bare", "p6 New-p6-acme")), ("Address", ("p6-a", "p6-shared", "p6 New-Office")), ("Address Template", ("p6-nepal", "p6-india"))):
+	for n in names:
+		frappe.clear_document_cache(t, n)
+for t, n in (("User", user), ("Role Profile", "p6 One"), ("Role Profile", "p6 Two"), ("Notification Settings", user)):
+	frappe.clear_document_cache(t, n)
+frappe.clear_cache(user=user)
+frappe.destroy()
+"""
+
+
+def site6b1(python, bench, env, site, action):
+	"""`clean` or `seed` the p6 rows of a site in a process of stock's, for either side. `seed` cleans first, and
+	gives the p6 user an API key of this run. Returns what he signs a request with."""
+	secret = secrets.token_hex(8)
+	r = subprocess.run([python, "-c", SEED6B1, HERE, site, action], cwd=os.path.join(bench, "sites"), env=env, input=secret, capture_output=True, text=True)
+	if r.returncode:
+		sys.exit(f"p3-serve: {action} of the 6b1 rows on {site} failed: {r.stderr[-1500:].replace(secret, '<secret>')}")
+	return f"p6-key:{secret}"
+
+
+def rows6b1(cur, db):
+	"""Every column of the Contacts and Addresses of the calls and of their rows; a child row without its name."""
+	out = {}
+	for table, field, order in (("Contact", "name", "name"), ("Address", "name", "name"), ("Dynamic Link", "parent", "parenttype, parent, idx"),
+			("Contact Email", "parent", "parent, idx"), ("Contact Phone", "parent", "parent, idx"),
+			("User", "name", "name"), ("User Role Profile", "parent", "parent, idx"), ("User Social Login", "parent", "parent, idx"), ("Has Role", "parent", "parent, role"),
+			("Notification Settings", "name", "name"), ("Sessions", "user", "user"), ("Activity Log", "user", "creation, operation"), ("Permission Log", "for_document", "for_document, creation"),
+			("Deleted Document", "deleted_name", "deleted_doctype, deleted_name"), ("Version", "docname", "docname, creation")):
+		cur.execute(f"select * from `{db}`.`tab{table}` where `{field}` like 'p6%%' order by {order}")
+		columns = [d[0] for d in cur.description]
+		out[table] = [{k: str(v) if v is not None else None for k, v in zip(columns, r) if field == "name" or k not in ("name", "data", "changes")} for r in cur.fetchall()]
+	return out
+
+
 ACCESS_QUEUE = "insert_queue_for_Access Log"
 
 
@@ -772,6 +859,19 @@ def queue_jobs(queue_url, bench_id, queue="default"):
 	return [x.decode() for x in redis.from_url(queue_url).lrange(f"rq:queue:{bench_id}:{queue}", 0, -1)]
 
 
+def document_fields(value):
+	"""A document of a job as its class and what it holds, its child rows too: two unpickled documents are never equal."""
+	if isinstance(value, dict):
+		return {k: document_fields(v) for k, v in value.items()}
+	if isinstance(value, (list, tuple)):
+		return [document_fields(v) for v in value]
+	if value is None or isinstance(value, (str, int, float)):
+		return value
+	if hasattr(value, "doctype"):
+		return [f"{type(value).__module__}.{type(value).__qualname__}", document_fields(dict(sorted(vars(value).items())))]
+	return str(value)
+
+
 def jobview5b(queue_url, jid, names):
 	"""A job a 5b call pushed, as a worker would see it (QA's jobview, tools/desk5b_qa_prelude.py):
 	rq fields, kwargs and the pickle's class references."""
@@ -797,6 +897,8 @@ def jobview5b(queue_url, jid, names):
 	doc = inner.get("doc")
 	if isinstance(doc, dict):
 		inner["doc"] = [f"{type(doc).__module__}.{type(doc).__qualname__}", [list(kv) for kv in sorted(doc.items())]]
+	if hasattr(inner.get("user"), "doctype"):  # create_contact (batch 6b1)
+		inner["user"] = document_fields(inner["user"])
 	if "users" in inner:
 		inner["users"] = sorted(map(str, inner.get("users") or []))
 	return normal({"func_name": job.func_name, "origin": job.origin.split(":")[-1], "timeout": job.timeout, "result_ttl": job.result_ttl,
@@ -1047,10 +1149,14 @@ def run_http(side, python, bench, env, root, out, auths, common):
 	site5c(python, bench, env, cfg["Y"], "clean")
 	site5d(common["stock_python"], bench, common["stock_env"], cfg["X"], "seed")
 	site5d(common["stock_python"], bench, common["stock_env"], cfg["Y"], "clean")
+	p6auth = site6b1(common["stock_python"], bench, common["stock_env"], cfg["X"], "seed")
+	site6b1(common["stock_python"], bench, common["stock_env"], cfg["Y"], "clean")
 	steps5b = {c["step"] for c in p3_scenario.CALLS_5B}
 	steps5c = {c["step"] for c in p3_scenario.CALLS_5C}
 	steps1b = {c["step"] for c in p3_scenario.CALLS_1B}
-	steps5d = {c["step"] for c in p3_scenario.CALLS_5D}
+	steps6b1 = {c["step"] for c in p3_scenario.CALLS_6B1}
+	# A 6b1 call is recorded as a 5d one is (jobs, logs, messages), with its own rows beside.
+	steps5d = {c["step"] for c in p3_scenario.CALLS_5D} | steps6b1
 	steps6a = {c["step"] for c in p3_scenario.CALLS_6A}
 	steps62 = {c["step"] for c in p3_scenario.CALLS_6B2}
 	bench_id = common["bench_id"]
@@ -1084,7 +1190,7 @@ def run_http(side, python, bench, env, root, out, auths, common):
 			other_tenant = "Y" if tenant == "X" else "X"
 			site, db = cfg[tenant], dbs[tenant]
 			auth = {"admin": auths[site]["Administrator"], "clerk": auths[site][CLERK], "clerk2": auths[site].get(CLERK2),
-					"bad": "nokey:nosecret", "guest": None}[call["user"]]
+					"p6": p6auth, "bad": "nokey:nosecret", "guest": None}[call["user"]]
 			body, form = call.get("body"), call.get("form")
 			if call.get("doc_from") and call["step"] in steps62:
 				doc = json.dumps((by_step[call["doc_from"]]["raw"].get("body") or {}).get("data", {}) | call.get("doc_change", {}))
@@ -1225,6 +1331,8 @@ def run_http(side, python, bench, env, root, out, auths, common):
 				entry["jobs"] = [normal5b(jobview5b(common["redis_queue"], j, names)) for j in queue_jobs(common["redis_queue"], bench_id) if j not in jobs_before]
 				if call["step"] in SEARCH_1B:
 					entry["response"] = sorted_search(entry["response"])
+			if call["step"] in steps6b1:
+				entry["rows6b1"] = {t: normal(rows6b1(cur, dbs[t]), names) for t in ("X", "Y")}
 			if call["step"] in steps5d:
 				entry["response"] = run_time(entry["response"])
 				entry["rows5d"] = {t: normal(rows5d(cur, dbs[t], common["redis_cache"], before5d[t]), names) for t in ("X", "Y")}
@@ -1356,6 +1464,7 @@ def run_http(side, python, bench, env, root, out, auths, common):
 		left62 = [x for t in ("X", "Y") for x in clean62(cur, dbs[t], bench, cfg[t])]
 		for t in ("X", "Y"):
 			site5d(common["stock_python"], bench, common["stock_env"], cfg[t], "clean")
+			site6b1(common["stock_python"], bench, common["stock_env"], cfg[t], "clean")
 	sql, tids, unmarked = statements_by_marker(root, harness_threads(root), early)
 	outside = outside_connections(root, harness_threads(root))
 	for entry in results:
@@ -1837,6 +1946,8 @@ def main():
 	with open(os.path.join(a.bench, "sites", "common_site_config.json")) as f:
 		common = json.load(f)
 	base = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "VIRTUAL_ENV", "DEV_SERVER", "RFRAPPE_TRACE")}
+	# The deletes of a document's child tables follow the order of a set of names, which follows str hashing (as in db-diff).
+	base["PYTHONHASHSEED"] = "0"
 	# RFRAPPE_TRACE: Rust starts the ARC-01 record at the top of every request and job.
 	envs = {"stock": base, "rfrappe": base | {"PYTHONPATH": os.path.join(a.bench, "apps", "qa_m5"), "RFRAPPE_TRACE": "1"}}
 	pythons = {"stock": a.stock_python, "rfrappe": a.rfrappe_python}

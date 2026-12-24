@@ -1,0 +1,29 @@
+BOT-03 batch 6b1, merged onto batch 6b2 and the batches before it.
+Tree 59886213048af7e016e9cb1e5690c96254808bab, 2026-12-24, counted run, 19:19 to 19:20 UTC; x86-64 under WSL2, debug build.
+Ran on Bench 6. The run was split: Bench 3 desk5c, desk5d, report-cross-both, report-cross-rf, report-timer; Bench 5 client6b2, contacts6b1, db, desk5e, docs, docs4b, perm-cross, perm6a; Bench 6 cache-0005, cross1b, cross1b-control, desk5a, form-cross, m5-lifecycle, meta-invalidation, query-diff, utils-diff, utils1b, utils1c, utils1c_files, utils1c_writes; Bench 7 cargo, client-cross, client-cross-stock, contacts-cross, contacts-cross-stock, form-cross-5e, form-cross-5e-stock, maturin, proto-test; Bench 8 p3-serve; Bench 9 deep-values, desk5b, desk5d_prepared, prepared-cross, recursion-check, walk; Bench 10 deep-values-release, p3-serve-release.
+After it only texts, tools/p3-serve and this folder changed.
+
+ok   qa5c X1 stale document repaired by a form open
+ok   qa5c X2 without read the key survives
+ok   qa5c X3 property setter, transaction held open
+ok   qa5c X4 through the parent of a changed child table
+ok   qa5c X5 BREAK 3a: stock writes without a clear, then reads uncached (crm quick filters)   recorded: step 6 (R) 'Q5C'
+ok   qa5c X6 BREAK 3b: sync_customizations as in bench migrate   recorded: step 5 (R) 'Q5C CF'
+ok   qa5c X7 BREAK 2: RFrappe reads uncached before its commit
+ok   qa5c X8 BREAK 2: the same with a rollback   recorded: step 4 (R) 'Q5C'; step 5 (R) 'Q5C'
+ok   qa5c X9 BREAK 1: whole-site clear before the commit, as rename_doc does   recorded: step 6 (R) 'Amount'
+ok   qa5c X10 uncached read after a commit, seen by another worker
+ok   qa5c X11 a long job sees the change after its commit   recorded: step 5 (S2) 'Amount'; step 7 (S2) 'Amount'
+ok   qa5c X12 a permission is taken away on stock
+ok   qa5c X13 client script, transaction held open
+ok   qa5c X14 what each side stores
+ok   qa5c X15 every other asset changed by stock's own controllers
+ok   qa5c X16 the reverse: RFrappe saves, stock serves
+ok   qa5c X17 clears of the whole site
+ok   qa5c X18 token lost, Redis unreachable
+ok   qa5c X19 custom DocType gains a field
+ok   qa5c X20 old snapshot stores old rows under a new token   recorded: step 4 (R) 'Amount'
+ok   b5c X21 the renewal after a commit finds no Redis   recorded: step 7 (R2) 'Q5C'; step 8 (S) 'Q5C'
+ok   qa5c X9 BREAK 1: whole-site clear before the commit, as rename_doc does [S2 in R's place]   recorded: step 1 (S2) 'Amount'; step 2 (S) 1; step 3 (S2) 'Amount'; step 4 (S) 'Amount'; step 5 (s) 'Amount'; step 6 (S2) 'Amount'
+22/22 cases pass
+form-cross: exit 0

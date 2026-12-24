@@ -219,7 +219,6 @@ pub const NOT_BUILT: &[&str] = &[
     "expose_discovery_source",
     "extend_bootinfo",
     "on_login",
-    "on_logout",
     "on_session_creation",
     "otp_methods",
     "page_js",
@@ -437,7 +436,8 @@ const FRAPPE_PERMISSION_QUERY_CONDITIONS: &[(&str, &str)] = &[
 /// Notification Settings, Document Follow and Tag Link, frappe:frappe/hooks.py:145-194; batch 5c:
 /// Kanban Board, frappe:frappe/desk/doctype/kanban_board/kanban_board.py:255-272, and Comment,
 /// frappe:frappe/core/doctype/comment/comment.py:127-184; batch 1c: File's `has_permission`,
-/// frappe:frappe/core/doctype/file/file.py:1129-1166).
+/// frappe:frappe/core/doctype/file/file.py:1129-1166; batch 6b1: Contact's and Address's `has_permission`,
+/// frappe:frappe/contacts/address_and_contact.py:92-109).
 pub const BUILT_PERMISSION_HANDLERS: &[&str] = &[
     "frappe.core.doctype.user.user.get_permission_query_conditions",
     "frappe.core.doctype.user.user.has_permission",
@@ -464,6 +464,7 @@ pub const BUILT_PERMISSION_HANDLERS: &[&str] = &[
     // Batch 5d: frappe:frappe/core/doctype/prepared_report/prepared_report.py:362-396.
     "frappe.core.doctype.prepared_report.prepared_report.get_permission_query_condition",
     "frappe.core.doctype.prepared_report.prepared_report.has_permission",
+    "frappe.contacts.address_and_contact.has_permission",
 ];
 
 /// `has_permission` doctypes of `frappe:frappe/hooks.py:174-204`.
@@ -748,8 +749,6 @@ pub fn frappe_hooks(version: &str) -> Vec<(String, HookValue)> {
                     .collect(),
             ),
         ),
-        // frappe:frappe/hooks.py:98, read by frappe.utils.file_manager (rust:files, batch 1c).
-        ("write_file_keys".into(), list(&["file_url", "file_name"])),
         // Request and job hooks (frappe:frappe/hooks.py:538-568). `frappe-py` runs each as the
         // check that stock's does nothing (`frappe_core::serve::BUILT_IN_HOOKS`).
         (
@@ -776,6 +775,11 @@ pub fn frappe_hooks(version: &str) -> Vec<(String, HookValue)> {
                 "User",
                 H::str("frappe.core.doctype.user.user.user_query"),
             )]),
+        ),
+        // frappe:frappe/hooks.py:126, read by LoginManager.logout (rust:serve, BOT-03 batch 6b1).
+        (
+            "on_logout".into(),
+            H::str("frappe.core.doctype.session_default_settings.session_default_settings.clear_session_defaults"),
         ),
         // Kept by frappe.clear_cache (frappe:frappe/hooks.py:621-632, decision 0005).
         ("persistent_cache_keys".into(), list(PERSISTENT_CACHE_KEYS)),

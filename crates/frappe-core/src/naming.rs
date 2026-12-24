@@ -93,33 +93,37 @@ pub fn field_autoname(value: &str) -> String {
 /// Why `validate_name` refused a name (`frappe:frappe/model/naming.py:501-528`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NameError {
-    /// `frappe.throw(...)`: a ValidationError.
-    Missing(String),
-    /// `frappe.throw(..., frappe.NameError)`.
-    Invalid(String),
+    /// `frappe.throw(...)`: a ValidationError; the message to translate and what fills it.
+    Missing(&'static str, Vec<String>),
+    /// `frappe.throw(..., frappe.NameError)`, likewise.
+    Invalid(&'static str, Vec<String>),
 }
 
 /// `validate_name` for a text name.
 pub fn validate_name(doctype: &str, name: &str, issingle: bool) -> Result<String, NameError> {
     if name.is_empty() {
-        return Err(NameError::Missing(format!(
-            "No Name Specified for {doctype}"
-        )));
+        return Err(NameError::Missing(
+            "No Name Specified for {0}",
+            vec![doctype.into()],
+        ));
     }
     if name.starts_with(&format!("New {doctype}")) {
         return Err(NameError::Invalid(
-            "There were some errors setting the name, please contact the administrator".into(),
+            "There were some errors setting the name, please contact the administrator",
+            Vec::new(),
         ));
     }
     let name = name.trim();
     if !issingle && doctype == name && name != "DocType" {
-        return Err(NameError::Invalid(format!(
-            "Name of {doctype} cannot be {name}"
-        )));
+        return Err(NameError::Invalid(
+            "Name of {0} cannot be {1}",
+            vec![doctype.into(), name.into()],
+        ));
     }
     if name.contains(['<', '>']) {
         return Err(NameError::Invalid(
-            "Name cannot contain special characters like '<', '>'".into(),
+            "Name cannot contain special characters like {0}",
+            vec!["'<', '>'".into()],
         ));
     }
     Ok(name.to_string())
@@ -247,15 +251,15 @@ mod tests {
         assert_eq!(validate_name("M5 Order", " O-1 ", false), Ok("O-1".into()));
         assert!(matches!(
             validate_name("M5 Order", "", false),
-            Err(NameError::Missing(_))
+            Err(NameError::Missing(..))
         ));
         assert!(matches!(
             validate_name("M5 Order", "M5 Order", false),
-            Err(NameError::Invalid(_))
+            Err(NameError::Invalid(..))
         ));
         assert!(matches!(
             validate_name("M5 Order", "a<b", false),
-            Err(NameError::Invalid(_))
+            Err(NameError::Invalid(..))
         ));
     }
 

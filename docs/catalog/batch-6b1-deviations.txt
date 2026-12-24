@@ -1,0 +1,53 @@
+Batch 6b1 (Contact, Address, Dynamic Link and what the apps call of them; BOT-03): what is not built, what differs from
+stock, what the comparison normalises and warms. Compared on pair C only (stock Frappe 16.66.0 on m5a.localhost, RFrappe on
+m5b.localhost, bench /benches/m5/b). Nothing here is a claim about pairs A, B or D.
+
+Not built; each raises NotImplementedError naming what is missing:
+1. The card of a Contact: Contact.get_vcard, download_vcard, download_vcards (frappe:frappe/contacts/doctype/contact/
+   contact.py:224-313). They need the package vobject. No app calls them.
+2. Sending a Contact to Google and the rest of google_contacts.py. Every save of a Contact runs its two hooks
+   (frappe:frappe/integrations/doctype/google_contacts/google_contacts.py:213-315): a Contact that names no known account,
+   that came from Google or that does not ask to be sent is saved as in stock ("b6b1 contact google"); one that is to be sent
+   raises, and the transaction is undone.
+3. The User that invite_user inserts (contact.py:343-361): its checks are built ("b6b1 rights invite"), inserting a User is not
+   (batch-5e-deviations.txt, 1).
+4. The list of addresses on a website page (get_address_list, frappe:frappe/contacts/doctype/address/address.py:219-238): it needs
+   frappe.www.list. get_list_context, which names it, is built.
+5. address_and_contact.get_permission_query_conditions for a DocType other than Contact and Address, which nothing calls.
+6. Parts of a User's save, each refused before the document is changed or a row is written: a new password
+   (batch-5e-deviations.txt, 1), and a request in which a user sets `enabled` to 0 on himself, which has to go on as
+   Guest (LoginManager.logout of the session's own user and login_as_guest, frappe:frappe/auth.py:380-384). Stock answers the
+   last with 200. An administrator who disables another user, and every save of a user who is disabled, are built.
+7. The dialog of the session defaults (get_session_default_values, set_session_default_values, frappe:frappe/core/doctype/
+   session_default_settings/session_default_settings.py:28-54).
+
+Differences:
+8. RFrappe reads no document from stock's `document_cache::*` and stores none there (decision 0005); it clears the key when it
+   saves or deletes the document: cross "b6b1 X2", "X3", "X8". "b6b1 display cached document" compares the text before and after a
+   change, not the keys.
+9. A NotImplementedError raised while the File of an Attach field is made stops the save, also one of an app's own hook: a part that is
+   not built is never written to an Error Log and passed over, as every other error is there on both sides.
+10. The job of a changed Role Profile when the save of one of its users needs a part that is not built (e.g. a User Type that is
+    not a standard one, or an image of a data URL in his email signature): the job raises, and has first taken from every user of the
+    profile the roles that none of his profiles gives. Until a save of the user goes through: a role the profile gained is missing; a
+    user whose last role with desk access went stays a System User, where stock makes him a Website User, so he keeps the role Desk
+    User that every System User has; a user with a User Type of his own is without the role this type gives, which stock leaves him.
+    To be closed with the parts that are missing. python/tests/test_bot03_6b1.py; stock has no such case.
+11. A user who saves himself over HTTP again at once after a save that changed nothing can get an error 500 on the second save
+    (MariaDB's error 1020, "Record has changed since last read", when the document is read for the update): 79 of 160 on the release
+    build, the same in two runs, 0 of 160 in stock. With 5 ms or more between the answer and the next save: 0 of 40 on both sides;
+    reading him: 0 of 160. Nothing of the refused save is stored: checked on the debug build for 119 of them (the User, his social
+    logins, his Versions, his Contact), and the same save sent once more goes through and is stored once. To be closed.
+
+Not compared:
+12. The apps themselves: the comparison has no site with ERPNext, CRM or HRMS installed. Their calls are made with the DocTypes of
+   the fixture in the place of Customer, Supplier, Company and Lead ("b6b1 apps *", "both *"), and their own subclass of Address
+   as a class of the same shape ("b6b1 classes *": erpnext:erpnext/accounts/custom/address.py).
+13. Over HTTP a System Manager who is not Administrator. The corpus has him ("b6b1 rights *").
+14. MariaDB only, as before.
+
+What the comparison normalises or warms:
+15. A child row's name (a random hash), times as whether they are of today, and the order of rows made in one case (by creation).
+16. "b6b1 display text" reads the User and the System Settings before it starts: one of its templates reads a User through the
+    sandbox, and RFrappe reads the metadata of a document's child rows where stock does not (batch-5a-deviations.txt, decision
+    0007). Its other statements are compared in full.

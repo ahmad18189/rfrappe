@@ -1202,16 +1202,25 @@ fn meta_doctype_of<'py>(
     row.get_item("name")
 }
 
-/// Where the controller of a DocType is (frappe:frappe/model/document.py:127-148): `None` for a
-/// custom DocType (the base class; NestedSet if it is a tree), else `(module path, class name,
-/// whether the DocType exists)`.
-/// An unknown DocType is looked for in Core, as in stock. Class overrides fail visibly.
+/// `(module path, class name, whether the DocType exists, the override of the last app that has one, the
+/// extensions of every app)`.
+type ControllerSpec<'py> = (
+    String,
+    String,
+    bool,
+    Option<Bound<'py, PyAny>>,
+    Option<Bound<'py, PyAny>>,
+);
+
+/// Where the controller of a DocType is (frappe:frappe/model/document.py:127-148, 219): `None` for a
+/// custom DocType (the base class; NestedSet if it is a tree), else what `get_controller` puts together.
+/// An unknown DocType is looked for in Core, as in stock.
 #[pyfunction]
 fn controller_spec<'py>(
     py: Python<'py>,
     doctype: &str,
     module_app: Bound<'py, PyAny>,
-) -> PyResult<Option<(String, String, bool)>> {
+) -> PyResult<Option<ControllerSpec<'py>>> {
     let ctx = Ctx::new(py)?;
     let (mut module, mut exists) = ("Core".to_string(), true);
     let own = py
@@ -1231,6 +1240,8 @@ fn controller_spec<'py>(
                         "frappe.utils.nestedset".into(),
                         "NestedSet".into(),
                         true,
+                        None,
+                        None,
                     )));
                 }
                 return Ok(None);
@@ -1238,15 +1249,24 @@ fn controller_spec<'py>(
             module = row.get_item("module")?.str()?.to_string();
         }
     }
-    for hook in ["override_doctype_class", "extend_doctype_class"] {
-        if ctx
-            .hook(hook)?
-            .and_then(|h| h.get(doctype).cloned())
-            .is_some()
-        {
-            return Err(ctx.not_built(hook, doctype));
-        }
-    }
+    let get_hooks = ctx.frappe.getattr("get_hooks")?;
+    let classes = |by_doctype: Bound<'py, PyAny>| -> PyResult<Option<Bound<'py, PyAny>>> {
+        let paths = by_doctype.call_method1("get", (doctype,))?;
+        Ok(if paths.is_truthy()? {
+            Some(paths)
+        } else {
+            None
+        })
+    };
+    let overrides = get_hooks.call1(("override_doctype_class",))?;
+    let own_class = if overrides.is_truthy()? {
+        classes(overrides)?
+            .map(|paths| paths.get_item(-1))
+            .transpose()?
+    } else {
+        None
+    };
+    let extensions = classes(get_hooks.call1(("extend_doctype_class", PyDict::new(py)))?)?;
     let scrub = frappe_core::context::scrub;
     let folder = scrub(&module);
     let app: Option<String> = module_app
@@ -1262,6 +1282,8 @@ fn controller_spec<'py>(
         format!("{app}.{folder}.doctype.{name}.{name}"),
         doctype.replace([' ', '-'], ""),
         exists,
+        own_class,
+        extensions,
     )))
 }
 

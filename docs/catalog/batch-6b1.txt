@@ -1,0 +1,62 @@
+BOT-03 batch 6b1 (Contact, Address, Dynamic Link and what the apps call of them): the names resolved, with stock's source,
+RFrappe's home and how each was compared. Pair C only (SRS p.3): stock Frappe 16.66.0 on m5a.localhost, RFrappe on
+m5b.localhost, bench /benches/m5/b, fixture tools/m5-fixture. What differs and what is not built: batch-6b1-deviations.txt.
+
+Compared by: c6b1 = tools/db-diff --corpus contacts6b1_corpus (tools/contacts6b1_corpus.py), 99 cases in a cold and a
+warm pass, as Administrator, a System Manager, a user with Sales User, m5-clerk, m5-web and Guest; typed values, exception
+class and args, message log, every column of the rows written, Error Logs, the events of the documents, RQ jobs, and every
+statement by full text (cases that write: writes, locking reads and transaction control). cross = tools/form-cross --cases
+contacts6b1_cross_cases (tools/contacts6b1_cross_cases.py): 18 cases, stock and RFrappe processes on one site and one Redis,
+in both directions; the expected values are stock's: with stock in both places all pass. http = tools/p3-serve, the steps
+"b6b1-*" of tools/p3_scenario.py (CALLS_6B1), as Administrator, m5-clerk with a share of some rows, m5-clerk2 and Guest, with every
+column of the rows each call leaves on both sites.
+walk = tools/bot03-walk resolves it. Stock lines are frappe:frappe/<path>:<line> at the pinned commit (baseline.json).
+
+Imports (14 names):
+
+name | stock | RFrappe | compared
+frappe.contacts.doctype.contact.contact.Contact | contacts/doctype/contact/contact.py:15-271 | python/frappe/contacts/doctype/contact/contact.py, crates/frappe-py/src/contact.rs | c6b1 "contact *", "user *", "classes *", "apps *"; cross "X1", "X5"-"X7"; http "new*", "change*", "delete*", "read-*"
+frappe.contacts.doctype.contact.contact.get_default_contact | contact.py:317 | contact.rs contact_get_default | c6b1 "default contact", "contact primary of a party", "apps *"; cross "X1", "X4"
+frappe.contacts.doctype.contact.contact.get_full_name | contact.py:514 | contact.rs contact_get_full_name | c6b1 "full name", "contact names"
+frappe.contacts.doctype.address.address.Address | contacts/doctype/address/address.py:17-118 | python/frappe/contacts/doctype/address/address.py, crates/frappe-py/src/address.rs | c6b1 "address *", "classes *", "apps imported address"; cross "X2", "X3"; http "new-address*", "delete-address"
+frappe.contacts.doctype.address.address.get_address_display | address.py:165 | address.rs address_render | c6b1 "display *", "rights display"; cross "X2", "X8"; http "display*"
+frappe.contacts.doctype.address.address.get_address_display_list | address.py:355 | address.rs address_get_display_list | c6b1 "display list", "both onload", "rights lists"; cross "X8"
+frappe.contacts.doctype.address.address.get_address_templates | address.py:252 | address.rs address_get_templates | c6b1 "display templates"
+frappe.contacts.doctype.address.address.get_company_address | address.py:300 | address.rs address_of_company | c6b1 "company address"
+frappe.contacts.doctype.address.address.get_default_address | address.py:144 | address.rs address_get_default | c6b1 "display defaults", "rights links and default over a request"; cross "X3", "X4"; http "default*"
+frappe.contacts.doctype.address.address.render_address | address.py:169 | address.rs address_render, through the sandbox of batch 1c (frappe.render_template) | c6b1 "display *"
+frappe.contacts.address_and_contact.load_address_and_contact | contacts/address_and_contact.py:10 | address.rs address_load_with_contact | c6b1 "both onload"; cross "X4"
+frappe.contacts.address_and_contact.delete_contact_and_address | address_and_contact.py:142 | address.rs address_delete_with_contact | c6b1 "both deleted*"; cross "X1"
+frappe.core.doctype.dynamic_link.dynamic_link.DynamicLink | core/doctype/dynamic_link/dynamic_link.py:8 | python/frappe/core/doctype/dynamic_link/dynamic_link.py | c6b1 "contact links", "link *"
+frappe.core.doctype.dynamic_link.dynamic_link.deduplicate_dynamic_links | dynamic_link.py:32 | contact.rs dynamic_link_deduplicate | c6b1 "link deduplicated", "contact links"
+
+Routes (3, crates/frappe-py/src/serve.rs BUILT_METHODS):
+frappe.contacts.doctype.contact.contact.get_contact_details | contact.py:365 | contact.rs contact_get_details | c6b1 "rights details"; http "contact*", "default-after"
+frappe.contacts.doctype.address.address.get_address_display | address.py:165 | above | http "display*"
+frappe.contacts.doctype.address.address.get_default_address | address.py:144 | above | http "default*"
+
+Built on the way, and compared through the names above or by cases of their own:
+- The other functions of the two modules and of address_and_contact.py: invite_user up to the User it inserts, update_contact (a hook
+  of User), contact_query, address_query, get_contact_with_phone_number, get_contact_name, get_contacts_linking_to and linked_from,
+  get_contact_display_list, get_preferred_address, get_territory_from_address, get_condensed_address, remove_link,
+  filter_dynamic_link_doctypes and the permission handlers: c6b1 "apps searches", "both *", "display *", "rights *", "handler *".
+- The save of any User with stock's queued create_contact (core/doctype/user/user.py:1626-1690): c6b1 "user *"; the cases of batch 5e that
+  waited for it (batch-5e-deviations.txt, 1) and those of frappe.utils.user.add_role (batch-1b-deviations.txt, 1; not counted here);
+  cross "X6", where the other side's worker runs the job.
+- What the save of a User runs with it: the roles of his Role Profiles, with the Role Profile controller and the job that saves
+  the users of a changed one (core/doctype/role_profile/role_profile.py:24-45; erpnext:erpnext/setup/install.py and hrms:hrms/setup.py
+  make Role Profiles): c6b1 "user role profile*"; http "user-profile*"; cross "X9", where the other side's worker takes a role
+  from three users, one of them with an email account, and gives another. ask_pass_update, for a user with email accounts
+  (user.py:1241-1251): c6b1 "user role profile of a user with email accounts". Disabling a user and saving a disabled one, in a request:
+  LoginManager.logout of another user than the session's and Frappe's own on_logout hook, clear_session_defaults (auth.py:338-340,
+  375-386, core/doctype/session_default_settings/session_default_settings.py:58-61): c6b1 "user disabled and enabled", "user logout
+  hook"; http "user-disable", "user-disabled-changed", "user-enable".
+- Computed child tables (is_virtual Table fields and their `options`, model/document.py:172-205), as the open sessions of a User
+  (UserSessionDisplay, core/doctype/user_session_display/user_session_display.py), which he reads in his own document and ERPNext's
+  Work Order has too: c6b1 "user with an open session"; http "user-own-read", "user-own-save", "user-session-read".
+- The File of an Attach field (attach_files_to_document, core/doctype/file/utils.py:339-406): c6b1 "attach *"; 5e "b5e User picture".
+- The hooks override_doctype_class and extend_doctype_class (model/document.py:127-169, 205-260), also for a pickled document:
+  c6b1 "classes *"; cross "X5".
+- The messages of a save (mandatory, links, selects, length, negative values, set-only-once, update after submit, names) in the user's
+  language: c6b1 "contact in another language"; `super(Document, self).__init__(d)` of an older controller: c6b1 "classes of an older
+  controller".

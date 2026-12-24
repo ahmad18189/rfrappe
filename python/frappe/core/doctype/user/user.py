@@ -2,9 +2,9 @@
 (`__setup__`, :197-199), which `frappe.get_user()` does (`user_doc`, frappe:frappe/utils/user.py:
 49-66), and saving one, with the methods a save runs, in Rust (`rust:user_doc`, BOT-03 batch 5e); and
 `user_query` (:1454-1485), Frappe's standard query for User (hooks.py:219), in Rust
-(`rust:desk_event`, batch 5a). Inserting, renaming and deleting a User, a new password, and the save
-of any user but Administrator and Guest, whose Contact it updates, are not built and fail visibly; so
-does the rest of the module but `get_timezones` (batch 6b2). User's permission handlers (:1546-1559) are Rust's (`frappe-core` hooks)."""
+(`rust:desk_event`, batch 5a). Inserting, renaming and deleting a User and a new password are not built
+and fail visibly; so does the rest of the module but `get_timezones` (batch 6b2). User's permission
+handlers (:1546-1559) are Rust's (`frappe-core` hooks)."""
 
 from functools import cached_property, lru_cache
 from typing import Any
@@ -57,12 +57,6 @@ class User(Document):
 	def __setup__(self):
 		# because it is handled separately
 		self.flags.ignore_save_passwords = ["new_password"]
-
-	def run_before_save_methods(self):
-		"""A save whose Contact cannot be written (user.py:1626-1690) is refused here, before its first
-		write, and not in `on_update`, where stock queues the Contact (:349-356)."""
-		_core.user_refuse_contact(self)
-		super().run_before_save_methods()
 
 	def validate(self):
 		"""user.py:233-278."""
@@ -293,9 +287,14 @@ def _get_timezones():
 	return sorted(pytz.common_timezones)
 
 
+def ask_pass_update():
+	"""user.py:1241-1251."""
+	_core.user_ask_pass_update()
+
+
 def create_contact(user, ignore_links=False, ignore_mandatory=False):
-	"""user.py:1626-1690, as far as the two users that get no Contact."""
-	_core.user_create_contact(user)
+	"""user.py:1626-1690."""
+	_core.user_create_contact(user, ignore_links, ignore_mandatory)
 
 
 def get_restricted_ip_list(user):

@@ -3,11 +3,12 @@
 //! method of the controller, and calls the other methods on the document and stock's helpers by the
 //! names user.py imports, so an override runs as in stock.
 //!
-//! Not built, and failing visibly: inserting, renaming and deleting a User, a new password, the
-//! accounts of `user_emails`, a User Type that is not a standard one, and the Contact that a save of any
-//! user but Administrator and Guest makes or updates (`create_contact`, user.py:1626-1690).
+//! Not built, and failing visibly before anything is written: inserting, renaming and deleting a User, a
+//! new password, a User Type that is not a standard one, and a user who disables himself in a request.
+//! The Contact that a save makes or updates (`create_contact`, user.py:1626-1690) is written since batch
+//! 6b1, and `ask_pass_update` for a user with email accounts.
 
-use crate::desk_assign::{b, bold, is_exc, mattr, none, o, throw, tr};
+use crate::desk_assign::{b, bold, db, is_exc, mattr, none, o, throw, tr};
 use crate::utils::{cint_impl, frappe, kw, local, not_built, pystr, s, R};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PySet};
@@ -53,11 +54,45 @@ fn cint<'py>(py: Python<'py>, value: Bound<'py, PyAny>) -> R<'py> {
 
 // ---- validate --------------------------------------------------------------------------------------
 
+/// The parts of a save that are not built. Stock reaches them after it wrote (`check_enable_disable`), or only
+/// under some flags, so `validate` refuses them first.
+fn refuse_unbuilt(doc: &Bound<'_, PyAny>) -> PyResult<()> {
+    let refused = if on(doc, "new_password")? {
+        (
+            "saving a User with a new password",
+            "frappe:frappe/core/doctype/user/user.py:407-443, 912-923",
+        )
+    } else if login_manager(doc.py())?.is_some()
+        && !cint(doc.py(), doc.getattr("enabled")?)?.is_truthy()?
+        && !standard(doc)?
+        && doc
+            .getattr("name")?
+            .eq(crate::desk_assign::session_user(doc.py())?)?
+    {
+        (
+            "a user who disables himself (LoginManager.logout of the session's own user)",
+            "frappe:frappe/auth.py:380-384",
+        )
+    } else {
+        return Ok(());
+    };
+    Err(not_built(refused.0, refused.1))
+}
+
+/// `getattr(frappe.local, "login_manager", None)`, when it is truthy.
+fn login_manager(py: Python<'_>) -> PyResult<Option<Bound<'_, PyAny>>> {
+    match local(py)?.getattr_opt("login_manager")? {
+        Some(manager) if manager.is_truthy()? => Ok(Some(manager)),
+        _ => Ok(None),
+    }
+}
+
 /// `validate` (:233-278).
 #[pyfunction]
 fn user_validate(doc: Bound<'_, PyAny>) -> PyResult<()> {
     let py = doc.py();
     let f = frappe(py)?;
+    refuse_unbuilt(&doc)?;
     if on(&doc, "new_password")? {
         doc.setattr(NEW_PASSWORD, doc.getattr("new_password")?)?;
     }
@@ -99,10 +134,7 @@ fn user_validate(doc: Bound<'_, PyAny>) -> PyResult<()> {
         doc.call_method0(method)?;
     }
     if on(&doc, "user_emails")? {
-        return Err(not_built(
-            "ask_pass_update (the passwords of a User's email accounts)",
-            "frappe:frappe/core/doctype/user/user.py:1241-1251",
-        ));
+        here(py, "ask_pass_update")?.call0()?;
     }
     doc.call_method0("validate_allowed_modules")?;
     doc.call_method0("validate_user_image")?;
@@ -334,16 +366,8 @@ fn user_check_enable_disable(doc: Bound<'_, PyAny>) -> PyResult<()> {
             let msg = tr(py, "User {0} cannot be disabled")?.call_method1("format", (name,))?;
             return Err(throw(py, &msg, None, None));
         }
-        if let Some(manager) = local(py)?.getattr_opt("login_manager")? {
-            if manager.is_truthy()? {
-                let Some(logout) = manager.getattr_opt("logout")? else {
-                    return Err(not_built(
-                        "logging a disabled User out (LoginManager.logout)",
-                        "frappe:frappe/core/doctype/user/user.py:400-401",
-                    ));
-                };
-                logout.call((), Some(&kw(py, &[("user", name.clone())])?))?;
-            }
+        if let Some(manager) = login_manager(py)? {
+            manager.call_method("logout", (), Some(&kw(py, &[("user", name.clone())])?))?;
         }
     }
     let options = kw(
@@ -352,6 +376,153 @@ fn user_check_enable_disable(doc: Bound<'_, PyAny>) -> PyResult<()> {
     )?;
     here(py, "toggle_notifications")?.call((name,), Some(&options))?;
     doc.call_method0("disable_email_fields_if_user_disabled")?;
+    Ok(())
+}
+
+/// `ask_pass_update()` (user.py:1241-1251): the users whose email accounts wait for a password, in the
+/// default `email_user_password`.
+#[pyfunction]
+fn user_ask_pass_update(py: Python<'_>) -> PyResult<()> {
+    let filters = kw(
+        py,
+        &[("awaiting_password", o(py, 1)?), ("used_oauth", o(py, 0)?)],
+    )?;
+    let how = kw(
+        py,
+        &[
+            ("filters", filters.into_any()),
+            ("pluck", s(py, "parent")),
+            ("distinct", b(py, true)),
+        ],
+    )?;
+    let users = frappe(py)?
+        .getattr("get_all")?
+        .call(("User Email",), Some(&how))?;
+    let users = s(py, ",").call_method1("join", (users,))?;
+    db(py)?.call_method1("set_default", ("email_user_password", users))?;
+    Ok(())
+}
+
+/// `on_update` of a Role Profile (frappe:frappe/core/doctype/role_profile/role_profile.py:28-35): its users
+/// are saved again by a job.
+#[pyfunction]
+fn role_profile_on_update(doc: Bound<'_, PyAny>) -> PyResult<()> {
+    let py = doc.py();
+    doc.call_method0("clear_cache")?;
+    let f = frappe(py)?;
+    let mut now = f.getattr("in_test")?;
+    if !now.is_truthy()? {
+        now = f.getattr("flags")?.getattr("in_install")?;
+    }
+    let how = kw(
+        py,
+        &[
+            ("now", now),
+            ("enqueue_after_commit", b(py, true)),
+            ("queue", s(py, "long")),
+        ],
+    )?;
+    doc.call_method("queue_action", ("update_all_users",), Some(&how))?;
+    Ok(())
+}
+
+/// `update_all_users` of a Role Profile (:37-42): a save of a user takes the roles of his profiles. A save
+/// that needs a part which is not built raises here as everywhere, but the profile itself is stored by then:
+/// in the job, the roles it no longer gives are taken away first (`take_lost_roles`).
+#[pyfunction]
+fn role_profile_update_all_users(doc: Bound<'_, PyAny>) -> PyResult<()> {
+    let py = doc.py();
+    let f = frappe(py)?;
+    let of = kw(py, &[("role_profile", doc.getattr("name")?)])?;
+    let how = kw(
+        py,
+        &[("filters", of.into_any()), ("pluck", s(py, "parent"))],
+    )?;
+    let users = f
+        .getattr("get_all")?
+        .call(("User Role Profile",), Some(&how))?;
+    for user in users.try_iter()? {
+        let user = user?;
+        let saved = f
+            .getattr("get_doc")?
+            .call1(("User", user))
+            .and_then(|user| user.call_method0("save"));
+        if let Err(e) = saved {
+            let in_job = local(py)?
+                .getattr_opt("job")?
+                .is_some_and(|job| !job.is_none());
+            if in_job && e.is_instance_of::<pyo3::exceptions::PyNotImplementedError>(py) {
+                take_lost_roles(py, &users)?;
+            }
+            return Err(e);
+        }
+    }
+    Ok(())
+}
+
+/// Every user of a changed Role Profile loses, in a transaction of its own, the roles that none of his
+/// profiles gives (`populate_role_profile_roles`). Only for a job that then ends in a NotImplementedError.
+fn take_lost_roles(py: Python<'_>, users: &Bound<'_, PyAny>) -> PyResult<()> {
+    fn list<'py>(doctype: &str, filters: Bound<'py, PyDict>, field: &str) -> R<'py> {
+        let py = filters.py();
+        let how = kw(
+            py,
+            &[("filters", filters.into_any()), ("pluck", s(py, field))],
+        )?;
+        frappe(py)?.getattr("get_all")?.call((doctype,), Some(&how))
+    }
+    db(py)?.call_method0("rollback")?;
+    for user in users.try_iter()? {
+        let user = user?;
+        if here(py, "STANDARD_USERS")?.contains(&user)? {
+            continue;
+        }
+        let of = kw(
+            py,
+            &[("parent", user.clone()), ("parenttype", s(py, "User"))],
+        )?;
+        let profiles = list("User Role Profile", of, "role_profile")?;
+        let of = kw(
+            py,
+            &[
+                ("parenttype", s(py, "Role Profile")),
+                ("parent", ("in", profiles).into_pyobject(py)?.into_any()),
+            ],
+        )?;
+        let given = list("Has Role", of, "role")?;
+        let lost = kw(
+            py,
+            &[
+                ("parent", user.clone()),
+                ("parenttype", s(py, "User")),
+                ("role", ("not in", given).into_pyobject(py)?.into_any()),
+            ],
+        )?;
+        db(py)?.call_method1("delete", ("Has Role", lost))?;
+    }
+    db(py)?.call_method0("commit")?;
+    for user in users.try_iter()? {
+        frappe(py)?
+            .getattr("clear_cache")?
+            .call((), Some(&kw(py, &[("user", user?)])?))?;
+    }
+    Ok(())
+}
+
+/// `clear_session_defaults()` (frappe:frappe/core/doctype/session_default_settings/
+/// session_default_settings.py:58-61), the `on_logout` hook of Frappe.
+#[pyfunction]
+fn session_clear_defaults(py: Python<'_>) -> PyResult<()> {
+    let f = frappe(py)?;
+    let settings = f
+        .getattr("get_single")?
+        .call1(("Session Default Settings",))?;
+    for entry in settings.getattr("session_defaults")?.try_iter()? {
+        let key = f
+            .getattr("scrub")?
+            .call1((entry?.getattr("ref_doctype")?,))?;
+        mattr(py, "frappe.defaults", "clear_user_default")?.call1((key,))?;
+    }
     Ok(())
 }
 
@@ -827,7 +998,6 @@ fn user_on_update(doc: Bound<'_, PyAny>) -> PyResult<()> {
     }
     doc.call_method1("send_password_notification", (doc.getattr(NEW_PASSWORD)?,))?;
     doc.setattr(NEW_PASSWORD, none(py))?;
-    needs_contact(&name)?;
     f.getattr("enqueue")?.call(
         ("frappe.core.doctype.user.user.create_contact",),
         Some(&kw(
@@ -889,27 +1059,122 @@ fn user_on_update(doc: Bound<'_, PyAny>) -> PyResult<()> {
     Ok(())
 }
 
-/// Every user but these two gets a Contact (user.py:1626-1690), whose controller is not built.
-fn needs_contact(name: &Bound<'_, PyAny>) -> PyResult<()> {
-    if name.eq("Administrator")? || name.eq("Guest")? {
+/// `contact.add_phone(phone, <primary>=not any(row.<primary> == 1 for row in contact.phone_nos))`, when no
+/// row of the Contact has the number (:1666-1686).
+fn add_missing_phone(
+    contact: &Bound<'_, PyAny>,
+    phone: Bound<'_, PyAny>,
+    primary: &str,
+) -> PyResult<()> {
+    if !phone.is_truthy()? {
         return Ok(());
     }
-    Err(not_built(
-        "saving a User other than Administrator and Guest (create_contact needs the Contact controller)",
-        "frappe:frappe/core/doctype/user/user.py:1626-1690",
-    ))
-}
-
-/// The refusal of `needs_contact` before a save writes anything (`User.run_before_save_methods`).
-#[pyfunction]
-fn user_refuse_contact(doc: Bound<'_, PyAny>) -> PyResult<()> {
-    needs_contact(&doc.getattr("name")?)
+    for row in contact.getattr("phone_nos")?.try_iter()? {
+        if row?.getattr("phone")?.eq(&phone)? {
+            return Ok(());
+        }
+    }
+    let mut first = true;
+    for row in contact.getattr("phone_nos")?.try_iter()? {
+        if row?.getattr(primary)?.eq(1)? {
+            first = false;
+            break;
+        }
+    }
+    let py = contact.py();
+    contact.call_method(
+        "add_phone",
+        (phone,),
+        Some(&kw(py, &[(primary, b(py, first))])?),
+    )?;
+    Ok(())
 }
 
 /// `create_contact(user, ignore_links=False, ignore_mandatory=False)` (:1626-1690), a job of every save.
 #[pyfunction]
-fn user_create_contact(user: Bound<'_, PyAny>) -> PyResult<()> {
-    needs_contact(&user.getattr("name")?)
+fn user_create_contact(
+    user: Bound<'_, PyAny>,
+    ignore_links: Bound<'_, PyAny>,
+    ignore_mandatory: Bound<'_, PyAny>,
+) -> PyResult<()> {
+    let py = user.py();
+    let name = user.getattr("name")?;
+    if name.eq("Administrator")? || name.eq("Guest")? {
+        return Ok(());
+    }
+    let f = frappe(py)?;
+    let of_user = |field: &str| user.getattr(field);
+    let known = mattr(
+        py,
+        "frappe.contacts.doctype.contact.contact",
+        "get_contact_name",
+    )?
+    .call1((of_user("email")?,))?;
+    if !known.is_truthy()? {
+        let insert = || -> PyResult<()> {
+            let record = kw(
+                py,
+                &[
+                    ("doctype", s(py, "Contact")),
+                    ("first_name", of_user("first_name")?),
+                    ("last_name", of_user("last_name")?),
+                    ("user", name.clone()),
+                    ("gender", of_user("gender")?),
+                ],
+            )?;
+            let contact = f.getattr("get_doc")?.call1((record,))?;
+            for (field, method, primary) in [
+                ("email", "add_email", "is_primary"),
+                ("phone", "add_phone", "is_primary_phone"),
+                ("mobile_no", "add_phone", "is_primary_mobile_no"),
+            ] {
+                let value = of_user(field)?;
+                if value.is_truthy()? {
+                    contact.call_method(
+                        method,
+                        (value,),
+                        Some(&kw(py, &[(primary, b(py, true))])?),
+                    )?;
+                }
+            }
+            let how = kw(
+                py,
+                &[
+                    ("ignore_permissions", b(py, true)),
+                    ("ignore_links", ignore_links.clone()),
+                    ("ignore_mandatory", ignore_mandatory.clone()),
+                ],
+            )?;
+            contact.call_method("insert", (), Some(&how)).map(drop)
+        };
+        return match insert() {
+            Err(e) if is_exc(py, &e, "DuplicateEntryError")? => Ok(()),
+            other => other,
+        };
+    }
+    let update = || -> PyResult<()> {
+        let contact = f.getattr("get_doc")?.call1(("Contact", known))?;
+        for field in ["first_name", "last_name", "gender"] {
+            contact.setattr(field, of_user(field)?)?;
+        }
+        add_missing_phone(&contact, of_user("phone")?, "is_primary_phone")?;
+        add_missing_phone(&contact, of_user("mobile_no")?, "is_primary_mobile_no")?;
+        contact
+            .call_method(
+                "save",
+                (),
+                Some(&kw(py, &[("ignore_permissions", b(py, true))])?),
+            )
+            .map(drop)
+    };
+    match update() {
+        Err(e) if is_exc(py, &e, "TimestampMismatchError")? => {
+            let again = f.getattr("RetryBackgroundJobError")?.call0()?;
+            again.setattr("__context__", e.value(py))?;
+            Err(PyErr::from_value(again))
+        }
+        other => other,
+    }
 }
 
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -917,7 +1182,6 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
         ($($f:ident),* $(,)?) => { $( m.add_function(wrap_pyfunction!($f, m)?)?; )* };
     }
     add!(
-        user_refuse_contact,
         user_validate,
         user_password_strength_test,
         user_validate_email_type,
@@ -930,6 +1194,10 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
         user_has_desk_access,
         user_clean_name,
         user_set_full_name,
+        user_ask_pass_update,
+        role_profile_on_update,
+        role_profile_update_all_users,
+        session_clear_defaults,
         user_check_enable_disable,
         user_disable_email_fields,
         notification_settings_toggle,

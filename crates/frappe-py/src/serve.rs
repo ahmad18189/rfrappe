@@ -573,6 +573,42 @@ impl LoginManager {
     fn clear_cookies(&self, py: Python<'_>) -> PyResult<()> {
         clear_cookies(py)
     }
+
+    /// `run_trigger` (auth.py:338-340). Only the hook of `event` is asked for: Frappe's own hooks are
+    /// partly rebuilt, and one that is not fails visibly.
+    #[pyo3(signature = (event="on_login"))]
+    fn run_trigger(slf: Bound<'_, Self>, event: &str) -> PyResult<()> {
+        let py = slf.py();
+        let f = py.module("frappe")?;
+        let of_event = f.getattr("get_hooks")?.call1((event,))?;
+        for method in of_event.try_iter()? {
+            let method = f.getattr("get_attr")?.call1((method?,))?;
+            let kwargs = [("login_manager", &slf)].into_py_dict(py)?;
+            f.getattr("call")?.call((method,), Some(&kwargs))?;
+        }
+        Ok(())
+    }
+
+    /// `logout` (auth.py:375-386) of another user than the session's, as a save that disables him does.
+    #[pyo3(signature = (arg=None, user=None))]
+    fn logout(
+        slf: Bound<'_, Self>,
+        arg: Option<Bound<'_, PyAny>>,
+        user: Option<Bound<'_, PyAny>>,
+    ) -> PyResult<()> {
+        let _ = arg;
+        let py = slf.py();
+        let me = local(py)?.getattr("session")?.getattr("user")?;
+        let user = match user {
+            Some(user) if user.is_truthy()? && user.ne(&me)? => user,
+            _ => return Err(not_built("LoginManager.logout of the session's own user")),
+        };
+        slf.call_method1("run_trigger", ("on_logout",))?;
+        py.module("frappe.sessions")?
+            .getattr("clear_sessions")?
+            .call1((user,))?;
+        Ok(())
+    }
 }
 
 fn clear_cookies(py: Python<'_>) -> PyResult<()> {
@@ -1403,6 +1439,9 @@ const BUILT_METHODS: &[&str] = &[
     "frappe.utils.goal.get_monthly_goal_graph_data",
     "frappe.utils.global_search.search",
     "frappe.utils.nestedset.rebuild_tree_for_doctype",
+    "frappe.contacts.doctype.contact.contact.get_contact_details",
+    "frappe.contacts.doctype.address.address.get_address_display",
+    "frappe.contacts.doctype.address.address.get_default_address",
     // The document and the right to print it; the page itself is not built and says so.
     "frappe.utils.print_format.download_pdf",
 ];

@@ -1,0 +1,32 @@
+BOT-03 batch 6b1, merged onto batch 6b2 and the batches before it.
+Tree 59886213048af7e016e9cb1e5690c96254808bab, 2026-12-24, counted run, 19:26 to 19:28 UTC; x86-64 under WSL2, debug build.
+Ran on Bench 3. The run was split: Bench 3 desk5c, desk5d, report-cross-both, report-cross-rf, report-timer; Bench 5 client6b2, contacts6b1, db, desk5e, docs, docs4b, perm-cross, perm6a; Bench 6 cache-0005, cross1b, cross1b-control, desk5a, form-cross, m5-lifecycle, meta-invalidation, query-diff, utils-diff, utils1b, utils1c, utils1c_files, utils1c_writes; Bench 7 cargo, client-cross, client-cross-stock, contacts-cross, contacts-cross-stock, form-cross-5e, form-cross-5e-stock, maturin, proto-test; Bench 8 p3-serve; Bench 9 deep-values, desk5b, desk5d_prepared, prepared-cross, recursion-check, walk; Bench 10 deep-values-release, p3-serve-release.
+After it only texts, tools/p3-serve and this folder changed.
+
+ok   qa5d X1 query report export, queued by one and run by the other (stock first)
+ok   qa5d X1 query report export, queued by one and run by the other (RFrappe first)
+ok   qa5d X2 list export, queued by one and run by the other (stock first)
+ok   qa5d X2 list export, queued by one and run by the other (RFrappe first)
+ok   qa5d X3 sec the right is gone when the job runs (stock first)
+ok   qa5d X3 sec the right is gone when the job runs (RFrappe first)
+ok   qa5d X4 the real worker, no outgoing Email Account (stock first)
+ok   qa5d X4 the real worker, no outgoing Email Account (RFrappe first)
+ok   b5d X4 the real worker, no outgoing Email Account: a list export (stock first)
+ok   b5d X4 the real worker, no outgoing Email Account: a list export (RFrappe first)
+ok   qa5d X5 prepared result asked for by one, made by the other's worker, read by both (stock first)
+ok   qa5d X5 prepared result asked for by one, made by the other's worker, read by both (RFrappe first)
+ok   qa5d X6 a failed prepared result (stock first)
+ok   qa5d X6 a failed prepared result (RFrappe first)
+ok   qa5d X7 the stored file, written by each side from the same data
+ok   qa5d X8 the execution time (stock first)
+ok   qa5d X8 the execution time (RFrappe first)
+ok   qa5d X9 a report changed by stock
+ok   qa5d X10 sec a User Permission added by stock binds the next request
+ok   qa5d X11 an Access Log entry queued by one, written by the other (stock first)
+ok   qa5d X11 an Access Log entry queued by one, written by the other (RFrappe first)
+ok   qa5d X12 slow: the timer commits on its own connection (stock first)   recorded: step 1 (s) [0]
+ok   qa5d X12 slow: the timer commits on its own connection (RFrappe first)   recorded: step 1 (r) [0]
+ok   qa5d X13 the cache's Redis unreachable   recorded: step 1 (s) ['d-a', 'd-b', 'd-c', 'd-empty', 'hp-denied', 'pq-hidden']
+24/24 cases pass (stock on both sides)
+the site is as it was
+report-cross-both: exit 0
