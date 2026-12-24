@@ -1,0 +1,122 @@
+BOT-03 batch 5d (desk: query reports, prepared reports, list and report exports): the names resolved, with
+stock's source, RFrappe's home and how each was compared.
+
+A gap inside two of the counted names: "Export in Background", a checkbox of the desk's export dialog, ends in
+NotImplementedError until frappe.sendmail is built (batch-5d-deviations.txt, 3). query_report.export_query and
+reportview.export_query queue stock's job, RFrappe's worker makes the file and then raises, takes the File row and the
+file back, and logs an error. They count because every use in the apps' own code exports at once: no code of crm,
+erpnext or hrms at the pinned commits names export_in_background, and
+erpnext:erpnext/accounts/report/profit_and_loss_statement/test_profit_and_loss_statement.py:185 and
+crm:frontend/src/components/ViewControls.vue:815, 833 call without it. Frappe's own export dialog offers it, for the
+apps' reports too (frappe:frappe/public/js/frappe/views/reports/report_utils.js:189, query_report.js:2054,
+report_view.js:1860).
+
+Pair C only (SRS p.3): stock Frappe 16.66.0 on
+m5a.localhost, RFrappe on m5b.localhost (m5c/m5d as the second tenant of p3-serve and report-timer), bench
+/benches/m5/b, fixture tools/m5-fixture with its reports of tests/apps/qa_m5. Decision:
+docs/decisions/0009-reports.md. What differs and what is not built: batch-5d-deviations.txt.
+The second part, prepared reports and File insert, has its own two files: batch-5d-prepared.txt and
+batch-5d-prepared-deviations.txt.
+
+Compared by: desk5d = tools/db-diff --corpus desk5d_corpus (tools/desk5d_corpus.py with
+tools/desk5d_qa_cases.py and tools/desk5d_qa_prelude.py): QA's cases (internal QA list
+internal/qa5d-cases.md in Rbench, labels "qa5d "), those that start without the shared keys run again
+warm ("[warm]"), and the builder's ("b5d "), 283 in all, in a cold and a warm pass, as Administrator, m5-clerk,
+m5-clerk2, m5-other and Guest; typed values, exception class and args, message log, response type, file names and
+content (a CSV by its bytes, a workbook by its cells, types, number formats and styles), Redis state, RQ jobs with
+their payload, realtime messages, every statement by full text.
+prep = tools/db-diff --corpus desk5d_prepared_corpus, prepcross = tools/desk5d_prepared_cross.py: batch-5d-prepared.txt.
+p3 = tools/p3-serve with QA's 92 route calls and the builder's 16 for the prepared reports' routes
+(p3_scenario.CALLS_5D): status, normalised body with the order of its
+keys, headers, files as above, each call's writes, the rows and the jobs both tenants keep, with gunicorn and the
+ARC-03 probes.
+cross = tools/report-cross with tools/report_cross_cases.py: QA's X1-X13 and one of the builder's, stock and RFrappe processes on one site,
+one Redis and one queue: queued by one and run by the other, in both directions.
+timer = tools/report-timer: the timer of a slow report over HTTP, two sites in one gthread worker of each
+implementation: rows, prepared_report seen from another connection before and after 15 s, threads and connections
+left, when the reports are quick, slow, raise, lose their client, or their worker is killed.
+walk = tools/bot03-walk resolves it. Stock lines are frappe:frappe/<path>:<line> at the pinned commit
+(baseline.json). A name is counted only through cases that are the same.
+
+Imports (5; the walk resolves 632 of 805, 621 before the merge: these five, and the six named below them):
+
+name | stock | RFrappe | compared
+frappe.desk.query_report.get_report_doc | desk/query_report.py:30 (not whitelisted: 403 over HTTP) | python/frappe/desk/query_report.py -> crates/frappe-py/src/report.rs query_report_get_report_doc | desk5d "qa5d GR*", "qa5d I3", "b5d get_report_doc of every report"; p3 "q5d-doc-not-public"
+frappe.desk.query_report.get_reference_report | query_report.py:266 (not whitelisted) | report.rs query_report_get_reference_report | desk5d "qa5d GF*", "b5d get_reference_report", "b5d a loop of custom reports"; p3 "q5d-reference-not-public", "q5d-run-loop"
+frappe.desk.query_report.run | query_report.py:273 (whitelisted, read_only) | report.rs query_report_run, generate_report_result; report_doc.rs (the Report controller) | desk5d "qa5d RT*", "RC*", "TR*", "FL*", "CC*", "LT*", "ER*", "ST*", "SQ*", "SC*", "I5", "b5d run*"; prep "qa5d PR*"; p3 "q5d-run-*"; cross X1-X13; timer
+frappe.desk.query_report.get_filtered_data | query_report.py:1004 (not whitelisted) | report.rs query_report_get_filtered_data, has_match | desk5d "qa5d FD*", "qa5d I4", "b5d get_filtered_data", "b5d has_match with an owner rule"; p3 "q5d-filtered-not-public"
+frappe.desk.query_report.export_query | query_report.py:470 (whitelisted) | crates/frappe-py/src/report_export.rs | desk5d "qa5d EX*", "CV*", "XL*", "BG*", "b5d export*"; p3 "q5d-export-*"; cross X1, X2
+
+Four more names of the walk resolve and are compared, each by a case of its own (not asked of this batch):
+frappe.core.doctype.access_log.access_log.make_access_log | core/doctype/access_log/access_log.py:49 | report_export.rs access_log_make_access_log | desk5d "b5d make_access_log", "b5d make_access_log in a test"
+frappe.core.doctype.report.report.get_report_module_dotted_path | core/doctype/report/report.py:513 | report_doc.rs report_get_report_module_dotted_path | desk5d "b5d report module helpers"
+frappe.database.duckdb.database.get_latest_sync, get_latest_complete_sync | database/duckdb/database.py:89, :96 | report_doc.rs duckdb_get_latest_sync, duckdb_get_latest_complete_sync | desk5d "b5d run a snapshot report"
+Two more resolve through the second part (batch-5d-prepared.txt): frappe.core.doctype.file.utils.get_safe_file_name and
+frappe.core.doctype.prepared_report.prepared_report.create_json_gz_file.
+Two resolved before and were not counted, because they waited for the File document (batch-1c-deviations.txt, 1):
+frappe.utils.file_manager.save_file and remove_file. Batch 1c's 36 cases for them are 33 the same in each pass. The other
+three ("qa1c file save: bank statement import [warm]", "qa1c sec file names of dots", "qa1c sec file backslash and NUL")
+have the same values, files and writes, and differ in the reads around the insert of a File row
+(batch-5d-prepared-deviations.txt, 6).
+
+Counted, of 805: 608 before; 619 with the five, the four and the two of the second part; 621 with save_file and remove_file.
+184 are missing. Of the 65 routes: 24 before, 25 with this batch's; 40 are missing. Resolved and not counted, 11 names:
+frappe.utils.pdf.get_pdf, frappe.utils.print_format.download_pdf, frappe.get_traceback and frappe.handler.execute_cmd
+(batch-1c.txt), and the seven that batch-5c.txt names; and 1 route, frappe.desk.form.load.getdoctype. File is one of the
+seven: its insert, read, save and delete are built and compared, but not moving a file between public and private,
+thumbnails and unzip (batch-5d-prepared-deviations.txt, 4).
+
+Route (1; the walk resolves 26 of 65, 25 before): frappe.desk.reportview.export_query
+(desk/reportview.py:460, _export_query :510 -> report_export.rs): in serve.rs BUILT_METHODS, desk5d "qa5d RV*",
+"b5d reportview export*", p3 "q5d-list-*", cross X1. Also built and served, not walk routes: query_report.run,
+query_report.export_query, get_script (:230), get_print_format_data (:95), get_data_for_custom_field (:924),
+save_report (:966); Report.set_doctype_roles, set_print_defaults and toggle_disable; and those of prepared reports,
+make_prepared_report, stop_prepared_report, get_reports_in_queued_state, delete_prepared_reports, download_attachment
+and enqueue_json_to_csv_conversion (batch-5d-prepared.txt; p3 "q5d-b-*").
+
+Prerequisites built with this batch and compared through the names above (not walk names): the controllers of Report
+(report_doc.rs: Query, Script, Report Builder, Custom and snapshot reports), Custom Role, Access Log, Permission Log
+(permission_log.rs) and the read side of Module Def and Page; make_access_log with its deferred row; the whole of
+query_report.py and what reportview.py's export needs; frappe.desk.utils.provide_binary_file and the CSV writer;
+frappe.utils.xlsxutils (make_xlsx, build_xlsx_response, the styles); frappe.monitor.add_data_to_monitor and
+get_trace_id; Document.db_set (doc_db_set.rs); frappe.write_only; the description of the last statement and the
+trace comment of a statement (database.py:287-288); the Error Log row of a callback that fails after a commit or a
+rollback (database.py:1247-1259, "b5d a callback that fails after the transaction"); frappe.log_error with a document;
+get_default_df. Prepared Report and its worker job, File.insert for content that code supplies and
+frappe.utils.file_manager.save_file; frappe.utils.pdf.pdf_contains_js and frappe.utils.image.strip_exif_data. frappe.deferred_insert.save_to_db ("b5d deferred_insert.save_to_db", cross X11);
+Document.get_url with frappe.utils.data.get_absolute_url ("b5d Document.get_url"; the function is batch 1c's too).
+Closed: batch-5a-deviations.txt, 4 (reportview.compress with a total row: "b5d compress with a total row");
+`db_set` of batch-1b-deviations.txt, 35, and build_xlsx_response of its 4; `save_to_db` of batch-5c-deviations.txt, 3.
+New shared Redis keys: docs/decisions/0005-shared-redis-cache-tier.md, the amendment of batch 5d.
+
+Result (evidence/bot03-5d, 2026-12-24): one run on the tree merged with batches 5c, 1b and 1c, on x86-64 under WSL2, debug
+builds; p3 and deep-values on a release build too:
+- desk5d, 283 cases in two passes, 566 runs: 531 same, 35 differ (cold 264 of 283, warm 267 of 283), no harness error. By value,
+  one in each pass: "b5d get_script", for the scripts of Frappe's own reports. The other 33 differ in statements only. The
+  cause of each is in batch-5d-deviations.txt, 2, 5 to 8 and 22. The merge closed "qa5d RT11", "qa5d RT12", "qa5d RT13" and "qa5d SQ3",
+  which waited for frappe.utils.safe_exec; on this batch's own tree 523 were the same.
+- prep, 91 cases in two passes, and prepcross: batch-5d-prepared.txt.
+- p3, 406 calls of all batches: 351 same, 55 known differences, no other. Of the 108 calls of this batch 94 are same; the
+  other 14 are in batch-5d-deviations.txt, 11. 74 checks fail, all on known calls. Three of
+  them are ARC-03 checks, all on stock's side and all seen before the merge: "q5c-late-base", "b1c-deep-json-500-guest" and
+  "q5d-run-loop". The release build gives the same, step by step.
+- cross: stock with itself 24 of 24, with RFrappe 22 of 24: "qa5d X4 the real worker, no outgoing Email Account (stock first)"
+  and "b5d X4 the real worker, no outgoing Email Account: a list export (stock first)", frappe.sendmail. timer: 8 of 8; no row, thread or
+  connection left over.
+- Batch 1c's cases that waited for this batch: utils1c_writes_corpus 452 of 478 the same (382 before), utils1c_files_corpus
+  66 of 72 (none before).
+- Not regressed, the differences are those recorded with their batches, compared by name: utils1c_corpus 479 of 542, utils1b_corpus
+  604 of 636, db_corpus 364 of 364, docs_corpus 296 of 296, docs4b_corpus 428 of 454, desk5a_corpus 306 of 312, desk5b_corpus
+  340 of 350, desk5c_corpus 474 of 512, query-diff 498 of 498, utils-diff 4,890 of 4,890, form-cross 22 of 22, m5-lifecycle 33 of
+  33, meta-invalidation 6 of 6, cross1b 24 of 25 (job_run), cache-0005 all but arc06 (known), deep-values 1,140 of 1,162 (debug and
+  release build). One of these cases, "main as_json deep", was compared with 14 GB of memory for the container: with 8 GB stock's
+  process reached the limit there. The other cases gave the same with both. Sampled about every half second, the container's memory
+  went up to 8,149 MB in that run, just under 8 GB (8,192 MB).
+- proto-test 311 passed, cargo test 129 passed, clippy without a warning; tools/recursion-check finds no function without a
+  guard or a stated reason.
+- Walk: imports 805 required, 173 unresolved; routes 65 required, 39 unresolved. BOT-03 still fails.
+- After that run one thing was corrected, in the permission handlers of ToDo and Comment when no right is named
+  (batch-5d-deviations.txt, 22), and two cases were added for it. desk5a, desk5b, desk5c, desk5d, docs4b, p3 (debug build),
+  proto-test, cargo test, clippy, fmt and recursion-check ran again with it; the numbers above are theirs, and nothing else moved. The
+  rest ran on the tree before it.
+- Not in this run: pairs A, B and D, a mail that is sent, a DuckDB file.

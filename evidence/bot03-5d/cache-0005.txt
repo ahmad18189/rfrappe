@@ -1,0 +1,17 @@
+BOT-03 batch 5d, merged onto batches 5c, 1b and 1c.
+Tree c369e110d5ecf93ee01f341178c141365652d0df, 2026-12-24, counted run, 15:47 to 15:58 UTC; x86-64 under WSL2, debug build.
+Ran on Bench 5. The run was split: Bench 1 docs, form-cross; Bench 2 db, m5-lifecycle, meta-invalidation, query-diff, utils-diff, walk; Bench 5 cache-0005, cross1b, cross1b-control, desk5d, desk5d_prepared; Bench 6 desk5c, docs4b; Bench 7 p3-serve, p3-serve-release, utils1b, utils1c, utils1c_files, utils1c_writes; Bench 8 deep-values, deep-values-release, desk5a, desk5b; Bench 9 prepared-cross, report-cross-both, report-cross-rf, report-timer.
+
+cache-0005: pair C: stock (m5a) vs RFrappe framework (m5b), shared Redis
+
+  ok    arc03_cold_then_warm: {"stock": [2, 1], "rfrappe": [2, 1]}
+  ok    arc01_http_request_attr: {"present": {"stock": true, "rfrappe": true}, "types": {"stock": "HTTPRequest", "rfrappe": "HTTPRequest"}, "type_difference_recorded": false}
+  ok    arc03_system_settings_attr: {"present": {"stock": true, "rfrappe": true}, "types": {"stock": "SystemSettings", "rfrappe": "SystemSettings"}, "type_difference_recorded": false, "rfrappe_get_and_attribute": {"get": true, "attr": true, "type": "SystemSettings"}}
+  ok    job05_rfrappe_written_key_loads_in_stock: {"stock": {"loads": "dict", "equal_own": true, "hit_used": true, "protocol": 5}}
+  ok    arc02_stock_install_seen_by_rfrappe: {"after_stock_change": {"seen": true}, "after_stock_clear": {"seen": false}}
+  FAIL  arc06_rfrappe_ss_save_invalidates_stock: {"rfrappe_save": "not built: RFrappe: the controller of MCP Access Role (frappe.core.doctype.mcp_access_role.", "invalidation_after_rfrappe_order_save_and_clear_system_settings_cache": true, "stock_warm": {"phase": "warm", "doc": 1, "ss": null}, "stock_after_rfrappe": {"phase": "after", "doc": 2, "ss": "c5-new"}}
+  ok    document_cache_none_written_by_rfrappe: {"keys_new_after_rfrappe": [], "document_cache_keys_before_warm_after": [2, 4, 2]}
+  ok    dynamic_link_map_rfrappe_insert_invalidates_stock: {"stock_warm": {"linked": []}, "key_after_stock_warm": true, "rfrappe_insert": {"phase": "inserted", "names": ["M5F-c5dl-01", "M5S-2026-0001"], "local_map_none": true}, "key_after_rfrappe_insert": false, "key_after_stock_rewarm": true, "key_after_rfrappe_commit": false, "stock_after_commit": {"linked": ["M5 Format Doc"]}, "stderr": ""}
+
+1 failed; details in /benches/m3/out1/out-cache/cache-0005.json
+cache-0005: exit 1

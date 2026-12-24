@@ -1,0 +1,33 @@
+BOT-03 batch 5d, merged onto batches 5c, 1b and 1c.
+Tree c369e110d5ecf93ee01f341178c141365652d0df, 2026-12-24, counted run, 15:47 to 15:58 UTC; x86-64 under WSL2, debug build.
+Ran on Bench 9. The run was split: Bench 1 docs, form-cross; Bench 2 db, m5-lifecycle, meta-invalidation, query-diff, utils-diff, walk; Bench 5 cache-0005, cross1b, cross1b-control, desk5d, desk5d_prepared; Bench 6 desk5c, docs4b; Bench 7 p3-serve, p3-serve-release, utils1b, utils1c, utils1c_files, utils1c_writes; Bench 8 deep-values, deep-values-release, desk5a, desk5b; Bench 9 prepared-cross, report-cross-both, report-cross-rf, report-timer.
+
+ok   qa5d X1 query report export, queued by one and run by the other (stock first)
+ok   qa5d X1 query report export, queued by one and run by the other (RFrappe first)
+ok   qa5d X2 list export, queued by one and run by the other (stock first)
+ok   qa5d X2 list export, queued by one and run by the other (RFrappe first)
+ok   qa5d X3 sec the right is gone when the job runs (stock first)
+ok   qa5d X3 sec the right is gone when the job runs (RFrappe first)
+FAIL qa5d X4 the real worker, no outgoing Email Account (stock first)
+       step 3 (s): [[], [], [['frappe.desk.query_report.run_export_query_job', 'NotImplementedError: frappe.sendmail is not implemented in RFrappe yet']], []], expected [[], [], [['frappe.desk.query_report.run_export_query_job', 'frappe.exceptions.OutgoingEmailError: Please setup default outgoing Email Account from Tools > Email Account']], []]
+ok   qa5d X4 the real worker, no outgoing Email Account (RFrappe first)
+FAIL b5d X4 the real worker, no outgoing Email Account: a list export (stock first)
+       step 3 (s): [[], [['frappe.desk.reportview.run_report_view_export_job', 'NotImplementedError: frappe.sendmail is not implemented in RFrappe yet']], [], []], expected [[], [['frappe.desk.reportview.run_report_view_export_job', 'frappe.exceptions.OutgoingEmailError: Please setup default outgoing Email Account from Tools > Email Account']], [], []]
+ok   b5d X4 the real worker, no outgoing Email Account: a list export (RFrappe first)
+ok   qa5d X5 prepared result asked for by one, made by the other's worker, read by both (stock first)
+ok   qa5d X5 prepared result asked for by one, made by the other's worker, read by both (RFrappe first)
+ok   qa5d X6 a failed prepared result (stock first)
+ok   qa5d X6 a failed prepared result (RFrappe first)
+ok   qa5d X7 the stored file, written by each side from the same data
+ok   qa5d X8 the execution time (stock first)
+ok   qa5d X8 the execution time (RFrappe first)
+ok   qa5d X9 a report changed by stock
+ok   qa5d X10 sec a User Permission added by stock binds the next request
+ok   qa5d X11 an Access Log entry queued by one, written by the other (stock first)
+ok   qa5d X11 an Access Log entry queued by one, written by the other (RFrappe first)
+ok   qa5d X12 slow: the timer commits on its own connection (stock first)   recorded: step 1 (s) [0]
+ok   qa5d X12 slow: the timer commits on its own connection (RFrappe first)   recorded: step 1 (r) [0]
+ok   qa5d X13 the cache's Redis unreachable   recorded: step 1 (s) ['d-a', 'd-b', 'd-c', 'd-empty', 'hp-denied', 'pq-hidden']
+22/24 cases pass
+the site is as it was
+report-cross-rf: exit 1

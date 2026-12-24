@@ -1347,6 +1347,20 @@ const BUILT_METHODS: &[&str] = &[
     "frappe.desk.doctype.bulk_update.bulk_update.submit_cancel_or_update_docs",
     "frappe.core.doctype.submission_queue.submission_queue.get_latest_submissions",
     "frappe.model.document.unlock_document",
+    "frappe.desk.query_report.run",
+    "frappe.desk.query_report.export_query",
+    "frappe.desk.query_report.get_script",
+    "frappe.desk.query_report.get_print_format_data",
+    "frappe.desk.query_report.get_data_for_custom_field",
+    "frappe.desk.query_report.save_report",
+    "frappe.desk.reportview.export_query",
+    "frappe.core.doctype.access_log.access_log.make_access_log",
+    "frappe.core.doctype.prepared_report.prepared_report.make_prepared_report",
+    "frappe.core.doctype.prepared_report.prepared_report.stop_prepared_report",
+    "frappe.core.doctype.prepared_report.prepared_report.get_reports_in_queued_state",
+    "frappe.core.doctype.prepared_report.prepared_report.delete_prepared_reports",
+    "frappe.core.doctype.prepared_report.prepared_report.download_attachment",
+    "frappe.core.doctype.prepared_report.prepared_report.enqueue_json_to_csv_conversion",
     "frappe.utils.goal.get_monthly_goal_graph_data",
     "frappe.utils.global_search.search",
     "frappe.utils.nestedset.rebuild_tree_for_doctype",
@@ -1506,6 +1520,9 @@ fn build_json_response(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
         response.del_item("docs")?;
     }
     let kind = response.call_method1("get", ("type",))?;
+    if kind.is_truthy()? && kind.eq("binary")? {
+        return crate::report_export::as_binary(py);
+    }
     if kind.is_truthy()? && kind.extract::<String>().ok().as_deref() != Some("json") {
         return Err(not_built(&format!("responses of type {}", kind.str()?)));
     }

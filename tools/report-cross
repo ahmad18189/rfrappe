@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""tools/report-cross: stock and RFrappe workers on one site and one Redis, for what reports share: export jobs,
+prepared results, the execution time, the Access Log queue, a changed report or permission (BOT-03 batch 5d).
+
+    tools/report-cross --stock-python P --rfrappe-python P --bench DIR [--site m5b.localhost]
+        [--only TEXT ...] [--out DIR] [--stock-both]
+
+The cases are QA's (labels `qa5d X`, tools/report_cross_cases.py), copied verbatim. Their steps and workers are those of
+tools/form-cross, with two more workers: `a` and `b` are one burst of stock's and of RFrappe's own rq worker on `long`,
+and the value is its exit code. `--stock-both` puts stock in RFrappe's place: what stock itself answers.
+
+It commits. Stock seeds the reports before the first case and removes them after the last one; CLEAN_5D runs after every
+case. No worker listens on `default`, whose jobs are the fixture's, and `long` must be empty at the start. At the end the
+site is compared with the start: rows of the tables a case can write, files, keys, jobs. Run it alone on the bench.
+"""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+from importlib.machinery import SourceFileLoader
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.dont_write_bytecode = True
+import report_cross_cases as C  # noqa: E402
+
+form_cross = SourceFileLoader("form_cross", os.path.join(HERE, "form-cross")).load_module()
+
+
+def prelude():
+	"""CROSS_PRE_5D with what QA puts in front of it: 5c's `at5` and `ins`, and `col5d` to the end of `report_rows5d`."""
+
+	def part(name, start, end):
+		with open(os.path.join(HERE, name)) as f:
+			text = f.read()
+		return text[text.index(start) : text.index(end)]
+
+	return "\n".join((
+		"import json",
+		part("desk5c_qa_prelude.py", "def at5(", "def seed_rows("),
+		'PD, OD, PR, SD = "M5 Perm Doc", "M5 Owner Doc", "M5 Perm Ref", "M5 Search Doc"',
+		part("desk5d_qa_prelude.py", "def col5d(", "def seed5d("),
+		C.CROSS_PRE_5D,
+	))
+
+
+STARTED = """
+out(v=[frappe.utils.now(), bool(frappe.db.exists("File", "Home/Exported Reports")),
+    frappe.db.sql("select name from `tabUser Permission` where user=%s", CLERK2, pluck=True)])
+"""
+# What the site has, to compare the end with the start.
+STATE = """
+import os
+tables = ("Report", "Has Role", "Report Filter", "Report Column", "Custom Role", "Prepared Report", "File", "Access Log", "Error Log",
+    "Notification Log", "User Permission", "Comment", "Version", "Deleted Document", "Permission Log", "Activity Log")
+rows = {t: sorted(frappe.db.sql(f"select name from `tab{t}`", pluck=True)) for t in tables}
+folders = {f: sorted(os.listdir(frappe.get_site_path(*f.split("/")))) for f in ("private/files", "public/files")}
+keys = sorted(k.decode() for k in raw.scan_iter(key("*")) if b"Q5D" in k or b"insert_queue_for" in k)
+times = sorted(f.decode() for f in raw.hkeys(key("report_execution_time")))
+notices = [list(r) for r in frappe.db.sql("select name, seen from `tabNotification Settings` order by name")]
+queues = {q: [j.decode() for j in rq.lrange(f"rq:queue:{frappe.get_conf().get('bench_id')}:{q}", 0, -1)] for q in ("default", "short", "long")}
+out(v={"rows": rows, "files": folders, "keys": keys, "times": times, "notices": notices, "queues": queues, "reports": frappe.db.sql("select name, modified from tabReport order by name", as_list=True)})
+"""
+
+# A new Notification Log sets `seen` of its user to 0.
+NOTICES = """
+for user, seen in NOTICES:
+    frappe.db.sql("update `tabNotification Settings` set seen=%s where name=%s", (seen, user))
+frappe.db.commit(); frappe.clear_cache()
+"""
+
+
+def main():
+	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+	ap.add_argument("--stock-python", required=True)
+	ap.add_argument("--rfrappe-python", required=True)
+	ap.add_argument("--bench", required=True)
+	ap.add_argument("--site", default="m5b.localhost")
+	ap.add_argument("--only", action="append", default=[])
+	ap.add_argument("--out")
+	ap.add_argument("--stock-both", action="store_true")
+	args = ap.parse_args()
+	cwd = os.path.join(args.bench, "sites")
+	python = {"s": args.stock_python, "r": args.stock_python if args.stock_both else args.rfrappe_python}
+	form_cross.C = type("Cases", (), {"CROSS_PRE": prelude()})
+
+	def once(code, keep_open=False):
+		worker = form_cross.Worker(python["s"], args.site, cwd)
+		answer = worker.step(code)
+		worker.close()
+		if "error" in answer:
+			sys.exit(f"report-cross: {answer['error']}\n{answer.get('traceback', '')}")
+		return answer["v"]
+
+	def burst(side):
+		"""One burst of the side's own worker, on `long` only."""
+		environment = {**os.environ, "PYTHONHASHSEED": "0"}
+		p = subprocess.run(
+			[python[side], "-m", "frappe.utils.bench_helper", "frappe", "worker", "--queue", "long", "--burst"],
+			cwd=cwd, env=environment, capture_output=True, text=True, timeout=180,
+		)
+		return p.returncode
+
+	# STARTED in the site's own time, which the rows carry: the database's is hours behind it, and would take rows of
+	# before the run. The fixture's own User Permissions stay too.
+	started, folder, kept = once(STARTED)
+	every = 'where user=%s", CLERK2, pluck=True):'
+	if C.CLEAN_5D.count(every) != 1:
+		sys.exit("report-cross: CLEAN_5D has changed")
+	cleaning = C.CLEAN_5D.replace(every, f'where user=%s and name not in %s", (CLERK2, {kept + [""]!r}), pluck=True):')
+	before = once(STATE)
+	if before["queues"]["long"]:
+		sys.exit("report-cross: `long` is not empty")
+	clean = f"STARTED, FOLDER_BEFORE, NOTICES = {started!r}, {folder!r}, {before['notices']!r}\n" + cleaning + NOTICES
+	trail = once(form_cross.TRAIL.replace("BEFORE", "None"))
+	queued = once(form_cross.JOBS.replace("BEFORE", "None"))
+
+	def tidy():
+		once(clean)
+		once(form_cross.JOBS.replace("BEFORE", repr(queued)))
+		once(form_cross.TRAIL.replace("BEFORE", repr(trail)))
+
+	records, failed = [], 0
+	try:
+		once(C.SEED_5D)
+		for label, steps, expected in C.CROSS_5D:
+			if args.only and not any(t in label for t in args.only):
+				continue
+			workers, values, bad, recorded = {}, [], [], []
+			try:
+				for i, (who, code, *option) in enumerate(steps):
+					option = option[0] if option else ""
+					env = dict(x.split("=", 1) for x in option.split()[1:]) if option.startswith("env ") else None
+					if who in ("a", "b"):
+						answer = {"v": burst("s" if who == "a" else "r")}
+					elif who in ("s", "r"):
+						worker = form_cross.Worker(python[who], args.site, cwd, env)
+						answer = worker.step(code, option == "hold")
+						worker.close()
+					else:
+						worker = workers.get(who) or workers.setdefault(who, form_cross.Worker(python[who[0].lower()], args.site, cwd))
+						answer = worker.step(code, option == "hold")
+					value = answer.get("v", answer.get("error"))
+					values.append(value)
+					want = expected[i] if i < len(expected) else "<no expected value>"
+					if "error" in answer:
+						bad.append(f"step {i + 1} ({who}) raised {answer['error']}")
+					elif want == "the same as step 1":
+						bad += [] if value == values[0] else [f"step {i + 1} ({who}): {value!r}, step 1: {values[0]!r}"]
+					elif isinstance(want, str) and want.startswith("RECORD"):
+						recorded.append(f"step {i + 1} ({who}) {value!r}")
+					elif value != want and not recorded_part(value, want, i, who, recorded):
+						bad.append(f"step {i + 1} ({who}): {value!r}, expected {want!r}")
+			finally:
+				for worker in workers.values():
+					worker.close()
+				tidy()
+			failed += bool(bad)
+			records.append({"label": label, "values": values, "failures": bad, "recorded": recorded})
+			print(f"{'FAIL' if bad else 'ok  '} {label}" + (f"   recorded: {'; '.join(recorded)}" if recorded else ""), flush=True)
+			for line in bad:
+				print(f"       {line}", flush=True)
+	finally:
+		once(clean)
+		once(C.LAST_5D)
+		after = once(STATE)
+	left = [f"{k}: {d}" for k in before for d in form_cross_difference(before[k], after[k])]
+	print(f"{len(records) - failed}/{len(records)} cases pass" + (" (stock on both sides)" if args.stock_both else ""))
+	print("the site is as it was" if not left else "LEFT ON THE SITE: " + "; ".join(left)[:3000])
+	if args.out:
+		os.makedirs(args.out, exist_ok=True)
+		with open(os.path.join(args.out, "report-cross.json"), "w") as f:
+			json.dump({"cases": records, "left": left}, f, indent=1)
+	return bool(failed or left)
+
+
+def recorded_part(value, want, i, who, recorded):
+	"""A list with one RECORD entry: the other entries are judged, that one is reported."""
+	if not (isinstance(want, list) and isinstance(value, list) and len(want) == len(value)):
+		return False
+	open_ = [isinstance(w, str) and w.startswith("RECORD") for w in want]
+	if not any(open_) or any(v != w for v, w, o in zip(value, want, open_, strict=True) if not o):
+		return False
+	recorded.append(f"step {i + 1} ({who}) {[v for v, o in zip(value, open_, strict=True) if o]!r}")
+	return True
+
+
+def form_cross_difference(a, b):
+	if isinstance(a, dict):
+		return [f"{k} {d}" for k in a for d in form_cross_difference(a[k], b[k])]
+	return [] if a == b else [f"gone {[x for x in a if x not in b]!r}, new {[x for x in b if x not in a]!r}"]
+
+
+if __name__ == "__main__":
+	sys.exit(main())

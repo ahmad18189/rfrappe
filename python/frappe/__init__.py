@@ -1224,6 +1224,36 @@ def read_only():
 	return innfn
 
 
+def write_only():
+	"""frappe:frappe/__init__.py:542-567: a decorator, which stays in Python (D8)."""
+	import functools
+
+	# if replica connection exists, we have to replace it momentarily with the primary connection
+	def innfn(fn):
+		@functools.wraps(fn)
+		def wrapper_fn(*args, **kwargs):
+			primary_db = getattr(local, "primary_db", None)
+			replica_db = getattr(local, "replica_db", None)
+			in_read_only = getattr(local, "db", None) != primary_db
+
+			# switch to primary connection
+			if in_read_only and primary_db:
+				local.db = local.primary_db
+
+			try:
+				retval = fn(*args, **get_newargs(fn, kwargs))
+			finally:
+				# switch back to replica connection
+				if in_read_only and replica_db:
+					local.db = replica_db
+
+			return retval
+
+		return wrapper_fn
+
+	return innfn
+
+
 def respond_as_web_page(
 	title,
 	html,
@@ -1319,6 +1349,8 @@ def validate_and_sanitize_search_inputs(fn):
 
 # -- frappe:frappe/__init__.py:50-56, 1612, 1631, 1634, 1640
 from frappe.config import get_common_site_config, get_site_config  # noqa: E402, F401
+
+
 def has_website_permission(doc=None, ptype="read", user=None, verbose=False, doctype=None):
 	"""frappe:frappe/__init__.py:670-706."""
 	return _core.frappe_has_website_permission(doc, ptype, user, verbose, doctype)
@@ -1358,6 +1390,7 @@ import frappe.model.naming  # noqa: E402
 import frappe.model.utils  # noqa: E402
 import frappe.model.workflow  # noqa: E402
 import frappe.modules.utils  # noqa: E402
+import frappe.monitor  # noqa: E402
 import frappe.permissions  # noqa: E402
 import frappe.share  # noqa: E402
 import frappe.utils.background_jobs  # noqa: E402
@@ -1372,8 +1405,8 @@ _NOT_BUILT = (
 	"automation_engine",
 	"concurrency_limiter",
 	"defaults",
-	"monitor",
 	"realtime",
+	"sendmail",
 )
 
 

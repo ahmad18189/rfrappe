@@ -555,3 +555,26 @@ value and expiry.
 
 RFrappe's own two keys, `doctype_meta::{doctype}::rfrappe` and `doctype_form_meta::{doctype}::rfrappe`,
 are decision 0007's.
+
+## Amendment, 2026-12-24 (BOT-03 batch 5d: desk reports)
+
+Decision 0009, C, lists the shared keys of this batch with stock's deletions. RFrappe reads and writes them in
+stock's own names and formats:
+
+- `report_execution_time` (hash; the reference report's name to a pickled `float`, no TTL). Written after a Script
+  Report ended without an error (frappe:frappe/core/doctype/report/report.py:227) and read by `run` and `get_script`
+  (frappe:frappe/desk/query_report.py:197, 260). Stock deletes no field of it; only a whole-site clear does.
+  RFrappe: crates/frappe-py/src/report_doc.rs, report.rs.
+- `insert_queue_for_Access Log` (list): `reportview.export_query` pushes the JSON of a row before it reads anything,
+  so a refused export leaves one too (frappe:frappe/desk/reportview.py:545). RFrappe: report_export.rs.
+  Every `insert_queue_for_<DocType>` list is emptied by `frappe.deferred_insert.save_to_db`, which the scheduler of either
+  side runs (frappe:frappe/deferred_insert.py:28-52): it takes rows from the head and puts those to be tried again back
+  there. RFrappe also puts back a row whose insert it has not built, and raises, so that stock's scheduler writes it.
+  Compared by tools/report-cross, "qa5d X11", in both directions.
+- `bootinfo` (hash) and `sidebar_computed_base` (hash, the module's field): deleted when a Report is saved or
+  deleted (report.py:121-130, frappe:frappe/desk/doctype/sidebar/sidebar.py:1557-1574), and neither read nor written.
+
+Document cache reads that RFrappe replaces by one read per request (item 2): `get_cached_value("Report", name,
+"ref_doctype")` in `export_query` (query_report.py:480), so a changed report counts at the next request on both sides
+(tools/report-cross, "qa5d X9"); `get_cached_value("User", user, "email")` of both exports in the background; the User
+and System Settings documents that roles, formats and messages read.

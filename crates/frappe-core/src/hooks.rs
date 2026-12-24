@@ -462,6 +462,9 @@ pub const BUILT_PERMISSION_HANDLERS: &[&str] = &[
     "frappe.core.doctype.comment.comment.get_permission_query_conditions",
     "frappe.core.doctype.comment.comment.has_permission",
     "frappe.core.doctype.file.file.has_permission",
+    // Batch 5d: frappe:frappe/core/doctype/prepared_report/prepared_report.py:362-396.
+    "frappe.core.doctype.prepared_report.prepared_report.get_permission_query_condition",
+    "frappe.core.doctype.prepared_report.prepared_report.has_permission",
 ];
 
 /// `has_permission` doctypes of `frappe:frappe/hooks.py:174-204`.
@@ -717,6 +720,8 @@ pub fn frappe_hooks(version: &str) -> Vec<(String, HookValue)> {
                     .collect(),
             ),
         ),
+        // frappe:frappe/hooks.py:98, read by frappe.utils.file_manager (rust:files, batch 1c).
+        ("write_file_keys".into(), list(&["file_url", "file_name"])),
         // Request and job hooks (frappe:frappe/hooks.py:538-568). `frappe-py` runs each as the
         // check that stock's does nothing (`frappe_core::serve::BUILT_IN_HOOKS`).
         (

@@ -273,8 +273,8 @@ def test_connection_is_not_used_across_fork(ctx):
 
 def test_after_commit_callback_failure_does_not_fail_the_commit(ctx, observer, caplog):
 	"""ARC-05: an after_commit callback that fails does not fail the commit, which has happened,
-	and the next callback still runs (frappe:frappe/database/database.py:1247-1259). Stock logs a
-	deferred Error Log; RFrappe logs on the `frappe` logger and keeps the error."""
+	and the next callback still runs (frappe:frappe/database/database.py:1247-1259). It is put aside as
+	a deferred Error Log, as in stock; this site has no such DocType, so it goes to the `frappe` logger."""
 	ran = []
 
 	def boom():

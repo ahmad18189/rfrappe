@@ -1,0 +1,113 @@
+Batch 5d (desk query reports, BOT-03): what is not built, what differs from stock, what the comparison
+normalises and warms. Compared on pair C only (stock Frappe 16.66.0 on m5a.localhost, RFrappe on m5b.localhost;
+m5c/m5d for the second tenant of p3-serve; bench /benches/m5/b).
+Nothing here is a claim about pairs A, B or D. Decision: docs/decisions/0009-reports.md.
+
+Closed by the merge with batch 1c; the number is kept:
+1. A Script Report whose script is stored in its Report document (frappe:frappe/core/doctype/report/
+   report.py:243-252) runs in frappe.utils.safe_exec.safe_exec: "qa5d RT11", "qa5d RT12", "qa5d RT13", p3 "q5d-run-stored".
+   What a script's namespace lacks is in batch-1c-deviations.txt, 5.
+
+Not built; each raises NotImplementedError naming what is missing:
+2. The scripts of Frappe's own standard reports (frappe/<module>/report/<name>/<name>.js), which RFrappe does not
+   ship: addresses_and_contacts, audit_system_hooks, database_storage_usage_by_tables,
+   permitted_documents_for_user, prepared_report_analytics, todo, user_doctype_permissions, website_analytics.
+   get_script refuses them, because the browser would otherwise show the report without its filters:
+   "b5d get_script". Their Python modules are not shipped either, so running one is refused. Apps' reports,
+   Query Reports, custom reports and Report Builder reports are built.
+3. Exports in the background do not work yet: query_report.export_query and reportview.export_query with
+   `export_in_background`. The job is queued as stock queues it, but RFrappe's worker cannot finish it: it makes the
+   file, then raises NotImplementedError naming frappe.sendmail, which is not built. The File row and the file are
+   taken back, and an Error Log tells why. A stock worker finishes the job. "qa5d X4 the real worker, no outgoing
+   Email Account (stock first)", "b5d X4 the real worker, no outgoing Email Account: a list export (stock first)".
+   The cases that record the mail in place of frappe.sendmail compare all that comes before it: X1, X2, "qa5d BG*",
+   "qa5d RV22".
+4. Writing or deleting the files of a standard report in developer mode (Report.export_doc, create_report_py,
+   delete_report_folder); the hooks of the Module Def controller (a Module Def can be read, not saved);
+   AccessLog.clear_old_logs and the other names of frappe.monitor, frappe.desk.utils and frappe.database.duckdb,
+   from each module's `__getattr__`; reading a DuckDB copy that has a complete sync (decision 0009, D).
+   A Duration cell past 128 bits of seconds (1e300) in an export: the integers of batch 1b end there. Found with random
+   values, no case.
+   frappe.deferred_insert.save_to_db puts rows back into their queue when it meets a DocType whose insert is not built,
+   and raises; stock's scheduler then writes them.
+
+Prepared reports and File insert, built as the second part of this batch, have their own list:
+batch-5d-prepared-deviations.txt.
+
+Differences:
+5. The request's documents (decision 0005, item 2): stock keeps whole documents in Redis, RFrappe keeps them with
+   the request. A run that starts without them reads User, System Settings, Notification Settings or Module Def on
+   one side where the other has a copy. Statements only: "qa5d GR16", "qa5d ST5", "qa5d EX14", "qa5d RV20" and
+   "qa5d PR15", each in its cold run, and in the cold pass "qa5d FD15".
+6. Deleting a Report deletes its child tables in the order of the fields; stock takes the order of a set
+   (frappe:frappe/model/delete_doc.py:291-293). The same statements in another order: "b5d save, disable and
+   delete a report", "b5d keys a saved report drops".
+7. The cold pass only: the first Error Log of the pass makes stock read the DocTypes, hooks and rules it asks for
+   every new document (Flow Trigger, Assignment Rule, User Type, ...) and keep the answers in Redis; RFrappe asks
+   for each with one short statement and keeps none (batch-4a-deviations.txt): "qa5d RT3", and "qa5d RT15", where RFrappe
+   reads the map of Server Scripts that stock has had since RT3.
+8. Statements only: the same short statements around the insert of a Prepared Report or a File ("qa5d PR17", "qa5d BG6",
+   "qa5d RV22"), the check of the document an Error Log refers to ("qa5d PR9", "qa5d PR10"), and the text of the Error
+   Log of a result that cannot be read, without the line "Traceback (most recent call last):" ("qa5d PR2", "qa5d PR9";
+   batch-5d-prepared-deviations.txt, 6 and 8).
+9. A Report that names itself through others (two Custom Reports that point at each other): the same RecursionError,
+   possibly after fewer calls (decision 0009). "qa5d GF5", "qa5d GF6", "qa5d RT16" and "b5d a loop of custom reports"
+   compare the answer, the message log and the state after it, and not the number of statements, which is the depth of
+   Python's stack.
+10. On a site in developer mode stock's Error Log holds the values of the variables beside the traceback
+   (frappe:frappe/utils/error.py:62, frappe:frappe/utils/__init__.py:402-407). RFrappe's holds the traceback alone in
+   every mode. The titles, the last line and the reference are compared.
+11. Over HTTP (tools/p3-serve), a call whose stock answer is a 5xx (batch-5a-deviations.txt, 25):
+   "q5d-run-columns-text", "q5d-run-no-args", "q5d-run-nofile", "q5d-run-filters-junk", "q5d-run-loop",
+   "q5d-export-missing-clerk", "q5d-export-background-word", "q5d-export-idx-junk", "q5d-list-format",
+   "q5d-list-no-format", "q5d-list-report-name", "q5d-list-background-word"; and one whose answer is a page
+   (batch-5a-deviations.txt, 11): "q5d-export-no-columns", "q5d-export-prepared-none".
+
+Behaviour that equals stock's is not listed here.
+
+Changes to QA's cases (internal/qa5d-cases.md), each recorded at its place too:
+12. Every case is copied as it is. The helpers that record a mail (mailed5d, and perform of the cross cases) take
+    frappe.sendmail away again where there was none (3).
+13. Expected status corrected after stock's answer: p3 "q5d-prepared-gone" 403 (QA: 404; stock refuses the DocType first).
+    "q5d-run-loop" runs last, as the list asks.
+14. The labels of twelve cases and one route step are shortened; their code is QA's.
+
+What the comparison normalises (tools/desk5d_corpus.py normalise; tools/p3-serve), nothing else:
+15. As batch 5c, plus: the names in the two IN lists stock builds from a set (query_report.py:955,
+    frappe:frappe/desk/link_title.py:33), sorted; the statements RFrappe's document lifecycle sends around the insert
+    of an Error Log (batch-4a-deviations.txt; the reads of batch-5c-deviations.txt, 8). A report that fails logs an
+    error, so comparing writes only (LIFECYCLE) would leave out the report's own reads in the cases that matter most.
+    `execution_time` is compared by type and sign.
+16. Warmed before each case that is not cold: the metas the cases read (decision 0007, B1), the kept documents, roles,
+    User Permissions and notification settings of the test users (5). The cases marked cold, and their [warm] runs, start
+    without them. Between cases the prelude forgets the request's own copies of the reports.
+17. p3-serve: a CSV is compared by its bytes, an XLSX by its cells, types, number formats and styles.
+    Both come from the Content-Type and name headers as sent. Error Logs by title, reports in
+    `report_execution_time` with the type of the time, the deferred Access Log rows without name and times, and the
+    pushed jobs, which are taken off the queue and not run.
+
+Not compared:
+18. Printing. No path of this batch prints; get_print_format_data gives the print format as text.
+19. Mail. `frappe.sendmail` was recorded, not sent.
+20. A real replica: "b5d run on a replica" uses a second connection to the same server.
+21. A DuckDB file, and the sync itself.
+
+Found by the reviews of the merged tree (2026-12-24):
+22. Closed: frappe.permissions.get_doc_permissions names no right, and the handlers of ToDo
+   (frappe:frappe/desk/doctype/todo/todo.py:164-172) and Comment (frappe:frappe/core/doctype/comment/comment.py:134-136)
+   took that for "read". "b5d permissions of a document, no right named" and "b5d docinfo: permissions, no right named": the same
+   values; the statements differ by 5 (the User document) and by batch-5c-deviations.txt, 6.
+23. Not built, NotImplementedError: File's permission_query_conditions (frappe:frappe/core/doctype/file/file.py:1169), so a File
+   column in a report and get_data_for_custom_field("File", ...) are refused; the standard report "ToDo" is one of 2.
+24. With an empty DocType frappe.desk.form.linked_with.get and get_linked_doctypes answer {}; stock raises an error (TypeError in
+   get_linked_doctypes).
+The security check, made on the tree before 22, compared answers user by user: 6,997 reports, 6,884 the same; 5,721 answers for files,
+5,583 the same; 4,048 requests by document and user, 3,771 with the same status; 9,860 unusual values, 9,846 with the same status; 434
+stored reports, 432 with the same status. No answer of RFrappe gave more than stock's, but for the five of 24 and what
+batch-1c-deviations.txt lists already: doc_events hooks (20; 394 times) and surplus arguments (19; 310 times).
+
+Beside the cases, the pure helpers were called with random input on both sides, as m5-clerk, and every answer, error and
+changed argument compared by its text (59,534 calls: get_columns_dict, get_linked_doctypes, has_match,
+get_filtered_data, normalize_result, add_total_row, format_fields, build_xlsx_data, format_filter_value,
+translate_report_data, get_csv_bytes; parse_field, get_field_info, _reorder_by_visible_names, append_totals_row and
+handle_duration_fieldtype_values of reportview). The same but for 5 rows with the Duration of 4. The script is not kept.

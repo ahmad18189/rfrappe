@@ -2,14 +2,13 @@
 //! frappe:frappe/utils/file_manager.py, frappe:frappe/core/doctype/file/file.py:801-840, 1017-1018,
 //! 1129-1166, frappe:frappe/core/doctype/file/utils.py:477-498).
 //!
-//! Saving and deleting a File need its controller, which is not built: `save_file` stops, visibly,
-//! before it writes anything, and `remove_file` stops at the controller's `on_trash`.
+//! `save_file`, and what inserting and deleting a File need, are in `rust:file_doc` (batch 5d).
 
 use crate::desk_assign::{db, mattr, none, o, session_user, throw, tr};
 use crate::imports::Modules;
 use crate::links::{eq, qdts};
 use crate::qb::RunQuery;
-use crate::utils::{builtin, cint_impl, cstr_obj, frappe, kw, not_built, pystr, s, R};
+use crate::utils::{builtin, cint_impl, cstr_obj, frappe, kw, pystr, s, R};
 use pyo3::exceptions::{PyImportError, PyUnicodeDecodeError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyBytes, PyDict, PyList, PyString, PyTuple};
@@ -329,37 +328,6 @@ fn file_save_file_on_filesystem<'py>(
     out.set_item("file_name", name)?;
     out.set_item("file_url", format!("{folder}{}", pystr(&fname)?))?;
     Ok(out.into_any())
-}
-
-/// `save_file` (:147-188) as far as the checks go. The rest needs the File controller, so nothing is
-/// written here.
-#[pyfunction]
-fn file_save_file<'py>(
-    py: Python<'py>,
-    fname: Bound<'py, PyAny>,
-    mut content: Bound<'py, PyAny>,
-    decode: Bound<'py, PyAny>,
-    is_private: Bound<'py, PyAny>,
-) -> R<'py> {
-    if decode.is_truthy()? {
-        content = decode_content(content, fm(py, "safe_b64decode")?)?;
-    }
-    fm(py, "check_max_file_size")?.call1((&content,))?;
-    let content_hash = fm(py, "get_content_hash")?.call1((&content,))?;
-    mattr(py, "mimetypes", "guess_type")?.call1((&fname,))?;
-    let hash = pystr(&content_hash)?;
-    let suffix = hash.get(hash.len().saturating_sub(6)..).unwrap_or("");
-    fm(py, "get_file_name")?.call1((&fname, suffix))?;
-    fm(py, "get_file_data_from_hash")?.call(
-        (content_hash,),
-        Some(&kw(py, &[("is_private", is_private)])?),
-    )?;
-    Err(not_built(
-        "frappe.utils.file_manager.save_file: inserting a File needs its controller (before_insert, \
-         autoname, validate, after_insert of frappe:frappe/core/doctype/file/file.py), so nothing was \
-         written",
-        "frappe:frappe/utils/file_manager.py:160-186",
-    ))
 }
 
 fn remove_all_files(
@@ -802,7 +770,6 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(file_get_file_data_from_hash, m)?)?;
     m.add_function(wrap_pyfunction!(file_write_file, m)?)?;
     m.add_function(wrap_pyfunction!(file_save_file_on_filesystem, m)?)?;
-    m.add_function(wrap_pyfunction!(file_save_file, m)?)?;
     m.add_function(wrap_pyfunction!(file_remove_all, m)?)?;
     m.add_function(wrap_pyfunction!(file_remove_file, m)?)?;
     m.add_function(wrap_pyfunction!(file_delete_file_data_content, m)?)?;

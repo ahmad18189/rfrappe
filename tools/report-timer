@@ -1,0 +1,230 @@
+#!/usr/bin/env python3
+"""tools/report-timer: the 15 second timer of a slow Script Report over HTTP (decision 0009, A; BOT-03 batch 5d).
+
+    tools/report-timer --stock-python P --rfrappe-python P --bench DIR [--out DIR]
+
+Stock (m5a, m5c) and RFrappe (m5b, m5d) each serve two sites from one gunicorn gthread worker with three threads. Each
+step gives, per site: the status and rows, `prepared_report` on another connection while the report runs and after it,
+who changed the row, and what is left when it is over: threads of the worker and connections of the two sites, against
+the count before the step. Both sides must give the same, and nothing may be left.
+
+The report is seeded by SQL before the servers start and removed at the end, with the Error Logs of the run.
+"""
+
+import argparse
+import http.client
+import json
+import os
+import signal
+import subprocess
+import sys
+import threading
+import time
+from importlib.machinery import SourceFileLoader
+from urllib.parse import quote
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.dont_write_bytecode = True
+p3 = SourceFileLoader("p3_serve", os.path.join(HERE, "p3-serve")).load_module()
+
+REPORT = "B5D Timer"
+PORTS = {"stock": 8151, "rfrappe": 8152}
+
+
+class Side:
+	def __init__(self, side, python, bench, env, auths, log):
+		self.side, self.auths = side, auths
+		self.sites = {t: p3.SIDES[side][t] for t in "XY"}
+		self.dbs = {t: p3.site_db(bench, s) for t, s in self.sites.items()}
+		self.cur = p3.root_connection().cursor()
+		self.log = open(log, "w")
+		self.seed()
+		self.errors = {t: self.error_logs(t) for t in "XY"}
+		gunicorn = os.path.join(os.path.dirname(python), "gunicorn")
+		self.proc = subprocess.Popen(
+			[gunicorn, "-b", f"127.0.0.1:{PORTS[side]}", "-w", "1", "-k", "gthread", "--threads", "3", "-t", "120", "frappe.app:application", "--preload"],
+			cwd=os.path.join(bench, "sites"), env=env, stdout=self.log, stderr=subprocess.STDOUT,
+		)
+		deadline = time.monotonic() + 30
+		while self.worker() is None or not self.alive():
+			if time.monotonic() > deadline:
+				sys.exit(f"report-timer: {side}'s server did not start; see {log}")
+			time.sleep(0.2)
+		# all three threads of the worker, warm for both sites, one of each at a time
+		for _ in range(2):
+			for t in "XY":
+				for thread in self.together([(t, {"sleep": 0.3, "say": "warm"})] * 3)[1]:
+					thread.join()
+		time.sleep(1)
+
+	def seed(self):
+		for t in "XY":
+			self.unseed(t)
+			row = {
+				"name": REPORT, "report_name": REPORT, "creation": "2026-01-02 00:00:00", "modified": "2026-01-02 00:00:00", "owner": "Administrator",
+				"modified_by": "Administrator", "docstatus": 0, "idx": 0, "ref_doctype": "M5 Perm Doc", "module": "QA M5", "is_standard": "Yes",
+				"report_type": "Script Report",
+			}
+			self.cur.execute(f"insert into `{self.dbs[t]}`.tabReport ({', '.join(f'`{c}`' for c in row)}) values ({', '.join(['%s'] * len(row))})", tuple(row.values()))
+
+	def unseed(self, t):
+		self.cur.execute(f"delete from `{self.dbs[t]}`.tabReport where name=%s", (REPORT,))
+
+	def error_logs(self, t):
+		self.cur.execute(f"select name from `{self.dbs[t]}`.`tabError Log`")
+		return {r[0] for r in self.cur.fetchall()}
+
+	def worker(self):
+		kids = p3.workers_of(self.proc.pid)
+		return next(iter(kids)) if len(kids) == 1 else None
+
+	def alive(self):
+		try:
+			return self.call("X", {"say": "up"})[0] == 200
+		except OSError:
+			return False
+
+	def call(self, tenant, filters, leave=None):
+		"""[status, the rows or the error's name]. `leave`: the client goes away after so many seconds."""
+		path = f"/api/method/frappe.desk.query_report.run?report_name={REPORT}&ignore_prepared_report=true&filters={json.dumps(filters)}"
+		c = http.client.HTTPConnection("127.0.0.1", PORTS[self.side], timeout=leave or 60)
+		try:
+			c.request("GET", quote(path, safe="/?=&"), headers={"Host": self.sites[tenant], "Accept": "application/json", "Authorization": f"token {self.auths[self.sites[tenant]]['Administrator']}"})
+			r = c.getresponse()
+			text = r.read().decode()
+			try:
+				body = json.loads(text)
+			except ValueError:
+				return [r.status, "not JSON"]
+			return [r.status, [x["name"] for x in body["message"]["result"] if isinstance(x, dict)] if r.status == 200 else body.get("exc_type")]
+		except TimeoutError:
+			return ["the client left"]
+		except (ConnectionResetError, http.client.RemoteDisconnected):
+			return ["no answer"]
+		finally:
+			c.close()
+
+	def together(self, calls):
+		out = [None] * len(calls)
+
+		def one(i, args):
+			out[i] = self.call(*args)
+
+		threads = [threading.Thread(target=one, args=(i, c)) for i, c in enumerate(calls)]
+		for t in threads:
+			t.start()
+		return out, threads
+
+	def flags(self):
+		"""Per site: prepared_report, who changed the row, whether `modified` moved."""
+		out = {}
+		for t in "XY":
+			self.cur.execute(f"select prepared_report, modified_by, modified > '2026-01-02' from `{self.dbs[t]}`.tabReport where name=%s", (REPORT,))
+			out[t] = list(self.cur.fetchone())
+		return out
+
+	def held(self):
+		"""[threads of the worker, connections of the two sites]"""
+		pid = self.worker()
+		users = [self.dbs[t] for t in "XY"]
+		self.cur.execute("select count(*) from information_schema.processlist where db in (%s, %s) and user <> 'root'", users)
+		return [len(os.listdir(f"/proc/{pid}/task")) if pid else None, self.cur.fetchone()[0]]
+
+	def step(self, label, calls, look=(), kill=None, over=1.0, prepared=0, off=0):
+		"""The calls at once; at each time of `look` the flags and what is held; then what the end leaves."""
+		before, start = self.held(), time.monotonic()
+		for t in "XY":
+			self.cur.execute(f"update `{self.dbs[t]}`.tabReport set prepared_report=%s, disable_prepared_report_automation=%s, modified='2026-01-02', modified_by='Guest' where name=%s", (prepared, off, REPORT))
+		out, threads = self.together(calls)
+		seen = []
+		for at in look:
+			time.sleep(max(0, start + at - time.monotonic()))
+			held = self.held()
+			seen.append({"at": at, "flags": self.flags(), "running": sum(t.is_alive() for t in threads), "connections more": held[1] - before[1]})
+		if kill:
+			time.sleep(max(0, start + kill - time.monotonic()))
+			old = self.worker()
+			os.kill(old, signal.SIGKILL)
+		for t in threads:
+			t.join()
+		deadline = time.monotonic() + 10
+		time.sleep(max(0, start + over - time.monotonic()))
+		if kill:
+			while self.worker() in (None, old) and time.monotonic() < deadline:
+				time.sleep(0.1)
+			after = [before[0], self.held()[1]]
+		else:
+			while (after := self.held()) != before and time.monotonic() < deadline:
+				time.sleep(0.1)
+		return {"step": label, "answers": out, "seen": seen, "flags after": self.flags(), "left": {"threads": after[0] - before[0], "connections": after[1] - before[1]}}
+
+	def run(self):
+		say = lambda t, s, **k: {"sleep": s, "say": t, **k}  # noqa: E731
+		steps = [
+			self.step("quick", [("X", say("x", 0)), ("Y", say("y", 0))]),
+			self.step("two slow reports of two sites in one worker", [("X", say("x", 17.5)), ("Y", say("y", 17.5))], look=(14, 16.5)),
+			self.step("one slow, the other site quick", [("X", say("x", 17)), ("Y", say("y", 1))], look=(16.3,)),
+			self.step("raises before the timer, raises after it", [("X", say("x", 1, fail=1)), ("Y", say("y", 17, fail=1))], look=(3, 16.3)),
+			self.step("the clients leave", [("X", say("x", 17), 2), ("Y", say("y", 5), 2)], look=(16.3,), over=18),
+			self.step("automation off", [("X", say("x", 16.5))], look=(16,), off=1),
+			self.step("already prepared", [("Y", say("y", 16.5))], look=(16,), prepared=1),
+			self.step("the worker is killed at 16 s", [("X", say("x", 30))], look=(15.7,), kill=16),
+		]
+		return steps
+
+	def stop(self):
+		self.proc.send_signal(signal.SIGTERM)
+		self.proc.wait(60)
+		self.log.close()
+		for t in "XY":
+			for name in self.error_logs(t) - self.errors[t]:
+				self.cur.execute(f"delete from `{self.dbs[t]}`.`tabError Log` where name=%s", (name,))
+			self.unseed(t)
+
+
+def main():
+	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+	ap.add_argument("--stock-python", required=True)
+	ap.add_argument("--rfrappe-python", required=True)
+	ap.add_argument("--bench", required=True)
+	ap.add_argument("--out", default="/tmp/report-timer")
+	args = ap.parse_args()
+	os.makedirs(args.out, exist_ok=True)
+	with open(p3.KEYS) as f:
+		auths = json.load(f)
+	base = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "VIRTUAL_ENV", "DEV_SERVER", "RFRAPPE_TRACE")}
+	envs = {"stock": base, "rfrappe": base | {"PYTHONPATH": os.path.join(args.bench, "apps", "qa_m5")}}
+	pythons = {"stock": args.stock_python, "rfrappe": args.rfrappe_python}
+	results = {}
+
+	def one(side):
+		s = Side(side, pythons[side], args.bench, envs[side], auths, os.path.join(args.out, f"gunicorn-{side}.log"))
+		try:
+			results[side] = s.run()
+		finally:
+			s.stop()
+
+	threads = [threading.Thread(target=one, args=(side,)) for side in PORTS]
+	for t in threads:
+		t.start()
+	for t in threads:
+		t.join()
+	with open(os.path.join(args.out, "report-timer.json"), "w") as f:
+		json.dump(results, f, indent=1)
+	if len(results) != 2:
+		sys.exit("report-timer: a side did not finish")
+	failed = 0
+	for s, r in zip(results["stock"], results["rfrappe"], strict=True):
+		bad = p3.differences(s, r)
+		bad += [f"{side}: left {x['left']}" for side, x in (("rfrappe", r),) if any(x["left"].values())]
+		failed += bool(bad)
+		print(f"{'FAIL' if bad else 'ok  '} {s['step']}: {json.dumps({k: v for k, v in r.items() if k != 'step'})}")
+		for line in bad:
+			print(f"       {line}")
+	print(f"{len(results['stock']) - failed}/{len(results['stock'])} steps the same, and nothing left")
+	return bool(failed)
+
+
+if __name__ == "__main__":
+	sys.exit(main())

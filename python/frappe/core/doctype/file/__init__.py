@@ -1,2 +1,4 @@
-"""frappe:frappe/core/doctype/file: only `utils.extract_images_from_html` is built (BOT-03 batch 5b);
-the File controller is not."""
+"""frappe:frappe/core/doctype/file/__init__.py: the names of its two modules."""
+
+from .exceptions import *  # noqa: F403
+from .utils import *  # noqa: F403

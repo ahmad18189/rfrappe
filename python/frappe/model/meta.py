@@ -120,7 +120,9 @@ class Meta:
 		"""frappe:frappe/model/meta.py:301-309."""
 		if df := self.get_field(fieldname):
 			return df.get("label")
-		return DEFAULT_FIELD_LABELS.get(fieldname, "No Label")
+		if fieldname in DEFAULT_FIELD_LABELS:
+			return frappe._(DEFAULT_FIELD_LABELS[fieldname])  # stock's are lazily translated
+		return "No Label"
 
 	def get_table_fields(self, include_computed=False):
 		"""frappe:frappe/model/meta.py:244-245, 519-530: in the order before `sort_fields`."""

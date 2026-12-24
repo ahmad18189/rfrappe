@@ -1,10 +1,12 @@
 """`frappe.utils.file_manager` (frappe:frappe/utils/file_manager.py), in Rust (`rust:files`, BOT-03
 batch 1c).
 
-Reading is complete. `save_file` makes every check and stops before it writes, and `remove_file` stops
-where the File is deleted: both need the File controller, which is not built. The old upload functions
-and `add_attachments` insert a File too and are not built.
+Reading, `save_file` and `remove_file` are complete, except for the contents the File controller refuses
+(frappe.core.doctype.file.file). The old upload functions and `add_attachments` are not built.
 """
+
+import copy  # noqa: F401
+import mimetypes  # noqa: F401
 
 import frappe
 from frappe import _core
@@ -26,8 +28,8 @@ def get_file_url(file_data_name):
 
 
 def save_file(fname, content, dt, dn, folder=None, decode=False, is_private=0, df=None):
-	"""file_manager.py:147-188, up to the first write."""
-	return _core.file_save_file(fname, content, decode, is_private)
+	"""file_manager.py:147-188 (`rust:file_doc`)."""
+	return _core.file_manager_save_file(fname, content, dt, dn, folder, decode, is_private, df)
 
 
 def get_file_data_from_hash(content_hash, is_private=0):

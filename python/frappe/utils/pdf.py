@@ -200,6 +200,12 @@ def get_wkhtmltopdf_version():
 	return _core.pdf_get_wkhtmltopdf_version()
 
 
+def pdf_contains_js(file_content: bytes):
+	"""frappe:frappe/utils/pdf.py:527-582: whether a PDF holds a script; False for one that cannot be
+	decrypted."""
+	return _core.pdf_contains_js(file_content)
+
+
 def get_host_url():
 	"""frappe:frappe/utils/pdf.py:585-589."""
 	return _core.pdf_get_host_url()

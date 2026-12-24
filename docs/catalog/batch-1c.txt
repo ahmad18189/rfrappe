@@ -37,9 +37,10 @@ frappe.utils.oauth.get_oauth_keys | utils/oauth.py:83 | python/frappe/utils/oaut
 frappe.utils.oauth.get_oauth2_authorize_url | oauth.py:121 | oauth.rs (rauth builds the URL) | w1c "qa1c oauth *"
 frappe.utils.file_manager.get_file | utils/file_manager.py:333 | python/frappe/utils/file_manager.py -> crates/frappe-py/src/files.rs | utils1c and w1c "qa1c file get: *", "qa1c sec file names on read", "qa1c sec file link out of the folder on read"
 
-Not finished, 5, all in the 805. The walk resolves the first four; none is counted:
-frappe.utils.file_manager.save_file | file_manager.py:147 | files.rs | NOT VERIFIED: the checks before the first write are the same (w1c "qa1c file save: decode, not base64", "qa1c file save: too big"); the rest waits for the File document (deviation 1; files)
-frappe.utils.file_manager.remove_file | file_manager.py:271 | files.rs | NOT VERIFIED: as save_file (w1c "qa1c file remove: unknown id" is the same)
+Not finished in this batch, 5, all in the 805. The walk resolves the first four. Batch 5d built the File document that the first two
+waited for: they are counted since then (batch-5d.txt), the other three are not:
+frappe.utils.file_manager.save_file | file_manager.py:147 | files.rs, file_doc.rs file_manager_save_file | w1c and files "qa1c file save*", "qa1c sec file *", since batch 5d (deviation 1)
+frappe.utils.file_manager.remove_file | file_manager.py:271 | files.rs | w1c and files "qa1c file remove*", since batch 5d (deviation 1)
 frappe.utils.pdf.get_pdf | utils/pdf.py:110 | python/frappe/utils/pdf.py -> crates/frappe-py/src/pdf.rs (pdfkit, bs4, cssutils, pypdf) | compared up to the call of the program and from its answer on, with a stand-in program: "qa1c pdf *", "qa1c sec pdf *", "b1c pdf*" (deviation 2)
 frappe.utils.print_format.download_pdf | utils/print_format.py:404 | python/frappe/utils/print_format.py | its arguments and the right to print: p3 "q1c-pdf-*"; making the page needs frappe.get_print (deviation 3)
 frappe.utils.get_html_for_route | utils/__init__.py:1060 | raises NotImplementedError | the website's router (deviation 4); the walk does not resolve it
@@ -67,7 +68,10 @@ against deep values (crates/frappe-py/src/recursion.rs, tools/recursion-check). 
 (python/pyproject.toml): Jinja2, RestrictedPython, pdfkit, pypdf, cssutils, beautifulsoup4, html5lib, rauth, filetype,
 more-itertools. Shared Redis keys: decision 0005; nothing new.
 
-The cases that differ, and why (in the run on the merged tree, below):
+The cases that differ, and why (in the run on the merged tree, below). Since batch 5d (evidence/bot03-5d) w1c is 452 of 478 the same and
+files 66 of 72: of what is listed under w1c, the 36 cases that wait for the File document and those that wait for Document.db_set
+ran; three of the 36 differ in statements only (batch-5d-prepared-deviations.txt, 6), and "qa1c write refused: document helpers"
+still stops at Document.update_modified.
 
 utils1c, reading; 30 of 271 cases differ in the cold pass and 33 in the warm one; the same ones unless it says otherwise
 - the values are the same, the statements are not (deviation 11):

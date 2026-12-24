@@ -1,0 +1,177 @@
+BOT-03 batch 5d, merged onto batches 5c, 1b and 1c.
+Tree c369e110d5ecf93ee01f341178c141365652d0df, 2026-12-24, counted run, 15:47 to 15:58 UTC; x86-64 under WSL2, debug build.
+Ran on Bench 2. The run was split: Bench 1 docs, form-cross; Bench 2 db, m5-lifecycle, meta-invalidation, query-diff, utils-diff, walk; Bench 5 cache-0005, cross1b, cross1b-control, desk5d, desk5d_prepared; Bench 6 desk5c, docs4b; Bench 7 p3-serve, p3-serve-release, utils1b, utils1c, utils1c_files, utils1c_writes; Bench 8 deep-values, deep-values-release, desk5a, desk5b; Bench 9 prepared-cross, report-cross-both, report-cross-rf, report-timer.
+
+stock:   /benches/upd/b/apps/frappe/frappe/__init__.py
+rfrappe: /benches/m3/snap/src/python/frappe/__init__.py
+
+imports
+  144 names checked, 144 resolve with stock's identity; 1 deferred
+  frappe.utils.get_html_for_route: deferred, renders a website route through frappe.website.serve (frappe:frappe/utils/__init__.py:1060)
+
+name                                      calls   same differ  NIE
+DateTimeLikeObject                            1      1      0    0
+add_days                                     12     12      0    0
+add_months                                   11     11      0    0
+add_to_date                                 104    104      0    0
+add_years                                     9      9      0    0
+site_cache                                    3      3      0    0
+cast                                        204    204      0    0
+ceil                                         14     14      0    0
+comma_and                                    59     59      0    0
+comma_or                                     52     52      0    0
+comma_sep                                    36     36      0    0
+convert_utc_to_system_timezone               24     24      0    0
+create_batch                                 11     11      0    0
+UnicodeWriter                                 2      2      0    0
+build_csv_response                            2      2      0    0
+read_csv_content                             18     18      0    0
+cint                                         33     33      0    0
+date_diff                                    11     11      0    0
+escape_html                                  10     10      0    0
+flt                                         252    252      0    0
+fmt_money                                   792    792      0    0
+format_date                                 133    133      0    0
+format_datetime                              96     96      0    0
+format_time                                 105    105      0    0
+formatdate                                  145    145      0    0
+get_date_str                                  7      7      0    0
+get_datetime                                 84     84      0    0
+get_first_day                                23     23      0    0
+get_last_day                                 10     10      0    0
+get_link_to_form                             55     55      0    0
+get_system_timezone                           4      4      0    0
+get_timespan_date_range                     176    176      0    0
+get_url                                      30     30      0    0
+get_url_to_list                              14     14      0    0
+getdate                                     203    203      0    0
+guess_date_format                            23     23      0    0
+now                                           4      4      0    0
+now_datetime                                  4      4      0    0
+nowdate                                       4      4      0    0
+nowtime                                       4      4      0    0
+sha256_hash                                   9      9      0    0
+today                                         4      4      0    0
+get_from_date_from_timespan                  52     52      0    0
+get_period                                   52     52      0    0
+get_period_ending                            13     13      0    0
+parse_date                                   70     70      0    0
+days_diff                                     5      5      0    0
+deprecated                                    1      1      0    0
+filter_strip_join                             7      7      0    0
+floor                                        15     15      0    0
+format_duration                              19     19      0    0
+format_value                                276    276      0    0
+get_build_version                             1      1      0    0
+get_datetime_str                              7      7      0    0
+get_files_path                                9      9      0    0
+get_filtered_list_link                       16     16      0    0
+get_first_day_of_week                        50     50      0    0
+get_formatted_email                           9      9      0    0
+get_fullname                                  8      8      0    0
+get_host_name_from_request                    3      3      0    0
+get_link_to_report                           26     26      0    0
+get_number_format_info                       12     12      0    0
+get_quarter_ending                           36     36      0    0
+get_quarter_start                            36     36      0    0
+get_request_session                           3      3      0    0
+get_string_between                            9      9      0    0
+get_table_name                                8      8      0    0
+get_time                                     20     20      0    0
+get_timestamp                                28     28      0    0
+get_weekday                                  32     32      0    0
+get_weekdays                                  1      1      0    0
+get_year_ending                              40     40      0    0
+get_year_start                                7      7      0    0
+global_date_format                           39     39      0    0
+has_common                                    9      9      0    0
+clean_html                                    9      9      0    0
+get_icon_html                                12     12      0    0
+sanitize_html                                22     22      0    0
+in_words                                     75     75      0    0
+is_last_day_of_the_month                      9      9      0    0
+make_filter_tuple                             8      8      0    0
+md_to_html                                   12     12      0    0
+money_in_words                              327    327      0    0
+month_diff                                    9      9      0    0
+new_line_sep                                 32     32      0    0
+NUMBER_FORMAT_MAP                             1      1      0    0
+NumberFormat.from_string                      3      3      0    0
+parse_addr                                   12     12      0    0
+parse_json                                   20     20      0    0
+pretty_date                                  91     91      0    0
+random_string                                 9      9      0    0
+round_based_on_smallest_currency_fraction     39     39      0    0
+rounded                                     120    120      0    0
+safe_div                                     36     36      0    0
+safe_json_loads                              14     14      0    0
+sbool                                        19     19      0    0
+set_request                                   4      4      0    0
+split_emails                                 12     12      0    0
+strip                                        15     15      0    0
+strip_html                                   13     13      0    0
+strip_html_tags                               8      8      0    0
+time_diff                                     8      8      0    0
+time_diff_in_hours                            9      9      0    0
+time_diff_in_seconds                          7      7      0    0
+to_timedelta                                 15     15      0    0
+unique                                        8      8      0    0
+validate_email_address                       33     33      0    0
+validate_phone_number                        16     16      0    0
+cstr                                         12     12      0    0
+bold                                          5      5      0    0
+as_unicode                                    4      4      0    0
+_                                            49     49      0    0
+cast_fieldtype                                8      8      0    0
+markdown                                     14     14      0    0
+is_html                                       8      8      0    0
+has_html_tags                                 7      7      0    0
+encode                                        6      6      0    0
+format_timedelta                              9      9      0    0
+get_currency_precision                        2      2      0    0
+unescape_html                                 3      3      0    0
+handle_html                                  11     11      0    0
+get_sanitized_sheet_name                      4      4      0    0
+html2text                                     5      5      0    0
+
+context                                   calls   same differ  NIE
+site                                       1536   1536      0    0
+dmy-ist                                     310    310      0    0
+mdy-ny                                      310    310      0    0
+dot-utc                                     310    310      0    0
+rounding-commercial                         290    290      0    0
+rounding-bankers                            290    290      0    0
+rounding-legacy                               6      6      0    0
+nf-dot                                      167    167      0    0
+nf-indian                                   167    167      0    0
+currency-precision-3                        120    120      0    0
+hide-symbol                                 119    119      0    0
+lang-de                                     326    326      0    0
+lang-ar                                     326    326      0    0
+lang-fr                                     326    326      0    0
+lang-none                                     3      3      0    0
+language-record                             118    118      0    0
+non-admin                                   109    109      0    0
+request                                      57     57      0    0
+
+statements per warm call (after a warm-up call), summed over the corpus
+name                                      calls  stock rfrappe
+fmt_money                                   792      1       1
+format_date                                 133      1       1
+get_formatted_email                           9      2       2
+(all others)                               3945      0       0
+
+statements of a first call in a fresh request (reported, not compared)
+call                                                          stock rfrappe
+fmt_money(1234.5, None, 'USD')                                    2       3
+money_in_words(1234.56, 'USD')                                    2       3
+format_date('2024-03-01')                                         0       1
+getdate()                                                         0       2
+flt(2.5, 0)                                                       0       2
+get_url()                                                         0       0
+comma_and(['a', 'b'])                                             0       0
+_('Cancel')                                                       0       0
+get_first_day_of_week('2024-03-01')                               0       1
+
+total: 123 functions, 4890 calls, 4890 same, 0 differ, 0 NotImplementedError; 0 import failures
+utils-diff: exit 0

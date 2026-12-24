@@ -354,6 +354,8 @@ def stand_ins():
 def has(obj, name):
 	if isinstance(obj, MetaRow):
 		return name in obj or (hasattr(dict, name) and name not in DICT_ONLY)
+	if hasattr(type(obj), name):
+		return True  # without asking a cached property, which may read a DocType the probe site has not
 	try:
 		return hasattr(obj, name)
 	except NotImplementedError:

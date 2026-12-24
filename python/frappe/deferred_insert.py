@@ -1,9 +1,9 @@
 """frappe:frappe/deferred_insert.py: rows a read-only request puts aside in Redis, for the scheduled
-`save_to_db` to insert. The queue's key and text are stock's, so stock's scheduler empties it;
-`save_to_db` itself is not built (BOT-03 batch 5c)."""
+`save_to_db` to insert. The queue's key and text are stock's, so either side's scheduler empties it."""
 
 import frappe
 from frappe import _core
+from frappe.utils import cstr
 
 queue_prefix = "insert_queue_for_"
 
@@ -11,6 +11,11 @@ queue_prefix = "insert_queue_for_"
 def deferred_insert(doctype: str, records):
 	"""deferred_insert.py:15-25."""
 	return _core.deferred_insert(doctype, records)
+
+
+def save_to_db():
+	"""deferred_insert.py:28-52."""
+	return _core.deferred_insert_save_to_db()
 
 
 def insert_record(record, doctype: str):
@@ -26,6 +31,16 @@ def insert_record(record, doctype: str):
 	except Exception as e:
 		frappe.logger().error(f"Error while inserting deferred {doctype} record: {e}")
 		return False
+
+
+def get_key_name(key: str) -> str:
+	"""deferred_insert.py:69-70."""
+	return cstr(key).split("|")[1]
+
+
+def get_doctype_name(key: str) -> str:
+	"""deferred_insert.py:73-74."""
+	return cstr(key).split(queue_prefix)[1]
 
 
 def __getattr__(name):

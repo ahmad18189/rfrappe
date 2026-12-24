@@ -17,6 +17,7 @@ import frappe
 from frappe import _core
 from frappe.database.utils import commit_after_response  # noqa: F401 (called by name from Rust)
 from frappe.model.docstatus import DocStatus
+from frappe.utils.data import get_absolute_url
 
 TABLE_DOCTYPES_FOR_CHILD_TABLES = MappingProxyType({})
 DOCUMENT_LOCK_EXPIRY = 3 * 60 * 60  # document.py:263-264
@@ -260,6 +261,10 @@ class Document:
 	def reload(self):
 		return self.load_from_db()
 
+	def get_url(self):
+		"""Return Desk URL for this document (document.py:2069-2071)."""
+		return get_absolute_url(self.doctype, self.name)
+
 	@frappe.whitelist()
 	def add_comment(
 		self,
@@ -306,6 +311,10 @@ class Document:
 	def get_db_value(self, key):
 		"""document.py:2425-2426."""
 		return frappe.db.get_value(self.doctype, self.name, key)
+
+	def db_set(self, fieldname, value=None, update_modified=True, notify=False, commit=False):
+		"""document.py:1846-1905 (`rust:doc_db_set`)."""
+		_core.document_db_set(self, fieldname, value, update_modified, notify, commit)
 
 	def get_doc_before_save(self):
 		return getattr(self, "_doc_before_save", None)
@@ -414,6 +423,13 @@ class Document:
 	@cached_property
 	def meta(self):
 		return frappe.get_meta(self.doctype)
+
+	@cached_property
+	def permitted_fieldnames(self):
+		"""document.py:2353-2355: the session user's, at the first use."""
+		from frappe.model import get_permitted_fields
+
+		return set(get_permitted_fields(doctype=self.doctype, parenttype=getattr(self, "parenttype", None)))
 
 	@cached_property
 	def _weakref(self):
@@ -864,14 +880,12 @@ _NOT_BUILT = {
 	"add_tag": 2300,
 	"copy_attachments_from_amended_from": 868,
 	"db_get": 1907,
-	"db_set": 1846,
 	"db_update_all": 2973,
 	"get_assigned_users": 2286,
 	"get_document_share_key": 2156,
 	"get_field_name_by_key_name": 2999,
 	"get_liked_by": 2180,
 	"get_tags": 2312,
-	"get_url": 2069,
 	"get_valid_columns": 2726,
 	"is_child_table_same": 1185,
 	"is_whitelisted": 1996,

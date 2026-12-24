@@ -1,8 +1,8 @@
 """The cases of batch 1c that save or remove a File: `tools/db-diff --corpus utils1c_files_corpus`.
 
-They are part of utils1c_writes_corpus and unchanged. In batch 1c they stop at the File document, which
-RFrappe gets from the prepared-reports batch, so `save_file` and `remove_file` are not counted before all
-of them match. Take a label out of WAITS_FOR_FILE only when its case waits for nothing any more.
+They are part of utils1c_writes_corpus and unchanged. In batch 1c they stopped at the File document, so
+`save_file` and `remove_file` were not counted there. Batch 5d built it: 33 of the 36 are the same, three
+differ in statements only (docs/catalog/batch-5d-prepared-deviations.txt, 6). The list is kept as it was.
 """
 
 from utils1c_writes_corpus import *  # noqa: F403

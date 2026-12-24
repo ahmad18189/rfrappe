@@ -7,10 +7,11 @@
 //! pdfkit raises, as in stock.
 
 use crate::desk_assign::{mattr, none, throw, tr};
+use crate::recursion;
 use crate::utils::{builtin, cstr_obj, frappe, kw, local, pystr, s, R};
 use pyo3::exceptions::PyOSError;
 use pyo3::prelude::*;
-use pyo3::types::{PyBool, PyCFunction, PyDict, PyList, PyTuple};
+use pyo3::types::{PyBool, PyCFunction, PyDict, PyList, PySet, PyTuple};
 use std::collections::BTreeSet;
 
 /// A name of `frappe.utils.pdf`, looked up when it is used, as stock's functions do.
@@ -608,6 +609,70 @@ fn answer_of<'py>(
     Err(error)
 }
 
+// ---- a PDF's content ---------------------------------------------------------------------------
+
+/// `has_javascript` inside `pdf_contains_js` (:544-565): a `/JS` anywhere below `object`. A reference is
+/// followed once, and never to a parent.
+fn has_script<'py>(object: &Bound<'py, PyAny>, seen: &Bound<'py, PySet>) -> PyResult<bool> {
+    let py = object.py();
+    let _level = recursion::enter(py)?;
+    let mut object = object.clone();
+    if object.is_instance(&mattr(py, "pypdf.generic", "IndirectObject")?)? {
+        let key = (object.getattr("idnum")?, object.getattr("generation")?).into_pyobject(py)?;
+        if seen.contains(&key)? {
+            return Ok(false);
+        }
+        seen.add(key)?;
+        object = object.call_method0("get_object")?;
+    }
+    if object.is_instance_of::<PyDict>() {
+        for item in object.call_method0("items")?.try_iter()? {
+            let (key, value): (Bound<'py, PyAny>, Bound<'py, PyAny>) = item?.extract()?;
+            if key.eq("/Parent")? {
+                continue;
+            }
+            if key.eq("/JS")? || has_script(&value, seen)? {
+                return Ok(true);
+            }
+        }
+    } else if object.is_instance_of::<PyList>() {
+        for item in object.try_iter()? {
+            if has_script(&item?, seen)? {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// The root and every page of a document, each with a memory of its own (:567-575).
+fn document_has_script(reader: &Bound<'_, PyAny>, root: &Bound<'_, PyAny>) -> PyResult<bool> {
+    let py = reader.py();
+    if has_script(root, &PySet::empty(py)?)? {
+        return Ok(true);
+    }
+    for page in reader.getattr("pages")?.try_iter()? {
+        if has_script(&page?, &PySet::empty(py)?)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// `pdf_contains_js` (:527-582): False for a file that cannot be decrypted.
+#[pyfunction]
+fn pdf_contains_js(py: Python<'_>, file_content: Bound<'_, PyAny>) -> PyResult<bool> {
+    let locked = mattr(py, "pypdf.errors", "FileNotDecryptedError")?;
+    let reader = mattr(py, "pypdf", "PdfReader")?.call1((stream(py, Some(&file_content))?,))?;
+    let root = reader
+        .getattr("trailer")?
+        .call_method1("get", ("/Root", PyDict::new(py)))?;
+    match document_has_script(&reader, &root) {
+        Err(e) if e.matches(py, locked)? => Ok(false),
+        found => found,
+    }
+}
+
 /// `get_host_url` (:585-589).
 #[pyfunction]
 fn pdf_get_host_url<'py>(py: Python<'py>) -> R<'py> {
@@ -635,5 +700,6 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(pdf_get_file_data_from_writer, m)?)?;
     m.add_function(wrap_pyfunction!(pdf_get_pdf, m)?)?;
     m.add_function(wrap_pyfunction!(pdf_get_host_url, m)?)?;
+    m.add_function(wrap_pyfunction!(pdf_contains_js, m)?)?;
     Ok(())
 }

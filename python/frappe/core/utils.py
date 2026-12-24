@@ -14,6 +14,11 @@ def set_timeline_doc(doc):
 	_core.core_set_timeline_doc(doc)
 
 
+def ljust_list(_list, length, fill_word=None):
+	"""core/utils.py:72-86."""
+	return _core.core_ljust_list(_list, length, fill_word)
+
+
 def html2text(html: str, strip_links=False, wrap=True) -> str:
 	"""core/utils.py:89-94: markdownify, called as stock calls it."""
 	return _core.core_html2text(html, strip_links, wrap)

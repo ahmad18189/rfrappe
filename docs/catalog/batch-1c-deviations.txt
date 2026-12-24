@@ -5,13 +5,11 @@ bench /benches/m5/b, fixture tools/m5-fixture with tools/perm_fixture.py). Nothi
 A, B or D.
 
 Of the batch, not counted:
-1. frappe.utils.file_manager.save_file (frappe:frappe/utils/file_manager.py:147-188) and remove_file
-   (:271-296): the checks before the first write run, then both need the File document (its insert, on_trash
-   and the rest of frappe:frappe/core/doctype/file/file.py). save_file raises NotImplementedError before it
-   writes anything. Not verified:
-   the 36 cases of tools/utils1c_files_corpus.py run by themselves once the File document is there. Over
-   HTTP nothing serves /private/files yet (frappe:frappe/app.py:139, utils/response.py:294-306): p3
-   "q1c-file-*" gets a 500 where stock answers 403.
+1. Closed by batch 5d, which built the File document: frappe.utils.file_manager.save_file
+   (frappe:frappe/utils/file_manager.py:147-188) and remove_file (:271-296) are counted with it. Of the 36 cases of
+   tools/utils1c_files_corpus.py 33 are the same in each pass and three differ in statements only
+   (batch-5d-prepared-deviations.txt, 6). Still open: over HTTP nothing serves /private/files yet (frappe:frappe/app.py:139,
+   utils/response.py:294-306): p3 "q1c-file-*" gets a 500 where stock answers 403.
 2. frappe.utils.pdf.get_pdf (frappe:frappe/utils/pdf.py:110-169): compared up to the call of the program,
    with a stand-in program (33 cases "qa1c pdf *", "qa1c sec pdf *" and "b1c pdf*", the values the same in all).
    No PDF renderer is on the bench and none was fetched, so no page was ever rendered: QA's 10 cases "qa1c
@@ -29,7 +27,7 @@ Not built inside the counted names; each raises NotImplementedError naming what 
    Reaching one is recorded and logged as well, because a script may catch the error and render_template puts
    its own text over it. In all three namespaces and outside them: frappe.get_hooks() without a name, which in
    stock gives every hook (frappe:frappe/__init__.py:1036); Frappe's own hooks are only partly rebuilt. Also
-   safe_exec's get_keys_for_autocomplete, frappe.log_error(defer_insert=True),
+   safe_exec's get_keys_for_autocomplete,
    get_traceback(with_context=True) in developer mode, the PDF generators "chrome" and "PlutoPrint", the rest of
    a sign-in (login_via_oauth2 and on), a Server Script's controller, execute_cmd(from_async=True), and
    get_local_image (frappe:frappe/core/doctype/file/utils.py), which get_thumbnail_base64_for_image needs to
@@ -81,7 +79,7 @@ Differences:
    stays. pytest "bot03_1c_a_pdf_that_fails_leaves_no_temporary_file".
 
 What stock does and RFrappe copies:
-16. The order of save_file's writes is stock's (frappe:frappe/utils/file_manager.py:160-186). Not verified, as 1.
+16. The order of save_file's writes is stock's (frappe:frappe/utils/file_manager.py:160-186). Compared since batch 5d.
 17. The Redis key of a UTM source is stock's (frappe:frappe/utils/data.py:3015-3019).
 
 Changes outside this batch's files:

@@ -171,7 +171,7 @@ fn meta_get_parent_dt<'py>(py: Python<'py>, dt: Bound<'py, PyAny>) -> R<'py> {
 // ---- dashboards (model/meta.py:765-846) --------------------------------------------------------------
 
 /// Whether the DocType is one of Frappe's own, by its module's app.
-fn is_frappes(py: Python<'_>, module: &Bound<'_, PyAny>) -> PyResult<bool> {
+pub(crate) fn is_frappes(py: Python<'_>, module: &Bound<'_, PyAny>) -> PyResult<bool> {
     mattr(py, MODULES, "get_module_app")?
         .call1((module,))?
         .eq("frappe")

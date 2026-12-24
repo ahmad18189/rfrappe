@@ -150,7 +150,7 @@ fn delete_doc<'py>(
         update_naming_series(&ctx, &doc)?;
         delete_from_table(&ctx, &doctype, &name, &ignore_doctypes)?;
         doc.call1("run_method", ("after_delete",))?;
-        remove_all(&ctx, &doctype, &name)?;
+        remove_all(&ctx, &doctype, &name, delete_permanently)?;
         if !for_reload {
             let now = ctx.in_test()?
                 || ctx.flag_on("in_install")?
@@ -317,19 +317,27 @@ fn delete_from_table(
     Ok(())
 }
 
-/// `remove_all` (frappe:frappe/utils/file_manager.py:250-268): deleting attached files is not
-/// built, so a document with attachments fails visibly.
-fn remove_all(ctx: &Ctx<'_>, doctype: &str, name: &Bound<'_, PyAny>) -> PyResult<()> {
-    let found = ctx.sql(
-        "select `name` from `tabFile` where `attached_to_doctype`=%s and `attached_to_name`=%s limit 1",
-        vec![ctx.s(doctype), name.clone()],
-    );
-    match found {
-        Ok(rows) if rows.len()? > 0 => Err(ctx.not_built("deleting attached Files", doctype)),
-        Ok(_) => Ok(()),
-        Err(e) if is_db_error(ctx.py, ctx.db()?.get(), &e, "OperationalError", 1054) => Ok(()),
-        Err(e) => Err(e),
-    }
+/// `remove_all(doctype, name, from_delete=True, delete_permanently=...)` (delete_doc.py:209,
+/// frappe:frappe/utils/file_manager.py:250-268, `rust:files`): the attached Files go with the document,
+/// their content when the deletion is committed.
+fn remove_all(
+    ctx: &Ctx<'_>,
+    doctype: &str,
+    name: &Bound<'_, PyAny>,
+    delete_permanently: bool,
+) -> PyResult<()> {
+    let how = kwargs(
+        ctx.py,
+        &[
+            ("from_delete", pybool(ctx.py, true)),
+            ("delete_permanently", pybool(ctx.py, delete_permanently)),
+        ],
+    )?;
+    ctx.py
+        .module("frappe.utils.file_manager")?
+        .getattr("remove_all")?
+        .call((doctype, name), Some(&how))?;
+    Ok(())
 }
 
 /// `add_to_deleted_document` (delete_doc.py:250-259). RFrappe has no controller for Deleted

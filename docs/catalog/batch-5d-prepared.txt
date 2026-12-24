@@ -1,0 +1,40 @@
+BOT-03 batch 5d, second part (prepared reports, File insert and delete, virtual fields): the names
+built, with stock's source, RFrappe's home and how each was compared. Pair C only (SRS p.3): stock
+Frappe 16.66.0 on m5a.localhost, RFrappe on m5b.localhost, bench /benches/m5/b, fixture
+tools/m5-fixture; the cases make their own reports and rows.
+
+Compared by: desk5dp = tools/db-diff --corpus desk5d_prepared_corpus (tools/desk5d_prepared_corpus.py):
+QA's cases for prepared reports and their File (internal QA list, labels "qa5d PR1"-"PR17", "qa5d
+BG6", "qa5d RV22") and the builder's ("b5p "), 91 in all with the warm repeats, in a cold and a warm
+pass, as Administrator, m5-clerk, m5-clerk2, m5-other and Guest: typed values, exception class and
+args, message log, files on the disk with their bytes, File rows, RQ jobs, realtime messages, and
+every statement by full text (cases that write: writes, locking reads and transaction control).
+cross5dp = tools/desk5d_prepared_cross.py: 12 committing cases, each written by one implementation
+and used by the other on one site, in the four directions (stock/stock gives the expected values),
+the jobs run by that side's rq worker; the stored results compared by their bytes (deviations: what
+is normalised). The site is compared with its state before.
+files1c = tools/db-diff --corpus utils1c_files_corpus (batch 1c's cases for frappe.utils.file_manager
+and the File handlers).
+Stock lines are frappe:frappe/<path>:<line> at the pinned commit (baseline.json).
+
+name | stock | RFrappe | compared
+Prepared Report's controller (before_insert, after_insert, on_trash, queued_by, queued_at, get_prepared_data, clear_old_logs) | core/doctype/prepared_report/prepared_report.py:28-105 | python/frappe/core/doctype/prepared_report/prepared_report.py -> crates/frappe-py/src/prepared_report.rs | desk5dp "b5p Prepared Report *", "b5p get_prepared_data", "b5p clear_old_logs", "b5p a result *", "qa5d PR9"; cross5dp
+generate_report, notify_report_status, _save_error, update_job_id | prepared_report.py:107-206 | prepared_report.rs prepared_report_generate_report ... | desk5dp "b5p generate_report*", "b5p notify_report_status", "qa5d PR*"; cross5dp (by the rq worker)
+make_prepared_report, stop_prepared_report, get_reports_in_queued_state, delete_prepared_reports, download_attachment, enqueue_json_to_csv_conversion | prepared_report.py:208, 225, 258, 317, 351, 400 (whitelisted) | prepared_report.rs, each in serve.rs BUILT_METHODS | desk5dp the cases of the same names, "b5p sec *"; cross5dp; p3 = tools/p3-serve, "q5d-prepared-*" and "q5d-b-*"
+process_filters_for_prepared_report, get_last_processed_prepared_report, expire_stalled_report, create_json_gz_file, convert_json_to_csv | prepared_report.py:246, 270, 283, 325, 410 | prepared_report.rs | desk5dp the cases of the same names
+get_permission_query_condition, has_permission of Prepared Report | prepared_report.py:362, 383 | prepared_report.rs; permissions.rs, hooks.rs BUILT_PERMISSION_HANDLERS | desk5dp "b5p sec Prepared Report handlers", "b5p sec allowed reports*", "qa5d PR15"
+frappe.utils.user.UserPermissions.get_all_reports | utils/user.py:310 | python/frappe/utils/user.py -> prepared_report.rs prepared_report_all_reports | desk5dp "b5p sec allowed reports*"
+frappe.core.doctype.file.file.File (insert, save, rollback, delete) | core/doctype/file/file.py:50 | python/frappe/core/doctype/file/file.py -> crates/frappe-py/src/file_doc.rs | desk5dp "b5p File *", "b5p sec File *", "b5p folder"; cross5dp; files1c
+frappe.core.doctype.file.utils (delete_file, get_content_hash, generate_file_name, get_file_name, extract_images_from_html, decode_file_content, find_file_by_url, get_safe_file_name) | core/doctype/file/utils.py | python/frappe/core/doctype/file/utils.py -> file_doc.rs, files.rs (batch 1c) | desk5dp "b5p File utils"; files1c
+frappe.utils.file_manager (save_file with a new content, remove_all, remove_file, the rest of batch 1c) | utils/file_manager.py:147-440 | python/frappe/utils/file_manager.py -> file_doc.rs file_manager_save_file, files.rs | desk5dp "b5p file_manager.save_file*", "b5p Files go with their document"; files1c; cross5dp
+attached Files deleted with their document | model/delete_doc.py:209, utils/file_manager.py:250-268 | crates/frappe-py/src/delete.rs remove_all | desk5dp "b5p Files go with their document", "b5p sec Files go with their document"; cross5dp
+virtual fields in get_valid_dict; Document.permitted_fieldnames | model/document.py:2611-2696, 2353 | crates/frappe-py/src/doc.rs virtual_value, python/frappe/model/document.py | desk5dp "b5p virtual*", "b5p sec virtual*", "b5p Prepared Report document"
+frappe.utils.pdf.pdf_contains_js | utils/pdf.py:527 | python/frappe/utils/pdf.py -> crates/frappe-py/src/pdf.rs (pypdf) | desk5dp "b5p pdf_contains_js", "b5p File: a PDF with and without a script", "b5p file_manager.save_file: a PDF"
+frappe.utils.image.strip_exif_data | utils/image.py:27 | python/frappe/utils/image.py -> file_doc.rs image_strip_exif_data (Pillow) | desk5dp "b5p strip_exif_data", "b5p File: a JPEG loses its Exif data"
+frappe.utils.get_site_path, get_hook_method, call_hook_method, create_folder; frappe.create_folder; frappe.utils.csvutils.escape_formula_injection | utils/__init__.py:648, 729, 738, 1315; utils/csvutils.py:18 | python/frappe/utils/__init__.py, csvutils.py | desk5dp through the File and convert_json_to_csv cases; not each by a case of its own
+
+Result (evidence/bot03-5d, 2026-12-24), on the tree merged with batches 5c, 1b and 1c:
+desk5dp, 91 cases in two passes, 182 runs: 155 same, 27 differ (cold 77 of 91, warm 78 of 91), no harness error. By value, two in each
+pass: "b5p process_filters_for_prepared_report" (batch-5d-prepared-deviations.txt, 9) and "b5p virtual: Frappe's own DocTypes" (5).
+The other 23 differ in statements only (6 to 9). cross5dp: 12 cases in 4 directions, 48 of 48, and the site as it was
+before. files1c: 66 of 72, the other 6 in statements only (6).

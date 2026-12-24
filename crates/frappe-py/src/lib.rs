@@ -38,10 +38,12 @@ mod desk_load;
 mod desk_search;
 mod desk_user;
 mod doc;
+mod doc_db_set;
 mod doc_print;
 mod engine;
 mod engine_perm;
 mod fieldlevel;
+mod file_doc;
 mod files;
 mod filters;
 mod form_meta;
@@ -61,13 +63,18 @@ mod notifications;
 mod oauth;
 mod password;
 mod pdf;
+mod permission_log;
 mod permissions;
+mod prepared_report;
 mod pyval;
 mod qb;
 mod queues;
 mod recursion;
 mod redis_wrapper;
 mod rename;
+mod report;
+mod report_doc;
+mod report_export;
 mod safe_exec;
 mod scheduler;
 mod serve;
@@ -191,6 +198,8 @@ pub(crate) struct Database {
     auto_commit_on_many_writes: Mutex<Py<PyAny>>,
     /// `last_query` (mysqlclient.py:234-238): the driver's text of the last statement.
     last_query: Mutex<Option<String>>,
+    /// `_cursor.description` (database.py:525-527): the columns of the last statement.
+    description: Mutex<Option<Py<PyAny>>>,
     unbuffered: Mutex<Option<Unbuffered>>,
     type_map: Py<PyDict>,
     /// What this connection's transaction knows about metadata (decision 0007, B1).
@@ -519,6 +528,15 @@ impl Database {
         *self.last_query.lock().unwrap_or_else(|p| p.into_inner()) = Some(q);
     }
 
+    pub(crate) fn set_description(&self, d: Bound<'_, PyAny>) {
+        let old = self
+            .description
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .replace(d.unbind());
+        drop(old); // outside the lock
+    }
+
     pub(crate) fn is_programming_error(&self, py: Python<'_>, err: &PyErr) -> bool {
         let Some(link) = self.current_link() else {
             return false;
@@ -694,23 +712,32 @@ impl Database {
         self.callbacks[which].clone_ref(py)
     }
 
-    /// `run_after_transaction_callbacks` (database.py:1247-1259): each failure is contained,
-    /// as stock does; stock writes a deferred Error Log, RFrappe logs it on the `frappe` logger
-    /// and keeps it in `after_commit_errors` (no deferred insert yet).
+    /// `run_after_transaction_callbacks` (database.py:1247-1259): each failure is contained and put aside as an Error
+    /// Log row. Its text is also kept in `after_commit_errors`. Where that row cannot be put aside either, stock
+    /// raises out of a commit that has happened; here the failure goes to the `frappe` logger.
     fn run_after_transaction_callbacks(&self, py: Python<'_>, which: usize) -> PyResult<()> {
+        const TITLE: &str = "Failed to run after transaction callback";
         let manager = self.callback(py, which);
         while let Some(func) = manager.get().pop() {
-            if let Err(err) = qb::call_back(py, func.bind(py)) {
-                let message = "Failed to run after transaction callback";
-                let kwargs = PyDict::new(py);
-                kwargs.set_item("exc_info", err.value(py))?;
-                py.module("logging")?
-                    .call_method1("getLogger", ("frappe",))?
-                    .call_method("error", (message,), Some(&kwargs))?;
-                self.after_commit_errors
-                    .lock()
-                    .unwrap_or_else(|poison| poison.into_inner())
-                    .push(format!("{message}: {}", err.value(py).repr()?));
+            let Err(err) = qb::call_back(py, func.bind(py)) else {
+                continue;
+            };
+            if !err.is_instance_of::<pyo3::exceptions::PyException>(py) {
+                return Err(err);
+            }
+            self.after_commit_errors
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner())
+                .push(format!("{TITLE}: {}", err.value(py).repr()?));
+            match jobs::log_error_deferred(py, TITLE, &err) {
+                Err(e) if e.is_instance_of::<pyo3::exceptions::PyException>(py) => {
+                    let kwargs = PyDict::new(py);
+                    kwargs.set_item("exc_info", err.value(py))?;
+                    py.module("logging")?
+                        .call_method1("getLogger", ("frappe",))?
+                        .call_method("error", (TITLE,), Some(&kwargs))?;
+                }
+                other => other?,
             }
         }
         Ok(())
@@ -864,6 +891,7 @@ impl Database {
             value_cache,
             auto_commit_on_many_writes: Mutex::new(0i64.into_bound_py_any(py)?.unbind()),
             last_query: Mutex::new(None),
+            description: Mutex::new(None),
             unbuffered: Mutex::new(None),
             type_map: type_map(py, pymysql)?.unbind(),
             meta_txn: Mutex::default(),
@@ -920,6 +948,12 @@ impl Database {
     #[getter]
     fn connected(&self) -> bool {
         self.current_link().is_some()
+    }
+
+    /// `get_description()` (database.py:525-527).
+    fn get_description(&self, py: Python<'_>) -> Option<Py<PyAny>> {
+        let kept = self.description.lock().unwrap_or_else(|p| p.into_inner());
+        kept.as_ref().map(|d| d.clone_ref(py))
     }
 
     /// `last_query` (mysqlclient.py:234-238); None before the first statement, where stock has
@@ -2159,6 +2193,14 @@ fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     fieldlevel::register(module)?;
     version::register(module)?;
     typing_validations::register(module)?;
+    report::register(module)?;
+    report_doc::register(module)?;
+    doc_db_set::register(module)?;
+    permission_log::register(module)?;
+    report_export::register(module)?;
+    // Prepared reports and File insert (batch 5d, second part).
+    prepared_report::register(module)?;
+    file_doc::register(module)?;
     let utils = PyModule::new(py, "utils")?;
     utils::register_utils(&utils)?;
     utils_date::register_dates(&utils)?;

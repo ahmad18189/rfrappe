@@ -524,11 +524,13 @@ pub(crate) fn sql<'py>(
         Some(v) => Some(PyTuple::new(py, [v.clone()])?.into_any()),
     };
 
-    if let Some(monitor) = local(py)?.getattr_opt("monitor")? {
-        if monitor.is_truthy()? {
-            return Err(not_built(
-                "FRAPPE_TRACE_ID comments of frappe.monitor (database.py:283-284)",
-            ));
+    // database.py:287-288.
+    let mut text = text;
+    let trace = crate::report::monitor_get_trace_id(py)?;
+    if trace.is_truthy()? {
+        let pattern = crate::desk_assign::mattr(py, "frappe.monitor", "TRACE_ID_PATTERN")?;
+        if pattern.call_method1("fullmatch", (&trace,))?.is_truthy()? {
+            text = text.add(format!(" /* FRAPPE_TRACE_ID: {} */", trace.str()?))?;
         }
     }
 
@@ -636,6 +638,7 @@ pub(crate) fn send<'py>(
         executed
     };
     db.set_last_query(mogrified.str()?.to_cow()?.into_owned());
+    db.set_description(cursor.getattr("description")?);
     log_query(py, &mogrified, qtype, debug)
 }
 

@@ -20,7 +20,7 @@ use frappe_core::hooks::BUILT_PERMISSION_HANDLERS;
 use frappe_core::meta::{DocField, DocPerm};
 use frappe_core::perm::{self, RolePerms};
 use frappe_core::value::bold;
-use pyo3::exceptions::PyNotImplementedError;
+use pyo3::exceptions::{PyNotImplementedError, PyTypeError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyDict, PyList, PyString, PyTuple};
 use std::sync::Arc;
@@ -703,7 +703,8 @@ fn builtin_has_permission(
         }
         // frappe:frappe/desk/doctype/todo/todo.py:164-172.
         "frappe.desk.doctype.todo.todo.has_permission" => {
-            if todo_role(ctx, user, ptype.unwrap_or("read"))? {
+            // get_doc_permissions names no right (None); then no role has it.
+            if todo_role(ctx, user, ptype.unwrap_or_default())? {
                 return Ok(true);
             }
             let is = |f: &str| -> PyResult<bool> { Ok(get_str(doc, f)?.as_deref() == Some(user)) };
@@ -748,7 +749,7 @@ fn builtin_has_permission(
         // frappe:frappe/core/doctype/comment/comment.py:133-162: a comment is as readable as the
         // document at the end of its chain of comments.
         "frappe.core.doctype.comment.comment.has_permission" => {
-            if ptype.unwrap_or("read") != "read" {
+            if ptype != Some("read") {
                 return Ok(true);
             }
             let py = ctx.py;
@@ -802,12 +803,16 @@ fn builtin_has_permission(
             }
             doc.getattr("user")?.eq(user)
         }
+        // frappe:frappe/core/doctype/prepared_report/prepared_report.py:383-396.
+        "frappe.core.doctype.prepared_report.prepared_report.has_permission" => {
+            crate::prepared_report::has_permission(ctx.py, doc, user)
+        }
         _ => Err(not_built(method, "frappe:frappe/hooks.py")),
     }
 }
 
-/// A built `has_permission` handler called by its hooks name (`doc, ptype="read", user=None`),
-/// for the Python modules that keep stock's function.
+/// A built `has_permission` handler called by its hooks name, for the Python modules that keep
+/// stock's function with its own default for `ptype`.
 #[pyfunction]
 #[pyo3(signature = (method, doc, ptype=None, user=None))]
 fn perm_builtin_has_permission(
@@ -819,14 +824,7 @@ fn perm_builtin_has_permission(
 ) -> PyResult<bool> {
     let ctx = Ctx::new(py)?;
     let user = session_user(&ctx, opt_str(&user)?.as_deref())?;
-    builtin_has_permission(
-        &ctx,
-        method,
-        &doc,
-        Some(ptype.as_deref().unwrap_or("read")),
-        &user,
-        false,
-    )
+    builtin_has_permission(&ctx, method, &doc, ptype.as_deref(), &user, false)
 }
 
 /// A built `permission_query_conditions` handler called by its hooks name.
@@ -1941,6 +1939,11 @@ pub(crate) fn builtin_query_conditions<'py>(
             }
             Ok(Some(s(py, &format!("`tabDocument Follow`.`user` = {}", escape(&user)?))))
         }
+        // frappe:frappe/core/doctype/prepared_report/prepared_report.py:362-380.
+        "frappe.core.doctype.prepared_report.prepared_report.get_permission_query_condition" => {
+            let user = if user.is_empty() { ctx.user()? } else { user.to_string() };
+            crate::prepared_report::query_condition(py, &user).map(Some)
+        }
         // frappe:frappe/desk/doctype/kanban_board/kanban_board.py:255-262.
         "frappe.desk.doctype.kanban_board.kanban_board.get_permission_query_conditions" => {
             let user = if user.is_empty() { ctx.user()? } else { user.to_string() };
@@ -2175,7 +2178,11 @@ fn perm_has_permission<'py>(
 ) -> PyResult<bool> {
     let ctx = Ctx::new(py)?;
     let user = opt_str(&user)?;
-    let doc = doc.filter(|d| !d.is_none());
+    // `if doc:` (permissions.py:133): an empty name asks about the DocType.
+    let doc = match doc {
+        Some(d) if d.is_truthy()? => Some(d),
+        _ => None,
+    };
     // The first argument may be the document (permissions.py:116-119).
     let (doctype, doc) = match (
         &doc,
@@ -2187,6 +2194,17 @@ fn perm_has_permission<'py>(
         ),
         _ => match doctype.extract::<Option<String>>()? {
             Some(dt) => (dt, doc),
+            // `has_permission(None, doc="x")`: Administrator is asked before the metadata of None.
+            None if !doc.as_ref().map_or(Ok(false), |d| d.hasattr("doctype"))? => {
+                let asked = match &user {
+                    Some(u) if !u.is_empty() => u.clone(),
+                    _ => crate::utils::session_user(py)?.unwrap_or_default(),
+                };
+                if asked == "Administrator" {
+                    return Ok(true);
+                }
+                return Err(crate::report::no_doctype(py)?);
+            }
             None => (
                 doc.as_ref()
                     .map(|d| d.getattr("doctype"))
@@ -2673,7 +2691,18 @@ fn mask_pluck_results_py<'py>(
 }
 
 /// An `Engine` after `get_query(doctype, user=, db_query_compat=True)`, as reportview builds it.
-fn match_engine<'py>(py: Python<'py>, doctype: &str, user: Option<Bound<'py, PyAny>>) -> R<'py> {
+fn match_engine<'py>(
+    py: Python<'py>,
+    doctype: &Bound<'py, PyAny>,
+    user: Option<Bound<'py, PyAny>>,
+) -> R<'py> {
+    if !doctype.is_instance_of::<PyString>() {
+        // TABLE_NAME_PATTERN.match (frappe:frappe/query_builder/builder.py:68-73).
+        return Err(PyTypeError::new_err(format!(
+            "expected string or bytes-like object, got '{}'",
+            doctype.get_type().name()?
+        )));
+    }
     let engine = py
         .module("frappe.database.query")?
         .getattr("Engine")?
@@ -2702,11 +2731,11 @@ fn match_engine<'py>(py: Python<'py>, doctype: &str, user: Option<Bound<'py, PyA
 #[pyo3(signature = (doctype, user=None, as_condition=true))]
 fn reportview_build_match_conditions<'py>(
     py: Python<'py>,
-    doctype: &str,
+    doctype: Bound<'py, PyAny>,
     user: Option<Bound<'py, PyAny>>,
     as_condition: bool,
 ) -> R<'py> {
-    let engine = match_engine(py, doctype, user)?;
+    let engine = match_engine(py, &doctype, user)?;
     let cond = engine.call_method1("build_match_conditions", (as_condition,))?;
     if as_condition {
         return cond.call_method1("replace", ("%", "%%"));
@@ -2717,8 +2746,12 @@ fn reportview_build_match_conditions<'py>(
 /// `get_match_cond(doctype, as_condition)` (frappe:frappe/desk/reportview.py:1012-1020).
 #[pyfunction]
 #[pyo3(signature = (doctype, as_condition=true))]
-fn reportview_get_match_cond<'py>(py: Python<'py>, doctype: &str, as_condition: bool) -> R<'py> {
-    let engine = match_engine(py, doctype, None)?;
+fn reportview_get_match_cond<'py>(
+    py: Python<'py>,
+    doctype: Bound<'py, PyAny>,
+    as_condition: bool,
+) -> R<'py> {
+    let engine = match_engine(py, &doctype, None)?;
     let cond = engine.call_method1("build_match_conditions", (as_condition,))?;
     if !as_condition {
         return Ok(cond);

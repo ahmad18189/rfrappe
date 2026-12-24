@@ -1,0 +1,17 @@
+BOT-03 batch 5d, merged onto batches 5c, 1b and 1c.
+Tree c369e110d5ecf93ee01f341178c141365652d0df, 2026-12-24, counted run, 15:47 to 15:58 UTC; x86-64 under WSL2, debug build.
+Ran on Bench 2. The run was split: Bench 1 docs, form-cross; Bench 2 db, m5-lifecycle, meta-invalidation, query-diff, utils-diff, walk; Bench 5 cache-0005, cross1b, cross1b-control, desk5d, desk5d_prepared; Bench 6 desk5c, docs4b; Bench 7 p3-serve, p3-serve-release, utils1b, utils1c, utils1c_files, utils1c_writes; Bench 8 deep-values, deep-values-release, desk5a, desk5b; Bench 9 prepared-cross, report-cross-both, report-cross-rf, report-timer.
+
+== cold pass
+stock:   /benches/upd/b/apps/frappe/frappe
+rfrappe: /benches/m3/snap/src/python/frappe
+
+total: 182 cases, 182 same, 0 differ (walk 0, value 0, statements 0, harness error 0), 0 NotImplementedError; statements in the cases that are the same: 170; in all cases: stock 170, rfrappe 170
+== warm pass
+stock:   /benches/upd/b/apps/frappe/frappe
+rfrappe: /benches/m3/snap/src/python/frappe
+
+total: 182 cases, 182 same, 0 differ (walk 0, value 0, statements 0, harness error 0), 0 NotImplementedError; statements in the cases that are the same: 164; in all cases: stock 164, rfrappe 164
+
+total over cold+warm: 364 cases, 364 same, 0 differ, 0 NotImplementedError
+db_corpus: exit 0

@@ -522,9 +522,164 @@ KNOWN_1C = {
 	"b1c-deep-text-1300-guest": _5XX, "b1c-deep-text-20000-clerk": _5XX,
 }
 
-KNOWN = KNOWN_5A | KNOWN_5B | KNOWN_5C | KNOWN_1B | KNOWN_1C
+
+# ---- BOT-03 batch 5d (QA's route calls, internal/qa5d-cases.md in Rbench, section 2) --------------
+# Copied verbatim, but for `run-loop`, which QA wants last. Run after CALLS_1B on the same servers. p3-serve
+# seeds the X site before the calls (SEED5D: the reports of tools/desk5d_qa_prelude.py and two stored results)
+# and takes everything off again. Y has none. Per call p3-serve also compares, for both tenants, the titles of
+# new Error Logs, the reports in `report_execution_time` and the type of their time, the deferred Access Log
+# entries, and the jobs pushed, which are taken off again and not run. A CSV is compared by its bytes, an XLSX
+# by its cells.
+QR = "/api/method/frappe.desk.query_report."
+LISTX = "/api/method/frappe.desk.reportview.export_query"
+
+def c5d(step, user, method, path, expect, site="X", **kw):
+	return {"step": f"q5d-{step}", "site": site, "user": user, "method": method, "path": path, "expect": expect, **kw}
+
+def xq(step, user, expect, /, **form):   # as desk's export button posts it (query_report.js:2041)
+	return c5d(step, user, "POST", QR + "export_query", expect, form={"file_format_type": "CSV", "filters": "{}", "custom_columns": "[]", "visible_idx": "[]", "include_indentation": "0", "include_filters": "0", **form})
+
+def xl(step, user, expect, /, **form):   # as desk's list export posts it (report_view.js:1787)
+	return c5d(step, user, "POST", LISTX, expect, form={"doctype": "M5 Perm Doc", "file_format_type": "CSV", "title": "Q5D", "fields": '["`tabM5 Perm Doc`.`name`","`tabM5 Perm Doc`.`amount`"]', "filters": "[]", "order_by": "`tabM5 Perm Doc`.`name` asc", "start": "0", "page_length": "20", "view": "Report", "with_comment_count": "1", **form})
+
+CALLS_5D = [
+ # run: desk's GET with every argument as text, form-encoded and JSON POST, the other methods it answers to
+ c5d("run-desk", "clerk", "GET", QR + "run?report_name=Q5D Query&filters={}&ignore_prepared_report=false&is_tree=false&parent_field=&are_default_filters=false", 200),
+ c5d("run-form", "clerk", "POST", QR + "run", 200, form={"report_name": "Q5D Query Cols", "filters": '{"least": 15}'}),
+ c5d("run-json", "admin", "POST", QR + "run", 200, body={"report_name": "Q5D Query Cols", "filters": {"least": 15}, "ignore_prepared_report": True, "are_default_filters": False}),
+ c5d("run-put", "clerk", "PUT", QR + "run", 200, body={"report_name": "Q5D Query"}),
+ c5d("run-delete", "clerk", "DELETE", QR + "run?report_name=Q5D Query", 200),
+ c5d("run-query", "clerk", "QUERY", QR + "run", 200, form={"report_name": "Q5D Query"}),
+ c5d("run-script", "admin", "GET", QR + "run?report_name=Q5D Script", 200),
+ c5d("run-script-clerk", "clerk", "GET", QR + "run?report_name=Q5D Script", 200),
+ c5d("run-total", "clerk", "GET", QR + "run?report_name=Q5D Total", 200),
+ c5d("run-lists", "clerk", "GET", QR + 'run?report_name=Q5D Total&filters={"q5d":"lists"}', 200),
+ c5d("run-empty", "clerk", "GET", QR + 'run?report_name=Q5D Total&filters={"q5d":"empty"}', 200),
+ c5d("run-none", "clerk", "GET", QR + 'run?report_name=Q5D Script&filters={"q5d":"none"}', 200),
+ c5d("run-custom", "clerk", "GET", QR + "run?report_name=Q5D Custom", 200),
+ c5d("run-builder", "clerk", "GET", QR + "run?report_name=Q5D Builder", 200),
+ c5d("run-user-param", "clerk", "GET", QR + "run?report_name=Q5D Script&user=Administrator", 200),
+ c5d("run-extra", "clerk", "GET", QR + "run?report_name=Q5D Query&ignore_permissions=1&flags={}&cached_timestamp=1", 200),
+ c5d("run-columns-json", "admin", "POST", QR + "run", 200, body={"report_name": "Q5D Script", "custom_columns": [{"fieldname": "title", "fieldtype": "Data", "label": "Title", "doctype": "M5 Perm Doc", "link_field": {"fieldname": "name", "names": {}}, "insert_after_index": 0}]}),
+ c5d("run-columns-text", "admin", "GET", QR + 'run?report_name=Q5D Script&custom_columns=[{"fieldname":"title"}]', 500),
+ c5d("run-filter-refused", "clerk", "GET", QR + 'run?report_name=Q5D Query Cols&filters={"least":0,"ref":"ref-c"}', 417),
+ c5d("run-filter-missing", "clerk", "GET", QR + 'run?report_name=Q5D Query Cols&filters={"least":0,"ref":"ref-nope"}', 404),
+ c5d("run-js-filter", "clerk", "POST", QR + "run", 417, form={"report_name": "Q5D Script", "filters": '{"ref": "ref-c"}', "js_filters": '[{"fieldname": "ref", "fieldtype": "Link", "options": "M5 Perm Ref"}]'}),
+ c5d("run-role", "clerk", "GET", QR + "run?report_name=Q5D Role SM", 403),
+ c5d("run-custom-role", "clerk", "GET", QR + "run?report_name=Q5D Role Opened", 200),
+ c5d("run-owner", "clerk", "GET", QR + "run?report_name=Q5D Owner", 403),
+ c5d("run-guest", "guest", "GET", QR + "run?report_name=Q5D Query", 403),
+ c5d("run-bad-key", "bad", "GET", QR + "run?report_name=Q5D Query", 401),
+ c5d("run-missing", "clerk", "GET", QR + "run?report_name=Q5D Missing", 404),
+ c5d("run-disabled", "clerk", "GET", QR + "run?report_name=Q5D Disabled", 417),
+ c5d("run-noquery", "admin", "GET", QR + "run?report_name=Q5D Noquery", 417),
+ c5d("run-fail", "clerk", "GET", QR + 'run?report_name=Q5D Script&filters={"q5d":"fail"}', 417),
+ c5d("run-stored", "clerk", "GET", QR + "run?report_name=Q5D Stored", 403),
+ c5d("run-filters-list", "clerk", "POST", QR + "run", 417, body={"report_name": "Q5D Query", "filters": []}),
+ c5d("run-name-list", "clerk", "POST", QR + "run", 417, body={"report_name": ["Q5D Query"]}),
+ c5d("run-y-tenant", "admin", "GET", QR + "run?report_name=Q5D Query", 404, site="Y"),
+ # stored results (the seed: q5d-p1 of Administrator, q5d-p2 of the clerk)
+ c5d("prepared-own", "clerk", "GET", QR + "run?report_name=Q5D Prepared&filters={}", 200),
+ c5d("prepared-name", "clerk", "GET", QR + 'run?report_name=Q5D Prepared&filters={"prepared_report_name":"q5d-p2"}', 200),
+ c5d("prepared-other", "clerk", "GET", QR + 'run?report_name=Q5D Prepared&filters={"prepared_report_name":"q5d-p1"}', 403),
+ c5d("prepared-other-report", "clerk", "GET", QR + 'run?report_name=Q5D Custom Prepared&filters={"prepared_report_name":"q5d-p2"}', 403),
+ c5d("prepared-gone", "clerk", "GET", QR + 'run?report_name=Q5D Prepared&filters={"prepared_report_name":"q5d-nope"}', 403),  # QA's list says 404; stock refuses the DocType first
+ c5d("prepared-none", "clerk", "GET", QR + 'run?report_name=Q5D Prepared&filters={"a":1}', 200),
+ c5d("prepared-live", "clerk", "GET", QR + "run?report_name=Q5D Prepared&ignore_prepared_report=true", 200),
+ # names that are not public
+ c5d("doc-not-public", "admin", "GET", QR + "get_report_doc?report_name=Q5D Query", 403),
+ c5d("reference-not-public", "admin", "GET", QR + "get_reference_report?report=Q5D Query", 403),
+ c5d("filtered-not-public", "admin", "GET", QR + "get_filtered_data?ref_doctype=M5 Perm Doc&columns=[]&data=[]&user=Administrator", 403),
+ # query_report.export_query
+ xq("export-csv", "admin", 200, report_name="Q5D Script", visible_idx="[2,0]"),
+ xq("export-csv-params", "admin", 200, report_name="Q5D Query", csv_delimiter=";", csv_quoting="0", csv_decimal_sep=","),
+ xq("export-excel", "admin", 200, report_name="Q5D Styled", file_format_type="Excel", include_indentation="1", include_filters="1", applied_filters='{"Note": "x"}'),
+ xq("export-total", "admin", 200, report_name="Q5D Query Cols", filters='{"least": 15}'),
+ xq("export-name", "admin", 200, report_name="Q5D Script", filters='{"note": "ü/ä b"}', include_filters="1"),
+ xq("export-hidden", "admin", 200, report_name="Q5D Script", include_hidden_columns="1"),
+ xq("export-clerk-denied", "clerk", 403, report_name="Q5D Query"),
+ xq("export-clerk", "clerk", 200, report_name="Q5D Custom Other"),
+ xq("export-guest", "guest", 403, report_name="Q5D Query"),
+ xq("export-format", "admin", 417, report_name="Q5D Query", file_format_type="PDF"),
+ xq("export-no-columns", "admin", 200, report_name="Q5D Builder"),
+ xq("export-prepared-none", "admin", 200, report_name="Q5D Prepared", filters='{"a": 1}'),
+ xq("export-prepared", "admin", 200, report_name="Q5D Prepared"),
+ xq("export-missing", "admin", 404, report_name="Q5D Missing"),
+ xq("export-role", "clerk", 403, report_name="Q5D Role SM"),
+ xq("export-disabled", "admin", 417, report_name="Q5D Disabled"),
+ c5d("export-get", "admin", "GET", QR + "export_query?report_name=Q5D Query&file_format_type=CSV&filters={}", 200),
+ c5d("export-json", "admin", "POST", QR + "export_query", 200, body={"report_name": "Q5D Script", "file_format_type": "CSV", "filters": {}, "visible_idx": [1], "export_in_background": 0}),
+ xq("export-background", "admin", 200, report_name="Q5D Query", export_in_background="1"),
+ xq("export-background-clerk", "clerk", 200, report_name="Q5D Custom Other", export_in_background="1"),
+ xq("export-background-denied", "clerk", 403, report_name="Q5D Query", export_in_background="1"),
+ # reportview.export_query
+ xl("list-csv", "admin", 200),
+ xl("list-excel", "admin", 200, file_format_type="Excel", add_totals_row="1"),
+ xl("list-selected", "admin", 200, selected_items='["d-b","d-a"]'),
+ xl("list-visible", "admin", 200, visible_names='["d-c","d-a"]'),
+ xl("list-clerk-denied", "clerk", 403),
+ xl("list-clerk", "clerk", 200, doctype="M5 Perm Ref", fields='["name"]', order_by="name asc"),
+ xl("list-clerk-ignore", "clerk", 200, doctype="M5 Perm Ref", fields='["name"]', order_by="name asc", ignore_permissions="1", user="Administrator"),
+ xl("list-guest", "guest", 403),
+ xl("list-bad-field", "admin", 417, fields='["nope"]'),
+ xl("list-missing", "admin", 404, doctype="M5 Nope"),
+ xl("list-title", "admin", 200, title="Q5D ü/ä"),
+ c5d("list-get", "admin", "GET", LISTX + '?doctype=M5 Perm Doc&file_format_type=CSV&fields=["name"]', 200),
+ # CRM (frontend/src/components/ViewControls.vue:815 grouped, :833 flat): a link the browser opens
+ c5d("list-crm", "admin", "GET", LISTX + '?file_format_type=Excel&title=M5 Perm Doc&doctype=M5 Perm Doc&fields=["name","title","amount"]&filters={}&order_by=modified desc&page_length=20&start=0&view=Report&with_comment_count=1', 200),
+ c5d("list-crm-selected", "admin", "GET", LISTX + '?file_format_type=CSV&title=M5 Perm Doc&doctype=M5 Perm Doc&fields=["name","title","amount"]&filters={}&order_by=modified desc&page_length=20&start=0&view=Report&with_comment_count=1&selected_items=["d-b"]', 200),
+ xl("list-background", "admin", 200, export_in_background="1"),
+ xl("list-background-clerk", "clerk", 200, export_in_background="1"),
+]
+# The builder's: the whitelisted methods of Prepared Report, which QA's list leaves to the corpus. They change the seed's
+# stored results, so they come after every call that reads one.
+PREP = "/api/method/frappe.core.doctype.prepared_report.prepared_report."
+CALLS_5D += [
+ c5d("b-queued", "clerk", "GET", PREP + "get_reports_in_queued_state?report_name=Q5D Prepared&filters={}", 200),
+ c5d("b-download", "admin", "GET", PREP + "download_attachment?dn=q5d-p2", 200),
+ c5d("b-download-clerk", "clerk", "GET", PREP + "download_attachment?dn=q5d-p2", 417),
+ c5d("b-download-guest", "guest", "GET", PREP + "download_attachment?dn=q5d-p2", 403),
+ c5d("b-download-missing", "admin", "GET", PREP + "download_attachment?dn=q5d-nope", 404),
+ c5d("b-csv", "admin", "POST", PREP + "enqueue_json_to_csv_conversion", 200, form={"prepared_report_name": "q5d-p2"}),
+ c5d("b-csv-clerk", "clerk", "POST", PREP + "enqueue_json_to_csv_conversion", 403, form={"prepared_report_name": "q5d-p2"}),
+ c5d("b-stop-clerk", "clerk", "POST", PREP + "stop_prepared_report", 403, form={"report_name": "q5d-p2"}),
+ c5d("b-make", "clerk", "POST", PREP + "make_prepared_report", 200, form={"report_name": "Q5D Prepared", "filters": '{"b": 1, "a": "x"}'}),
+ c5d("b-make-json", "admin", "POST", PREP + "make_prepared_report", 200, body={"report_name": "Q5D Prepared", "filters": {}}),
+ c5d("b-make-role", "clerk", "POST", PREP + "make_prepared_report", 403, form={"report_name": "Q5D Role SM", "filters": "{}"}),
+ c5d("b-make-guest", "guest", "POST", PREP + "make_prepared_report", 403, form={"report_name": "Q5D Prepared", "filters": "{}"}),
+ c5d("b-delete-clerk", "clerk", "POST", PREP + "delete_prepared_reports", 403, form={"reports": '[{"name": "q5d-p1"}]'}),
+ c5d("b-delete-missing", "admin", "POST", PREP + "delete_prepared_reports", 404, form={"reports": '[{"name": "q5d-nope"}]'}),
+ c5d("b-delete-none", "admin", "POST", PREP + "delete_prepared_reports", 200, form={"reports": "[]"}),
+ c5d("b-delete", "admin", "POST", PREP + "delete_prepared_reports", 200, form={"reports": '[{"name": "q5d-p2"}]'}),
+]
+# stock answers 5xx: run last, compare status, rows and ARC-03 only (as KNOWN_5C)
+CALLS_5D += [
+ c5d("run-no-args", "admin", "GET", QR + "run", 500),
+ c5d("run-nofile", "admin", "GET", QR + "run?report_name=Q5D Nofile", 500),
+ c5d("run-filters-junk", "admin", "GET", QR + "run?report_name=Q5D Query&filters=junk", 500),
+ xq("export-missing-clerk", "clerk", 500, report_name="Q5D Missing"),
+ xq("export-background-word", "admin", 500, report_name="Q5D Query", export_in_background="true"),
+ xq("export-idx-junk", "admin", 500, report_name="Q5D Script", visible_idx="junk"),
+ xl("list-format", "admin", 500, file_format_type="PDF"),
+ c5d("list-no-format", "admin", "GET", LISTX + '?doctype=M5 Perm Doc&fields=["name"]', 500),
+ xl("list-report-name", "admin", 500, report_name="Q5D Builder"),
+ xl("list-background-word", "admin", 500, export_in_background="true"),
+ c5d("run-loop", "admin", "GET", QR + "run?report_name=Q5D Loop A", 500),   # last: it can end its worker
+]
+
+# Stock answers 5xx: run last, as KNOWN_5C.
+LAST_5D = {c["step"] for c in CALLS_5D if c["expect"] == 500}
+KNOWN_5D = {s: "5a deviation 25: a 5xx response (Error Log snapshot) not built" for s in sorted(LAST_5D)}
+KNOWN_5D |= {
+	"q5d-export-no-columns": "5a deviation 11: responses of type page not built",
+	"q5d-export-prepared-none": "5a deviation 11: responses of type page not built",
+}
+
+
+KNOWN = KNOWN_5A | KNOWN_5B | KNOWN_5C | KNOWN_1B | KNOWN_1C | KNOWN_5D
 # The order p3-serve sends them in: every known call after every other one.
-_BATCHES = ((CALLS_5A, KNOWN_5A), (CALLS_5B, KNOWN_5B), (CALLS_5C, LAST_5C), (CALLS_1B, KNOWN_1B), (CALLS_1C, KNOWN_1C))
+_BATCHES = ((CALLS_5A, KNOWN_5A), (CALLS_5B, KNOWN_5B), (CALLS_5C, LAST_5C), (CALLS_1B, KNOWN_1B), (CALLS_1C, KNOWN_1C),
+	(CALLS_5D, LAST_5D))
 ALL_CALLS = (CALLS + [c for calls, known in _BATCHES for c in calls if c["step"] not in known]
 	+ [c for calls, known in _BATCHES for c in calls if c["step"] in known])
 # The stock make_notification_logs job of this step is forwarded to RFrappe's worker, and RFrappe's

@@ -164,3 +164,8 @@ def is_system_user(user: str | None = None) -> bool:
 def check_doctype_permission(doctype: str, ptype: str = "read") -> None:
 	"""frappe:frappe/permissions.py:924-938."""
 	return _core.perm_check_doctype_permission(doctype, ptype)
+
+
+def can_export(doctype, raise_exception=False, is_owner=False):
+	"""frappe:frappe/permissions.py:663-671."""
+	return _core.permissions_can_export(doctype, raise_exception, is_owner)

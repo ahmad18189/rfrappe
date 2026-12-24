@@ -743,20 +743,33 @@ fn reportview_validate_args<'py>(py: Python<'py>, data: Bound<'py, PyAny>) -> R<
     validate_args(py, &data)
 }
 
-/// `get_form_params()` (frappe:frappe/desk/reportview.py:128-133) with `clean_params` (:315-318).
+/// `get_form_params()` (frappe:frappe/desk/reportview.py:128-133).
 #[pyfunction]
 fn reportview_get_form_params(py: Python<'_>) -> R<'_> {
     let f = frappe(py)?;
     let data = f
         .getattr("_dict")?
         .call1((f.getattr("local")?.getattr("form_dict")?,))?;
+    reportview_clean_params(data.clone())?;
+    validate_args(py, &data)?;
+    Ok(data)
+}
+
+/// `clean_params(data)` (frappe:frappe/desk/reportview.py:315-318).
+#[pyfunction]
+fn reportview_clean_params(data: Bound<'_, PyAny>) -> PyResult<()> {
     for param in DISALLOWED_PARAMS {
         if data.contains(param)? {
             data.del_item(param)?;
         }
     }
-    validate_args(py, &data)?;
-    Ok(data)
+    Ok(())
+}
+
+/// `parse_json(data)` (frappe:frappe/desk/reportview.py:321-344).
+#[pyfunction]
+fn reportview_parse_json(py: Python<'_>, data: Bound<'_, PyAny>) -> PyResult<()> {
+    parse_json(py, &data)
 }
 
 /// `add_user_info(user, user_info)` (frappe:frappe/utils/__init__.py:1213-1237).
@@ -858,10 +871,15 @@ fn reportview_compress<'py>(
             }
         }
     }
+    let mut values = values.into_any();
     if get(&args, "add_total_row")?.is_truthy()? {
-        return Err(not_built(
-            "reportview.compress with add_total_row (query_report.add_total_row, frappe:frappe/desk/reportview.py:388-390)",
-        ));
+        let meta = frappe(py)?
+            .getattr("get_meta")?
+            .call1((args.getattr("doctype")?,))?;
+        values = py
+            .module("frappe.desk.query_report")?
+            .getattr("add_total_row")?
+            .call1((values, &keys, meta))?;
     }
     let out = PyDict::new(py);
     out.set_item("keys", keys)?;
@@ -1171,6 +1189,8 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(reportview_extract_fieldnames, module)?)?;
     module.add_function(wrap_pyfunction!(reportview_validate_args, module)?)?;
     module.add_function(wrap_pyfunction!(reportview_get_form_params, module)?)?;
+    module.add_function(wrap_pyfunction!(reportview_clean_params, module)?)?;
+    module.add_function(wrap_pyfunction!(reportview_parse_json, module)?)?;
     module.add_function(wrap_pyfunction!(reportview_compress, module)?)?;
     module.add_function(wrap_pyfunction!(reportview_get, module)?)?;
     module.add_function(wrap_pyfunction!(utils_add_user_info, module)?)?;

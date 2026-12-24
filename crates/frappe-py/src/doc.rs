@@ -582,6 +582,15 @@ fn frappe_handler_check(
         ctx.note(|| format!("[sequence] rust:doc::frappe_handler_check {handler} ({doctype}.{method}) -> rust:notifications::clear_doctype_notifications"));
         return crate::notifications::clear_doctype_notifications(ctx.py, doctype);
     }
+    if handler == "frappe.core.doctype.permission_log.permission_log.make_perm_log" {
+        ctx.note(|| format!("[sequence] rust:doc::frappe_handler_check {handler} ({doctype}.{method}) -> rust:permission_log::make_perm_log"));
+        let event = crate::utils::s(ctx.py, method);
+        return crate::permission_log::permission_log_make_perm_log(
+            ctx.py,
+            doc.0.clone(),
+            Some(event),
+        );
+    }
     fn holds(
         ctx: &Ctx<'_>,
         doc: &Doc<'_>,
@@ -1235,12 +1244,57 @@ fn init_valid_columns(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
         d.set_item("idx", 0)?;
     }
     let meta = doc_meta(ctx, doc)?;
-    for key in meta.meta.valid_fields() {
+    // without the virtual fields, whose cached property a value here would hide
+    for key in meta.meta.valid_columns() {
         if !d.contains(&key)? {
             d.set_item(&key, none(ctx.py))?;
         }
     }
     Ok(())
+}
+
+/// The value of a virtual field in `get_valid_dict` (:2638-2647): the controller's property of that name,
+/// else the expression in the field's options, else what the document holds.
+fn virtual_value<'py>(
+    ctx: &Ctx<'py>,
+    doc: &Doc<'py>,
+    fieldname: &str,
+    options: Option<&str>,
+    held: Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let py = ctx.py;
+    // is_a_property (frappe:frappe/utils/__init__.py:59, 810-812)
+    let property = PyTuple::new(
+        py,
+        [
+            py.module("builtins")?.getattr("property")?,
+            py.module("functools")?.getattr("cached_property")?,
+        ],
+    )?;
+    if let Some(on_class) = doc.0.get_type().getattr_opt(fieldname)? {
+        if on_class.is_truthy()? && on_class.is_instance(&property)? {
+            return doc.0.getattr(fieldname);
+        }
+    }
+    let Some(options) = options.filter(|o| !o.is_empty()) else {
+        return Ok(held);
+    };
+    // _evaluate_virtual_field_options (:2602-2609)
+    let safe_eval = ctx.frappe.getattr("safe_eval")?;
+    let globals = py
+        .module("frappe.utils.safe_exec")?
+        .call_method0("expression_safe_globals")?;
+    let locals = PyDict::new(py);
+    locals.set_item("doc", &doc.0)?;
+    let kw = kwargs(
+        py,
+        &[
+            ("code", pystr(py, options)),
+            ("eval_globals", globals),
+            ("eval_locals", locals.into_any()),
+        ],
+    )?;
+    safe_eval.call((), Some(&kw))
 }
 
 /// `get_valid_dict` (:2611-2696).
@@ -1281,13 +1335,15 @@ fn get_valid_dict<'py>(
         let is_virtual = df.is_some_and(|d| d.is_virtual);
         if let Some(df) = df {
             if df.is_virtual {
-                if ignore_virtual {
+                if ignore_virtual
+                    || !doc
+                        .0
+                        .getattr("permitted_fieldnames")?
+                        .contains(&fieldname)?
+                {
                     continue;
                 }
-                return Err(ctx.not_built(
-                    "virtual fields (permitted_fieldnames, computed values)",
-                    &meta.meta.name,
-                ));
+                value = virtual_value(ctx, doc, &fieldname, df.options.as_deref(), value)?;
             }
             let ft = df.fieldtype.as_str();
             if value.is_instance_of::<PyList>() && !df.is_table() {

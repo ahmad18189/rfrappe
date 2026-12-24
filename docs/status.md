@@ -40,10 +40,10 @@ Rust Bench CLI, on 2026-12-19, with its history.
 - Installing ERPNext, CRM and HRMS on a Rust-built site.
 - For G1:
   - **BOT-03 fails.** Every DocType the apps link to is there. Of the 805 framework names
-    ERPNext, CRM and HRMS import, 608 are built and compared and 197 are still missing (784 at M4);
-    of the 65 routes they call, 24 are and 41 are missing (`tools/bot03-walk`; first run in
-    [evidence/m4](../evidence/m4/README.md), step 21). The walk itself resolves 621 names and 25
-    routes: 13 names and 1 route exist but are not counted, because their main use is not built.
+    ERPNext, CRM and HRMS import, 621 are built and compared and 184 are still missing (784 at M4);
+    of the 65 routes they call, 25 are and 40 are missing (`tools/bot03-walk`; first run in
+    [evidence/m4](../evidence/m4/README.md), step 21). The walk itself resolves 632 names and 26
+    routes: 11 names and 1 route exist but are not counted, because their main use is not built.
     It is being built area by area, each batch compared call by call with stock (SQL text and
     parameters, typed results, full database log):
     - Batch 1a, 131 `frappe.utils` names: `tools/utils-diff`, 4,408 of 4,408 calls the same
@@ -193,7 +193,7 @@ Rust Bench CLI, on 2026-12-19, with its history.
       ([batch-1c.txt](catalog/batch-1c.txt), [deviations](catalog/batch-1c-deviations.txt),
       [evidence](../evidence/bot03-1c/)). Pair C only. No PDF was ever rendered: the ten cases that
       need a renderer were not compared. Not counted, because their main use is not built:
-      `save_file` and `remove_file` (they need the File document), `get_pdf`, `download_pdf`,
+      `save_file` and `remove_file` (they need the File document; counted since batch 5d), `get_pdf`, `download_pdf`,
       `get_traceback` and `execute_cmd`. Not built: `frappe.get_print`, the website's router
       (`get_html_for_route`), the Server Script controller.
     - 1c was compared in one run on the tree merged with 5c and 1b
@@ -201,7 +201,37 @@ Rust Bench CLI, on 2026-12-19, with its history.
       `tools/p3-serve` and `tools/deep-values` ran on a release build too, with the same result step
       by step. The earlier batches did not regress. One more ARC-03 check fails than before the
       merge, on stock's side only.
-    - Next: 5d and 5e (the rest of desk).
+    - Batch 5d, desk: query reports, prepared reports, and the exports of reports and lists. A gap first:
+      "Export in Background", a checkbox of the desk's export dialog, ends in NotImplementedError until
+      `frappe.sendmail` is built; no code of ERPNext, CRM or HRMS at the pinned commits asks for it.
+      Built: `frappe.desk.query_report` (`get_report_doc`, `get_reference_report`, `run`,
+      `get_filtered_data`, `export_query`) for Query, Script, Report Builder, custom and snapshot
+      reports, with the filters by user, totals and columns; `reportview.export_query`; CSV and Excel
+      files; the timer that turns a slow report into a prepared one, prepared reports with their worker
+      job, inserting, saving and deleting a File, virtual fields, the access and permission logs
+      ([decision 0009](decisions/0009-reports.md)). 13 import names, `save_file` and `remove_file` of
+      batch 1c among them (619 are counted without these two), and 1 route:
+      `tools/db-diff --corpus desk5d_corpus`, 531 of 566 the same over a cold and a warm pass (283
+      cases); `--corpus desk5d_prepared_corpus`, 155 of 182 (91 cases); all but 6 of the 62 others
+      differ in statements only. Batch 1c's cases that waited for File: `utils1c_files_corpus`, 66 of 72, the
+      others in statements only. `tools/p3-serve`, 94 of the batch's 108 calls the same, 14 known calls
+      counted as differences; stock and RFrappe on one site, one Redis and one queue: `tools/report-cross`,
+      22 of 24 (the two are the mail of a background export), and `tools/desk5d_prepared_cross.py`,
+      48 of 48; `tools/report-timer`, 8 of 8
+      ([batch-5d.txt](catalog/batch-5d.txt), [deviations](catalog/batch-5d-deviations.txt),
+      [prepared reports](catalog/batch-5d-prepared.txt) and
+      [their deviations](catalog/batch-5d-prepared-deviations.txt), [evidence](../evidence/bot03-5d/)).
+      Pair C only. Not built: the scripts and modules of Frappe's own reports, writing a standard
+      report's files in developer mode, reading a DuckDB copy, moving a File between public and private,
+      thumbnails and unzip. Not compared: a mail that is sent, printing, a real replica.
+    - 5d was compared in one run on the tree merged with 5c, 1b and 1c
+      ([evidence/bot03-5d](../evidence/bot03-5d/)), on x86-64 under WSL2, with debug builds;
+      `tools/p3-serve` and `tools/deep-values` ran on a release build too, with the same result step
+      by step. The earlier batches did not regress; one case of `tools/deep-values` (1,140 of 1,162, as
+      before) was compared with 14 GB of memory for the container, because stock's process reached the
+      limit of 8 GB there. No ARC check fails on RFrappe's side of `tools/p3-serve`; the three that fail on
+      stock's side had failed before the merge.
+    - Next: 5e (the rest of desk).
   - Site context (BOT-05) and package identity (ARC-02) are recorded (2026-12-20,
     [decision 0004](decisions/0004-site-context-and-package-identity.md),
     [evidence/bot-05](../evidence/bot-05/summary.txt), [evidence/arc-02](../evidence/arc-02/summary.txt)),

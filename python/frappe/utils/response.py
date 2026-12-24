@@ -9,6 +9,7 @@ from re import Match
 from uuid import UUID
 
 from frappe import _core
+from frappe.utils.data import format_timedelta
 from frappe.utils.local import LocalProxy
 
 DateOrTimeTypes = (datetime.date, datetime.datetime, datetime.time)
@@ -24,7 +25,7 @@ def json_handler(obj):
 	if isinstance(obj, DateOrTimeTypes):
 		return str(obj)
 	elif isinstance(obj, datetime.timedelta):
-		raise NotImplementedError("serialising timedelta (format_timedelta) is not built in RFrappe yet")
+		return format_timedelta(obj)
 	elif isinstance(obj, LocalProxy):
 		return str(obj)
 	elif hasattr(obj, "__json__"):

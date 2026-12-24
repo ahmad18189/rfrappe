@@ -11,6 +11,11 @@ _u = _core.utils
 FORMULA_TRIGGER_CHARS = ("=", "+", "-", "@", "\t", "\r")  # csvutils.py:15
 
 
+def escape_formula_injection(value):
+	"""frappe:frappe/utils/csvutils.py:18-22."""
+	return _u.escape_formula_row([value])[0]
+
+
 def read_csv_content(fcontent, use_sniffer=False, delimiter=None):
 	"""frappe:frappe/utils/csvutils.py:71-136."""
 	return _u.read_csv_content(fcontent, use_sniffer, delimiter)

@@ -18,7 +18,6 @@ _NOT_BUILT = frozenset(
 		"_get",
 		"load_user_default_workspace",
 		"load_user",
-		"get_all_reports",
 	)
 )
 
@@ -40,6 +39,10 @@ class UserPermissions:
 	def get_can_read(self):
 		"""utils/user.py:215-219."""
 		return _core.user_perms_get_can_read(self)
+
+	def get_all_reports(self):
+		"""utils/user.py:310-311, through `DeskViews.get_allowed_reports` (`rust:prepared_report`)."""
+		return _core.prepared_report_all_reports()
 
 	def __getattr__(self, name):
 		if name in _NOT_BUILT:

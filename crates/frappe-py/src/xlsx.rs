@@ -6,7 +6,7 @@
 
 use crate::desk_assign::{db, mattr, none, o, throw, tr};
 use crate::imports::Modules;
-use crate::utils::{frappe, kw, not_built, pystr, raise, s, R};
+use crate::utils::{frappe, kw, pystr, raise, s, R};
 use frappe_core::utils::num;
 use pyo3::prelude::*;
 use pyo3::types::{PyDelta, PyDict, PyList, PySlice, PyString, PyTime, PyTuple};
@@ -877,11 +877,17 @@ fn xlsx_read_xls<'py>(py: Python<'py>, content: Bound<'py, PyAny>) -> R<'py> {
 
 /// `build_xlsx_response` (:690-693).
 #[pyfunction]
-fn xlsx_build_response(_data: Bound<'_, PyAny>) -> PyResult<()> {
-    Err(not_built(
-        "frappe.utils.xlsxutils.build_xlsx_response (it needs frappe.desk.utils.provide_binary_file)",
-        "frappe:frappe/utils/xlsxutils.py:690-693",
-    ))
+fn xlsx_build_response<'py>(
+    py: Python<'py>,
+    data: Bound<'py, PyAny>,
+    filename: Bound<'py, PyAny>,
+    styles: Bound<'py, PyAny>,
+) -> PyResult<()> {
+    let file = mattr(py, "frappe.utils.xlsxutils", "make_xlsx")?
+        .call((data, &filename), Some(&kw(py, &[("styles", styles)])?))?;
+    let content = file.call_method0("getvalue")?;
+    mattr(py, "frappe.desk.utils", "provide_binary_file")?.call1((filename, "xlsx", content))?;
+    Ok(())
 }
 
 // ---- helpers of other modules --------------------------------------------------------------------

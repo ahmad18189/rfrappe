@@ -283,6 +283,10 @@ impl<'py> Scope<'_, 'py> {
         if !user_permissions.is_truthy()? {
             return Ok(match_filters.into_any());
         }
+        if self.doctype.is_empty() {
+            // `doctype or self.permission_doctype` (query.py:1649) of a query without permissions.
+            return Err(no_attr("permission_doctype"));
+        }
         let permission_filters = PyDict::new(py);
         for df in self.doctype_link_fields(self.doctype)? {
             if df.ignore_user_permissions {

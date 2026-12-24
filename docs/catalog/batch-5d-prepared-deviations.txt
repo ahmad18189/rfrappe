@@ -1,0 +1,70 @@
+Batch 5d, second part (prepared reports, File insert and delete, virtual fields; BOT-03): what is
+not built, what differs from stock and what the comparison normalises. Compared on pair C only (stock
+Frappe 16.66.0 on m5a.localhost, RFrappe on m5b.localhost; bench /benches/m5/b, fixture
+tools/m5-fixture). Nothing here is a claim about pairs A, B or D.
+
+Closed by the merge with batch 1c; the numbers are kept:
+1. A Script Report whose script stands in its document, made as a prepared report ("b5p generate_report").
+2. A virtual field computed by an expression in its options ("b5p virtual: an expression in the field's options").
+3. A File whose content is a PDF (file.py:565-569) or, while the site strips Exif data, a JPEG (:923-930): built
+   with frappe.utils.pdf.pdf_contains_js and frappe.utils.image.strip_exif_data. "b5p pdf_contains_js", "b5p
+   strip_exif_data", "b5p File: a PDF *", "b5p File: a JPEG *", "b5p file_manager.save_file: a PDF".
+
+Not built; each raises NotImplementedError naming what is missing:
+4. File: making a public file private or the reverse (handle_is_private_changed), thumbnails,
+   unzip, zip_files, optimize_file, create_attachment_copy, after_rename, get_successors,
+   fetch_attached_to_field, get_extension, validate_file_url_matches_record, unique_url. Of
+   frappe.core.doctype.file.utils: setup_folder_path, get_extension, get_local_image, get_web_image,
+   remove_file_by_url, extract_images_from_doc, get_corrupted_image_msg, get_random_filename,
+   update_existing_file_docs, attach_files_to_document, relink_files, check_path_safety,
+   make_home_folder. frappe.utils.image.optimize_image and resize_images.
+5. The controllers of Scheduled Job Type and Security Settings, which have virtual fields: no document
+   of theirs is made, so none is served without its field: "b5p virtual: Frappe's own DocTypes".
+
+Differences:
+6. Statements only: an Error Log row. For its events stock loads the metas of Server Script, Webhook,
+   Flow Trigger and Automation Flow when its cache is cold and asks a cached map; RFrappe asks the
+   tables directly (as batches 5b and 5c): "qa5d PR2", "qa5d PR9"; a File row's events the same way:
+   "qa1c file save: bank statement import [warm]", "qa1c sec file names of dots", "qa1c sec file
+   backslash and NUL" (batch 1c's cases). In "qa5d PR3" RFrappe loads the Server Script map that stock
+   had already loaded for PR2's Error Log.
+7. Statements only: stock reads the User document with its child tables for UserPermissions
+   (frappe:frappe/utils/user.py:49-64) and for the session's user; RFrappe reads what it needs:
+   "qa5d PR15", "b5p sec allowed reports".
+8. Statements only: the Error Log of a result that cannot be read. An exception raised in Rust has no
+   Python frames, so its text has no line "Traceback (most recent call last):"; the exception, its
+   last lines, is the same: "qa5d PR9 broken results".
+9. Statements only, and values measured in the run: peak_memory_usage of a Prepared Report, size and
+   hash of a stored result (they depend on execution_time), and the random name of the Prepared Report
+   in the link of its Notification Log: "b5p generate_report: failures", "...: every type of value",
+   "...: custom reports", "...: an error's text", "...: the monitor", "b5p generate_report" itself. In the
+   message of "b5p process_filters_for_prepared_report" the size of the stack that the recursion guard or
+   Python names, which varies on both sides.
+10. With developer_mode the error stored in a Prepared Report has no listing of the frames' local
+   variables (frappe:frappe/utils/error.py), as frappe.log_error in RFrappe.
+11. Shared Redis key: `{db}|user:{user}:has_role:Report`, stock's own, read never and written as stock
+   writes it (21600 s). `document_cache::*` is neither read nor written (decision 0005).
+12. Two jobs for the same Prepared Report at the same moment: the one that loses fails at its first UPDATE in
+   RFrappe (error 1020, "Record has changed since last read") and at its last in stock. Both are tried again and
+   end Completed. Seen by hand in the review; no case.
+
+Behaviour that equals stock's is not listed here.
+
+What the comparison normalises (tools/desk5d_prepared_corpus.py normalise, and its helpers), nothing
+else: as desk5d_corpus, plus
+13. `execution_time` in a stored result, a measured time; the stored bytes are compared with gzip's own
+   output for the text, and size and hash of its File row with the file. The time that stands in a
+   stored file's name (tools/desk5d_prepared_cross.py; the corpus stops the clock instead).
+14. The order of the names in the list of allowed reports: stock reads them through `tabHas Role`
+   without an ORDER BY, whose rows have random names on each site. On one site both sides gave the
+   same string.
+15. The random name in the message about a File that was not saved; in the cases with images, the address of
+   the buffer in Pillow's message.
+
+Not compared here:
+16. Two processes at the same time, but for 12: two inserts of one file name.
+17. The scheduler starting expire_stalled_report and clear_old_logs: the functions were called. A mail
+   that is sent: in "qa5d BG6" and "qa5d RV22" the case records it in place of frappe.sendmail, which
+   RFrappe does not have.
+18. frappe.utils.get_hook_method, call_hook_method, create_folder, get_site_path and
+   csvutils.escape_formula_injection by cases of their own; they ran inside the File cases.

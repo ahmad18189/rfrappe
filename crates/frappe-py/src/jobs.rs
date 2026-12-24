@@ -481,7 +481,27 @@ pub(crate) fn traceback_text(py: Python<'_>, err: &PyErr) -> PyResult<String> {
 pub(crate) fn log_error_for(py: Python<'_>, title: &str, err: &PyErr) -> PyResult<()> {
     let none = py.None().into_bound(py);
     let title = pyo3::types::PyString::new(py, title).into_any();
-    write_error_log(py, title, &none, &none, &none, Some(err)).map(drop)
+    write_error_log(py, title, &none, &none, &none, Some(err), false).map(drop)
+}
+
+/// `frappe.log_error(title, defer_insert=True)` for an exception being handled.
+pub(crate) fn log_error_deferred(py: Python<'_>, title: &str, err: &PyErr) -> PyResult<()> {
+    let none = py.None().into_bound(py);
+    let title = pyo3::types::PyString::new(py, title).into_any();
+    write_error_log(py, title, &none, &none, &none, Some(err), true).map(drop)
+}
+
+/// `Document.log_error(title)` for an exception being handled (frappe:frappe/model/document.py:2142-2150).
+pub(crate) fn log_doc_error(
+    py: Python<'_>,
+    doc: &Bound<'_, PyAny>,
+    title: &str,
+    err: &PyErr,
+) -> PyResult<()> {
+    let none = py.None().into_bound(py);
+    let title = pyo3::types::PyString::new(py, title).into_any();
+    let (doctype, name) = (doc.getattr("doctype")?, doc.getattr("name")?);
+    write_error_log(py, title, &none, &doctype, &name, Some(err), false).map(drop)
 }
 
 /// `log_error` (frappe:frappe/utils/error.py:39-100). `err` is the exception being handled, if one is.
@@ -492,6 +512,7 @@ fn write_error_log<'py>(
     reference_doctype: &Bound<'py, PyAny>,
     reference_name: &Bound<'py, PyAny>,
     err: Option<&PyErr>,
+    defer_insert: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     let f = frappe(py)?;
     // The caller may have swapped the two: a title of several lines is the traceback (:50-60).
@@ -529,16 +550,20 @@ fn write_error_log<'py>(
     doc.set_item("method", title)?;
     doc.set_item("reference_doctype", reference_doctype)?;
     doc.set_item("reference_name", reference_name)?;
-    // `get_trace_id()` is the request monitor's, which is not built.
-    doc.set_item("trace_id", py.None())?;
+    doc.set_item("trace_id", crate::report::monitor_get_trace_id(py)?)?;
     doc.set_item("metadata", error_metadata(py)?)?;
     doc.set_item(
         "fingerprint",
         err.map(|e| fingerprint(py, e)).transpose()?.flatten(),
     )?;
     let log = f.getattr("get_doc")?.call1((doc,))?;
-    if Ctx::new(py)?.flag_on("read_only")? {
-        return Err(not_built("deferred Error Log inserts (read-only)"));
+    let in_read_only_transaction = match f.getattr("db")?.getattr_opt("in_read_only_transaction")? {
+        Some(on) => on.is_truthy()?,
+        None => false,
+    };
+    if Ctx::new(py)?.flag_on("read_only")? || defer_insert || in_read_only_transaction {
+        log.call_method0("deferred_insert")?;
+        return Ok(log);
     }
     log.call_method(
         "insert",
@@ -666,9 +691,6 @@ fn log_error<'py>(
     reference_name: Bound<'py, PyAny>,
     defer_insert: Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    if defer_insert.is_truthy()? {
-        return Err(not_built("frappe.log_error(defer_insert=True)"));
-    }
     let exc = py.module("sys")?.call_method0("exception")?;
     let err = (!exc.is_none()).then(|| PyErr::from_value(exc));
     write_error_log(
@@ -678,6 +700,7 @@ fn log_error<'py>(
         &reference_doctype,
         &reference_name,
         err.as_ref(),
+        defer_insert.is_truthy()?,
     )
 }
 

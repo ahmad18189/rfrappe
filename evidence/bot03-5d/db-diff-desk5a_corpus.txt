@@ -1,0 +1,40 @@
+BOT-03 batch 5d, merged onto batches 5c, 1b and 1c.
+Tree a1a06cca0910d915bbaa3febffb3d28b75a9f618, 2026-12-24, right after the counted run, 16:25 to 16:27 UTC; x86-64 under WSL2, debug build.
+Ran on Bench 8. The run was split: Bench 1 docs, form-cross; Bench 2 db, m5-lifecycle, meta-invalidation, query-diff, utils-diff, walk; Bench 5 cache-0005, cross1b, cross1b-control, desk5d, desk5d_prepared; Bench 6 desk5c, docs4b; Bench 7 p3-serve, p3-serve-release, utils1b, utils1c, utils1c_files, utils1c_writes; Bench 8 deep-values, deep-values-release, desk5a, desk5b; Bench 9 prepared-cross, report-cross-both, report-cross-rf, report-timer.
+Run again with the correction of batch-5d-deviations.txt, 22. The final tree has the same code; one call is laid out on one line there.
+
+== cold pass
+stock:   /benches/upd/b/apps/frappe/frappe
+rfrappe: /benches/m3/snap/src/python/frappe
+
+differences
+- [85] qa5a dashboard_chart module import: value
+    result stock:   ["list", [["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]]]]
+    result rfrappe: ["list", [["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.desk.doctype.dashboard_chart.dashboard_chart.get_permission_query_conditions is not implemented in RFrappe yet"]]], ["str", ""]]], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.desk.doctype.dashboard_chart.dashboard_chart.has_permission is not implemented in RFrappe yet"]]], ["str", ""]]], ["list", [["bool", true], ["str", ""]]], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.desk.doctype.dashboard_chart.dashboard_chart.get is not implemented in RFrappe yet"]]], ["str", ""]]]]]
+- [93] qa5a client.get_list expand: value
+    result stock:   ["list", [["list", [["list", [["_dict", [[["str", "name"], ["str", "s-alpha"]], [["str", "party"], ["NoneType", null]]]]]], ["str", ""]]], ["list", [["list", [["_dict", [[["str", "name"], ["str", "s-alpha"]], [["str", "party"], ["NoneType", null]]]]]], ["str", ""]]]]]
+    result rfrappe: ["list", [["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.client.get_list with expand (attach_expanded_links, frappe:frappe/client.py:67-73) is not implemented in RFrappe yet"]]], ["str", ""]]], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.client.get_list with expand (attach_expanded_links, frappe:frappe/client.py:67-73) is not implemented in RFrappe yet"]]], ["str", ""]]]]]
+- [99] qa5a db_query module surface: value
+    result stock:   ["list", [["bool", true], ["list", [["type", "frappe.model.db_query.DatabaseQuery"], ["str", ""]]]]]
+    result rfrappe: ["list", [["bool", true], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.model.db_query.DatabaseQuery is not implemented in RFrappe yet"]]], ["str", ""]]]]]
+
+total: 156 cases, 153 same, 3 differ (walk 0, value 3, statements 0, harness error 0), 0 NotImplementedError; statements in the cases that are the same: 708; in all cases: stock 710, rfrappe 710
+== warm pass
+stock:   /benches/upd/b/apps/frappe/frappe
+rfrappe: /benches/m3/snap/src/python/frappe
+
+differences
+- [85] qa5a dashboard_chart module import: value
+    result stock:   ["list", [["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]]]]
+    result rfrappe: ["list", [["list", [["bool", true], ["str", ""]]], ["list", [["bool", true], ["str", ""]]], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.desk.doctype.dashboard_chart.dashboard_chart.get_permission_query_conditions is not implemented in RFrappe yet"]]], ["str", ""]]], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.desk.doctype.dashboard_chart.dashboard_chart.has_permission is not implemented in RFrappe yet"]]], ["str", ""]]], ["list", [["bool", true], ["str", ""]]], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.desk.doctype.dashboard_chart.dashboard_chart.get is not implemented in RFrappe yet"]]], ["str", ""]]]]]
+- [93] qa5a client.get_list expand: value
+    result stock:   ["list", [["list", [["list", [["_dict", [[["str", "name"], ["str", "s-alpha"]], [["str", "party"], ["NoneType", null]]]]]], ["str", ""]]], ["list", [["list", [["_dict", [[["str", "name"], ["str", "s-alpha"]], [["str", "party"], ["NoneType", null]]]]]], ["str", ""]]]]]
+    result rfrappe: ["list", [["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.client.get_list with expand (attach_expanded_links, frappe:frappe/client.py:67-73) is not implemented in RFrappe yet"]]], ["str", ""]]], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.client.get_list with expand (attach_expanded_links, frappe:frappe/client.py:67-73) is not implemented in RFrappe yet"]]], ["str", ""]]]]]
+- [99] qa5a db_query module surface: value
+    result stock:   ["list", [["bool", true], ["list", [["type", "frappe.model.db_query.DatabaseQuery"], ["str", ""]]]]]
+    result rfrappe: ["list", [["bool", true], ["list", [["list", [["str", "raised"], ["str", "builtins.NotImplementedError"], ["str", "frappe.model.db_query.DatabaseQuery is not implemented in RFrappe yet"]]], ["str", ""]]]]]
+
+total: 156 cases, 153 same, 3 differ (walk 0, value 3, statements 0, harness error 0), 0 NotImplementedError; statements in the cases that are the same: 677; in all cases: stock 679, rfrappe 679
+
+total over cold+warm: 312 cases, 306 same, 6 differ, 0 NotImplementedError
+desk5a_corpus: exit 1

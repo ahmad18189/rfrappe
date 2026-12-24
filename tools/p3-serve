@@ -159,6 +159,18 @@ def sorted_search(response):
 	return response
 
 
+def file_body(raw):
+	"""An answer that is a file, whole: an XLSX as its cells (`xlsx5d` of tools/desk5d_qa_prelude.py), anything
+	else as its bytes (Latin-1 text)."""
+	if raw[:2] != b"PK":
+		return {"<bytes>": raw.decode("latin-1")}
+	with open(os.path.join(HERE, "desk5d_qa_prelude.py")) as f:
+		text = f.read()
+	scope = {}
+	exec(text[text.index("def xlsx5d("):text.index("\ndef file5d(")], scope)
+	return {"<xlsx>": json.loads(json.dumps(scope["xlsx5d"](raw), default=str))}
+
+
 def request(port, host, method, path, body, auth, step, trace=None, timeout=120, form=None, raw=None, quoted=False):
 	conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
 	headers = {"Host": host, "Accept": "application/json", "X-QA-Step": step, "Connection": "close"}
@@ -200,7 +212,7 @@ def request(port, host, method, path, body, auth, step, trace=None, timeout=120,
 	try:
 		parsed = json.loads(raw)
 	except ValueError:
-		parsed = {"<non-json>": raw.decode("utf-8", "replace")[:300]}
+		parsed = file_body(raw) if step.startswith("q5d-") else {"<non-json>": raw.decode("utf-8", "replace")[:300]}
 	return {"status": r.status, "headers": head, "body": parsed, "_pid": int(pid) if pid else None}
 
 
@@ -488,6 +500,83 @@ def rows5c(cur, db, before):
 		out[k] = sorted((list(r[1:]) for r in cur.fetchall() if (table, r[0]) not in before), key=str)
 	out["docstatus"] = [list(r) for r in docstatus5c(cur, db) if r not in before]
 	return out
+
+
+SEED5D = r"""
+import sys
+sys.path.insert(0, sys.argv[1])
+import frappe
+import desk5d_corpus
+frappe.init(sys.argv[2])
+frappe.connect()
+scope = {"frappe": frappe, "SEED": sys.argv[3] == "seed"}
+exec(desk5d_corpus.PRELUDE, scope)
+exec('''
+frappe.db.sql("delete from `tabHas Role` where parent like 'Q5D%' or parent like 'q5d-cr%'")
+for t in ("Report Filter", "Report Column"):
+	frappe.db.sql(f"delete from `tab{t}` where parent like 'Q5D%'")
+frappe.db.sql("delete from `tabCustom Role` where name like 'q5d-cr%'")
+frappe.db.sql("delete from tabReport where name like 'Q5D%'")
+frappe.db.sql("delete from `tabPrepared Report` where name like 'q5d-%' or report_name like 'Q5D%'")
+frappe.db.sql("delete from tabFile where name like 'q5d-%'")
+drop5d()
+if SEED:
+	seed5d()
+	prep5d("q5d-p1", "Q5D Prepared", RESULT)
+	prep5d("q5d-p2", "Q5D Prepared", RESULT, owner=CLERK)
+frappe.db.commit()
+''', scope)
+frappe.destroy()
+"""
+
+
+def site5d(python, bench, env, site, action):
+	"""`clean` or `seed` the q5d rows, files and keys of a site, with QA's helpers (tools/desk5d_qa_prelude.py) in a
+	process of stock's, for either side. `seed` cleans first."""
+	r = subprocess.run([python, "-c", SEED5D, HERE, site, action], cwd=os.path.join(bench, "sites"), env=env, capture_output=True, text=True)
+	if r.returncode:
+		sys.exit(f"p3-serve: {action} of the 5d rows on {site} failed: {r.stderr[-1500:]}")
+
+
+ACCESS_QUEUE = "insert_queue_for_Access Log"
+
+
+def state5d(cur, db, cache_url):
+	"""What is there before a 5d call: rows5d gives what the call added."""
+	import redis
+
+	cur.execute(f"select name from `{db}`.`tabError Log`")
+	return {"errors": {r[0] for r in cur.fetchall()}, "access": redis.from_url(cache_url).llen(f"{db}|{ACCESS_QUEUE}")}
+
+
+def rows5d(cur, db, cache_url, before):
+	"""What a 5d call leaves on a tenant: the titles of its Error Logs, the reports whose time is kept (with the type of
+	the time), the deferred Access Log entries. The Error Logs and the entries are taken away again."""
+	import pickle
+
+	import redis
+
+	c = redis.from_url(cache_url)
+	cur.execute(f"select name, method, reference_doctype, reference_name from `{db}`.`tabError Log`")
+	new = [r for r in cur.fetchall() if r[0] not in before["errors"]]
+	for r in new:
+		cur.execute(f"delete from `{db}`.`tabError Log` where name=%s", (r[0],))
+	entries = [json.loads(x) for x in c.lrange(f"{db}|{ACCESS_QUEUE}", before["access"], -1)]
+	for _ in entries:
+		c.rpop(f"{db}|{ACCESS_QUEUE}")
+	return {
+		"error_log": sorted(([str(x) for x in r[1:]] for r in new)),
+		"report_execution_time": sorted([f.decode(), type(pickle.loads(v)).__name__] for f, v in c.hgetall(f"{db}|report_execution_time").items() if f.startswith(b"Q5D")),
+		"access_log": [{k: v for k, v in e.items() if k not in ("name", "creation", "modified", "timestamp")} for x in entries for e in (x if isinstance(x, list) else [x])],
+	}
+
+
+def run_time(response):
+	"""An answer of `query_report.run` with the time it took as its type and sign."""
+	message = response["body"].get("message") if isinstance(response.get("body"), dict) else None
+	if isinstance(message, dict) and "execution_time" in message:
+		message["execution_time"] = [type(message["execution_time"]).__name__, message["execution_time"] > 0]
+	return response
 
 
 def key_order(body):
@@ -809,9 +898,12 @@ def run_http(side, python, bench, env, root, out, auths, common):
 	seed5b(cur, dbs["X"])
 	site5c(python, bench, env, cfg["X"], "seed")
 	site5c(python, bench, env, cfg["Y"], "clean")
+	site5d(common["stock_python"], bench, common["stock_env"], cfg["X"], "seed")
+	site5d(common["stock_python"], bench, common["stock_env"], cfg["Y"], "clean")
 	steps5b = {c["step"] for c in p3_scenario.CALLS_5B}
 	steps5c = {c["step"] for c in p3_scenario.CALLS_5C}
 	steps1b = {c["step"] for c in p3_scenario.CALLS_1B}
+	steps5d = {c["step"] for c in p3_scenario.CALLS_5D}
 	bench_id = common["bench_id"]
 	import redis as _redis
 
@@ -862,6 +954,9 @@ def run_http(side, python, bench, env, root, out, auths, common):
 			if call["step"] in steps5c:
 				jobs_before = {j for q in QUEUES for j in queue_jobs(common["redis_queue"], bench_id, q)}
 				before5c = {t: state5c(cur, dbs[t]) for t in ("X", "Y")}
+			if call["step"] in steps5d:
+				jobs_before = {j for q in QUEUES for j in queue_jobs(common["redis_queue"], bench_id, q)}
+				before5d = {t: state5d(cur, dbs[t], common["redis_cache"]) for t in ("X", "Y")}
 			started = time.monotonic()
 			if call.get("kind") == "die":
 				pre_crash |= workers_before
@@ -970,6 +1065,15 @@ def run_http(side, python, bench, env, root, out, auths, common):
 				entry["jobs"] = [normal5b(jobview5b(common["redis_queue"], j, names)) for j in queue_jobs(common["redis_queue"], bench_id) if j not in jobs_before]
 				if call["step"] in SEARCH_1B:
 					entry["response"] = sorted_search(entry["response"])
+			if call["step"] in steps5d:
+				entry["response"] = run_time(entry["response"])
+				entry["rows5d"] = {t: normal(rows5d(cur, dbs[t], common["redis_cache"], before5d[t]), names) for t in ("X", "Y")}
+				entry["realtime"] = normal5b(normal(drain_events(events), names))
+				entry["key_order"] = list(r["body"]["message"]) if isinstance((r.get("body") or {}).get("message"), dict) else None
+				entry["jobs"] = []
+				for q, j in [(q, j) for q in QUEUES for j in queue_jobs(common["redis_queue"], bench_id, q) if j not in jobs_before]:
+					entry["jobs"].append(normal5b(jobview5b(common["redis_queue"], j, names)))
+					drop_job(common["redis_queue"], bench_id, j, q)
 			if call.get("seek_new_pid"):
 				entry["served_by_replacement_worker"] = r.get("_pid") not in pre_crash
 			if "expect" in call and r.get("status") != call["expect"]:
@@ -1078,6 +1182,8 @@ def run_http(side, python, bench, env, root, out, auths, common):
 		for t, db in dbs.items():
 			clean5b(cur, db, common["redis_cache"])
 			grants_left[t] = clean1c(cur, db, common["redis_cache"])
+		for t in ("X", "Y"):
+			site5d(common["stock_python"], bench, common["stock_env"], cfg[t], "clean")
 	sql, tids, unmarked = statements_by_marker(root, harness_threads(root), early)
 	outside = outside_connections(root, harness_threads(root))
 	for entry in results:
@@ -1560,6 +1666,7 @@ def main():
 	# RFRAPPE_TRACE: Rust starts the ARC-01 record at the top of every request and job.
 	envs = {"stock": base, "rfrappe": base | {"PYTHONPATH": os.path.join(a.bench, "apps", "qa_m5"), "RFRAPPE_TRACE": "1"}}
 	pythons = {"stock": a.stock_python, "rfrappe": a.rfrappe_python}
+	common |= {"stock_python": a.stock_python, "stock_env": base}
 	# Hooks changed with the app copy: drop stock's cached hooks for all four sites.
 	for side in SIDES:
 		for t in ("X", "Y"):

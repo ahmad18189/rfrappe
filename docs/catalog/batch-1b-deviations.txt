@@ -138,9 +138,10 @@ Shared-file changes outside this batch's files, for the merge:
 
 Found, not changed:
 26. Closed in the merge with batch 5c, but for modules that are not built: after `import frappe` stock has 23
-   submodules as attributes of `frappe`, because its own modules import them. RFrappe now has the 17 of
-   them that it has built (integrations since batch 1c), imported by python/frappe/__init__.py, and imports
-   none that stock does not. Reading one of the other six from `frappe` raises NotImplementedError naming it: _optimizations, automation_engine, concurrency_limiter, defaults, monitor, realtime.
+   submodules as attributes of `frappe`, because its own modules import them. RFrappe now has the 18 of
+   them that it has built (integrations since batch 1c, monitor since 5d), imported by python/frappe/__init__.py, and
+   imports none that stock does not. Reading one of the other five from `frappe` raises NotImplementedError naming it:
+   _optimizations, automation_engine, concurrency_limiter, defaults, realtime.
    hasattr() of one raises it too, where stock answers True.
 
 For the docs4b suite, not of this batch:
@@ -176,7 +177,9 @@ From the review of this batch (2026-12-24):
    tag column check of a list, translations, get_timedelta and the API key lookup of a request;
    and, before this batch, bulk delete, the mapper, encrypt, Error Log metadata and after_request hooks.
    Two places keep stock's rule, because the work is already committed or answered: a callback after a commit
-   (kept in frappe.db.after_commit_errors and logged as an error) and one after the response (logged).
+   (put aside as an Error Log row as stock does, and kept in frappe.db.after_commit_errors; where that row cannot
+   be put aside, stock raises out of the commit and RFrappe writes to the frappe logger) and one after the
+   response (logged).
 32. frappe.utils.global_search.search (frappe:frappe/utils/global_search.py:556-572) loads each hit's
    document to check the permission. If one hit is of a DocType whose controller RFrappe has not built, the
    whole search raises NotImplementedError naming it, where stock lists the hit: the alternative, a list

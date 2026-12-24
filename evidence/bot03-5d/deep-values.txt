@@ -1,0 +1,30 @@
+BOT-03 batch 5d, merged onto batches 5c, 1b and 1c.
+Tree c369e110d5ecf93ee01f341178c141365652d0df, 2026-12-24, right after the counted run, 16:03 to 16:05 UTC; x86-64 under WSL2, debug build.
+Ran on Bench 8. The run was split: Bench 1 docs, form-cross; Bench 2 db, m5-lifecycle, meta-invalidation, query-diff, utils-diff, walk; Bench 5 cache-0005, cross1b, cross1b-control, desk5d, desk5d_prepared; Bench 6 desk5c, docs4b; Bench 7 p3-serve, p3-serve-release, utils1b, utils1c, utils1c_files, utils1c_writes; Bench 8 deep-values, deep-values-release, desk5a, desk5b; Bench 9 prepared-cross, report-cross-both, report-cross-rf, report-timer.
+The servers loaded the _core of the debug build (read from /proc/<pid>/maps while they ran).
+This is the run of this tool alone with 14 GB of memory for the container. In the counted run, with 8 GB, stock's process reached the limit in "main as_json deep"; the other 1,161 cases had the same result.
+
+DIFF  sync search_link filters 480 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 200, 'class': None}
+DIFF  sync search_link filters 480 json-text: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 200, 'class': None}
+DIFF  sync search_link filters 480 form: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 200, 'class': None}
+DIFF  sync get_list filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  sync reportview filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  sync assign_to filters 480 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 404, 'class': 'DoesNotExistError'}
+DIFF  sync assign_multiple filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'TypeError'}
+DIFF  sync get_list children 480 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  sync get_list-items children 480 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'TypeError'}
+DIFF  sync reportview children 480 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  sync resource clerk filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  sync resource guest-read filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  sync resource guest-select filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  gthread get_list filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  gthread reportview filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  gthread assign_multiple filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'TypeError'}
+DIFF  gthread get_list children 480 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  gthread get_list-items children 480 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'TypeError'}
+DIFF  gthread reportview children 480 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  gthread resource clerk filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  gthread resource guest-read filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  gthread resource guest-select filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+deep-values: 1162 cases, 1140 the same, 22 differ, 0 lost
+deep-values: exit 1

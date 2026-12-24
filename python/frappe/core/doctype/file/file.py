@@ -1,16 +1,39 @@
-"""frappe:frappe/core/doctype/file/file.py: the File controller as far as loading a File, who may
-read it, and reading its content from the disk, in Rust (`rust:xlsx`, BOT-03 batch 1b, and `rust:files`,
-batch 1c). Every other method, so every save, rename and delete of a File, is not built and fails
-visibly; so does the rest of the module."""
+"""frappe:frappe/core/doctype/file/file.py: the File controller as far as a File is loaded, who may read
+it and its content (`rust:xlsx`, BOT-03 batch 1b, and `rust:files`, batch 1c), inserted, saved without
+a move and deleted (`rust:file_doc`, batch 5d). Thumbnails, zip files, optimising, copying, renaming and
+the rest of the module are not built and fail visibly."""
 
+import mimetypes  # noqa: F401
 import os
+import posixpath  # noqa: F401
+import re  # noqa: F401
+import shutil  # noqa: F401
+from urllib.parse import quote, unquote  # noqa: F401
 
 import frappe
-from frappe import _core
-from frappe.core.doctype.file.utils import decode_file_content  # noqa: F401
+from frappe import _, _core  # noqa: F401
+from frappe.database.schema import SPECIAL_CHAR_PATTERN  # noqa: F401
+from frappe.exceptions import DoesNotExistError  # noqa: F401
 from frappe.model.document import Document
-from frappe.utils import get_files_path, get_url  # noqa: F401
+from frappe.utils import (  # noqa: F401
+	call_hook_method,
+	cint,
+	cstr,
+	get_files_path,
+	get_hook_method,
+	get_table_name,
+	get_url,
+)
 from frappe.utils.file_manager import is_safe_path  # noqa: F401
+from frappe.utils.html_utils import escape_html  # noqa: F401
+
+from .exceptions import (  # noqa: F401
+	AttachmentLimitReached,
+	FileTypeNotAllowed,
+	FolderNotEmpty,
+	MaxFileSizeReachedError,
+)
+from .utils import *  # noqa: F403
 
 exclude_from_linked_with = True
 
@@ -20,50 +43,13 @@ FILE_ENCODING_OPTIONS = ("utf-8-sig", "utf-8", "windows-1250", "windows-1252")
 OLE_FILE_SIGNATURE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 
 _NOT_BUILT_METHODS = (
-	"autoname",
-	"before_insert",
-	"after_insert",
 	"create_attachment_copy",
-	"before_validate",
-	"validate",
-	"validate_attachment_change",
-	"validate_attachment_references",
-	"enforce_public_file_restrictions",
-	"normalize_file_url",
-	"get_site_url_prefix",
-	"validate_private_file_access",
 	"after_rename",
-	"on_trash",
-	"on_rollback",
-	"get_name_based_on_parent_folder",
 	"get_successors",
-	"handle_is_private_changed",
 	"fetch_attached_to_field",
-	"validate_attachment_limit",
-	"validate_remote_file",
-	"set_folder_name",
-	"set_file_type",
-	"validate_file_on_disk",
-	"validate_file_extension",
-	"check_content",
-	"validate_duplicate_entry",
-	"set_file_name",
-	"generate_content_hash",
 	"make_thumbnail",
-	"validate_empty_folder",
-	"validate_protected_file",
-	"_delete_file_on_disk",
 	"unzip",
-	"write_file",
-	"save_file",
-	"save_file_on_filesystem",
-	"check_max_file_size",
-	"delete_file_data_content",
-	"delete_file_from_filesystem",
 	"get_extension",
-	"create_attachment_record",
-	"add_comment_in_reference_doc",
-	"set_is_private",
 	"validate_file_url_matches_record",
 	"optimize_file",
 	"zip_files",
@@ -89,8 +75,64 @@ class File(Document):
 
 	@property
 	def is_remote_file(self):
-		"""file.py:88-92."""
+		"""file.py:89-92."""
 		return _core.file_is_remote_file(self)
+
+	def autoname(self):
+		"""file.py:94-103."""
+		_core.file_doc_autoname(self)
+
+	def before_insert(self):
+		"""file.py:105-146: the content is on the disk after this."""
+		_core.file_doc_before_insert(self)
+
+	def after_insert(self):
+		"""file.py:148-150."""
+		_core.file_doc_after_insert(self)
+
+	def before_validate(self):
+		"""file.py:175-177."""
+		self.validate_attachment_change()
+
+	def validate(self):
+		"""file.py:179-205."""
+		_core.file_doc_validate(self)
+
+	def validate_attachment_change(self):
+		"""file.py:207-221."""
+		_core.file_doc_validate_attachment_change(self)
+
+	def validate_attachment_references(self):
+		"""file.py:223-241."""
+		_core.file_doc_validate_attachment_references(self)
+
+	def enforce_public_file_restrictions(self):
+		"""file.py:243-250."""
+		_core.file_doc_enforce_public_file_restrictions(self)
+
+	def normalize_file_url(self):
+		"""file.py:252-278."""
+		_core.file_doc_normalize_file_url(self)
+
+	def get_site_url_prefix(self) -> str:
+		"""file.py:280-283."""
+		return _core.file_doc_get_site_url_prefix(self)
+
+	def validate_private_file_access(self):
+		"""file.py:285-313."""
+		_core.file_doc_validate_private_file_access(self)
+
+	def on_trash(self):
+		"""file.py:319-326."""
+		_core.file_doc_on_trash(self)
+
+	def on_rollback(self):
+		"""file.py:328-360."""
+		_core.file_doc_on_rollback(self)
+
+	def get_name_based_on_parent_folder(self) -> str | None:
+		"""file.py:362-364."""
+		return _core.file_doc_get_name_based_on_parent_folder(self)
 
 	def validate_file_path(self):
 		"""file.py:369-382."""
@@ -99,6 +141,50 @@ class File(Document):
 	def validate_file_url(self):
 		"""file.py:384-393."""
 		_core.file_validate_file_url(self)
+
+	def handle_is_private_changed(self):
+		"""Moving the file is not built."""
+		_core.file_doc_handle_is_private_changed(self)
+
+	def validate_attachment_limit(self):
+		_core.file_doc_validate_attachment_limit(self)
+
+	def validate_remote_file(self):
+		_core.file_doc_validate_remote_file(self)
+
+	def set_folder_name(self):
+		_core.file_doc_set_folder_name(self)
+
+	def set_file_type(self):
+		_core.file_doc_set_file_type(self)
+
+	def validate_file_on_disk(self):
+		return _core.file_doc_validate_file_on_disk(self)
+
+	def validate_file_extension(self):
+		_core.file_doc_validate_file_extension(self)
+
+	def check_content(self):
+		"""file.py:565-569."""
+		_core.file_doc_check_content(self)
+
+	def validate_duplicate_entry(self):
+		_core.file_doc_validate_duplicate_entry(self)
+
+	def set_file_name(self):
+		_core.file_doc_set_file_name(self)
+
+	def generate_content_hash(self):
+		_core.file_doc_generate_content_hash(self)
+
+	def validate_empty_folder(self):
+		_core.file_doc_validate_empty_folder(self)
+
+	def validate_protected_file(self):
+		_core.file_doc_validate_protected_file(self)
+
+	def _delete_file_on_disk(self):
+		_core.file_doc_delete_file_on_disk(self)
 
 	def exists_on_disk(self):
 		"""file.py:801-802."""
@@ -111,6 +197,39 @@ class File(Document):
 	def get_full_path(self):
 		"""file.py:842-875."""
 		return _core.file_get_full_path(self)
+
+	def write_file(self):
+		return _core.file_doc_write_file(self)
+
+	def save_file(
+		self,
+		content: bytes | str | None = None,
+		decode=False,
+		ignore_existing_file_check=False,
+		overwrite=False,
+	):
+		return _core.file_doc_save_file(self, content, decode, ignore_existing_file_check, overwrite)
+
+	def save_file_on_filesystem(self):
+		return _core.file_doc_save_file_on_filesystem(self)
+
+	def check_max_file_size(self):
+		return _core.file_doc_check_max_file_size(self)
+
+	def delete_file_data_content(self, only_thumbnail=False):
+		_core.file_doc_delete_file_data_content(self, only_thumbnail)
+
+	def delete_file_from_filesystem(self, only_thumbnail=False):
+		_core.file_doc_delete_file_from_filesystem(self, only_thumbnail)
+
+	def create_attachment_record(self):
+		_core.file_doc_create_attachment_record(self)
+
+	def add_comment_in_reference_doc(self, comment_type, text):
+		_core.file_doc_add_comment_in_reference_doc(self, comment_type, text)
+
+	def set_is_private(self):
+		_core.file_doc_set_is_private(self)
 
 	def is_downloadable(self):
 		"""file.py:1017-1018."""

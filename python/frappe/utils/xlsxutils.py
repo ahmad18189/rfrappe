@@ -1,7 +1,6 @@
 """`frappe.utils.xlsxutils` (frappe:frappe/utils/xlsxutils.py): writing and reading Excel files
 (BOT-03 batch 1b). What a sheet gets and how it is styled is Rust's (`rust:xlsx`); the workbooks are
-xlsxwriter's, openpyxl's and xlrd's, called as stock calls them. `build_xlsx_response` needs
-`frappe.desk.utils.provide_binary_file` and fails visibly until that is built."""
+xlsxwriter's, openpyxl's and xlrd's, called as stock calls them."""
 
 import re
 from dataclasses import dataclass
@@ -192,4 +191,4 @@ def read_xls_file_from_attached_file(content):
 
 def build_xlsx_response(data, filename, styles: dict | None = None):
 	"""xlsxutils.py:690-693."""
-	_core.xlsx_build_response(data)
+	_core.xlsx_build_response(data, filename, styles)
