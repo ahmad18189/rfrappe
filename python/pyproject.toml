@@ -49,6 +49,9 @@ dependencies = [
 	"typing-extensions==4.16.0",
 	"annotated-types==0.8.0",
 	"typing-inspection==0.4.5",
+	# Encryption of stored passwords (frappe:frappe/utils/password.py), frappe:pyproject.toml:45,
+	# at the reference bench's version.
+	"cryptography==50.0.2",
 ]
 
 [tool.maturin]
