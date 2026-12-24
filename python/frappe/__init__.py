@@ -188,7 +188,7 @@ _redis_init_lock = threading.Lock()
 
 def setup_redis_cache_connection():
 	"""`frappe.cache` (a RedisWrapper) and `frappe.client_cache` (the part RFrappe builds), made once
-	per process and connecting on first use (frappe:frappe/__init__.py:338-352)."""
+	per process and connecting on first use (frappe:frappe/__init__.py:341-352)."""
 	from frappe.utils.redis_wrapper import ClientCache, setup_cache
 
 	global cache, client_cache
@@ -512,7 +512,7 @@ def get_conf(site=None):
 
 
 def get_doc(*args, **kwargs):
-	"""`frappe.get_doc` (frappe:frappe/model/document.py:322-377)."""
+	"""`frappe.get_doc` (frappe:frappe/model/document.py:321-352)."""
 	from frappe.model.document import get_doc as _get_doc
 
 	return _get_doc(*args, **kwargs)
@@ -544,7 +544,7 @@ def delete_doc(
 	ignore_missing=True,
 	delete_permanently=False,
 ):
-	"""frappe:frappe/__init__.py:756-791; the deletion is Rust's (frappe:frappe/model/delete_doc.py)."""
+	"""frappe:frappe/__init__.py:756-790; the deletion is Rust's (frappe:frappe/model/delete_doc.py)."""
 	return _core.delete_doc(
 		doctype,
 		name,
@@ -574,7 +574,7 @@ def get_lazy_doc(doctype, name, *, for_update=None, check_permission=None):
 
 
 def get_cached_doc(*args, **kwargs):
-	"""frappe:frappe/model/document.py:4020-4035."""
+	"""frappe:frappe/model/document.py:4020-4034."""
 	return _core.model_get_cached_doc(*args, **kwargs)
 
 
@@ -713,7 +713,7 @@ def has_permission(
 	debug=False,
 	ignore_share_permissions=False,
 ):
-	"""frappe:frappe/__init__.py:620-668; the decision is Rust's (frappe:frappe/permissions.py)."""
+	"""frappe:frappe/__init__.py:621-667; the decision is Rust's (frappe:frappe/permissions.py)."""
 	return _core.perm_has_permission(
 		doctype,
 		ptype,
@@ -755,7 +755,7 @@ def call(fn, *args, **kwargs):
 
 
 def get_newargs(fn, kwargs):
-	"""frappe:frappe/__init__.py:1190-1213."""
+	"""frappe:frappe/__init__.py:1190-1212."""
 	import inspect
 
 	parameters = inspect.signature(fn).parameters
@@ -767,7 +767,7 @@ def get_newargs(fn, kwargs):
 
 
 def as_json(obj, indent=1, separators=None, ensure_ascii=True):
-	"""frappe:frappe/__init__.py:1445-1470."""
+	"""frappe:frappe/__init__.py:1445-1471."""
 	from frappe.utils.response import json_handler
 
 	if separators is None:
@@ -787,12 +787,17 @@ def generate_hash(txt=None, length=56):
 	import secrets
 
 	if txt:
-		raise NotImplementedError("generate_hash(txt) is deprecated and not built in RFrappe")
+		from frappe.deprecation_dumpster import deprecation_warning
+
+		deprecation_warning(
+			"unknown", "v17", "The `txt` parameter is deprecated and will be removed in a future release."
+		)
+
 	return secrets.token_hex(math.ceil(length / 2))[:length]
 
 
 def _(msg, lang=None, context=None):
-	"""frappe:frappe/utils/translations.py:4-40; the lookup is Rust's (`frappe._core.translate`)."""
+	"""frappe:frappe/utils/translations.py:4-48; the lookup is Rust's (`frappe._core.translate`)."""
 	return _core.translate(msg, lang, context)
 
 
@@ -821,7 +826,7 @@ def msgprint(
 	realtime=False,
 	allow_dangerous_html=False,
 ):
-	"""frappe:frappe/utils/messages.py:11-131. The message is sanitised by `clean_html` (nh3, as
+	"""frappe:frappe/utils/messages.py:11-119. The message is sanitised by `clean_html` (nh3, as
 	stock); `realtime=True` publishes it as the `msgprint` event instead of logging it."""
 	import inspect
 	from collections.abc import Sequence
@@ -991,7 +996,7 @@ def clear_cache(user=None, doctype=None):
 
 
 def clear_document_cache(doctype, name=None):
-	"""frappe:frappe/model/document.py:4062-4079; the work is Rust's."""
+	"""frappe:frappe/model/document.py:4062-4080; the work is Rust's."""
 	_core.clear_document_cache(doctype, name)
 
 
@@ -1088,7 +1093,7 @@ def throw_permission_error():
 
 
 def safe_decode(param, encoding="utf-8", fallback_map=None):
-	"""frappe:frappe/utils/data.py:2935-2955, without the fallback map."""
+	"""frappe:frappe/utils/data.py:2935-2953, without the fallback map."""
 	if fallback_map:
 		raise NotImplementedError("safe_decode(fallback_map=...) is not built in RFrappe yet")
 	try:
@@ -1285,6 +1290,12 @@ def is_setup_complete():
 	return _core.is_setup_complete()
 
 
+@whitelist(allow_guest=True)
+def ping():
+	"""frappe:frappe/__init__.py:1578-1580."""
+	return "pong"
+
+
 def validate_and_sanitize_search_inputs(fn):
 	"""frappe:frappe/__init__.py:1583-1598: a decorator, which stays in Python (D8)."""
 	import functools
@@ -1306,8 +1317,22 @@ def validate_and_sanitize_search_inputs(fn):
 	return wrapper
 
 
-# -- frappe:frappe/__init__.py:1634, 1640
+# -- frappe:frappe/__init__.py:50-56, 1612, 1631, 1634, 1640
+from frappe.config import get_common_site_config, get_site_config  # noqa: E402, F401
+def has_website_permission(doc=None, ptype="read", user=None, verbose=False, doctype=None):
+	"""frappe:frappe/__init__.py:670-706."""
+	return _core.frappe_has_website_permission(doc, ptype, user, verbose, doctype)
+
+
+from frappe.utils import create_folder, get_traceback, safe_eval  # noqa: E402, F401
 from frappe.utils.formatters import format_value  # noqa: E402
+from frappe.utils.jinja import (  # noqa: E402, F401
+	get_email_from_template,
+	get_jenv,
+	get_jloader,
+	get_template,
+	render_template,
+)
 
 format = format_value
 
@@ -1323,6 +1348,7 @@ import frappe.database.utils  # noqa: E402
 import frappe.desk.doctype.notification_log.notification_log  # noqa: E402
 import frappe.desk.form.document_follow  # noqa: E402
 import frappe.email  # noqa: E402
+import frappe.integrations  # noqa: E402
 import frappe.locale  # noqa: E402
 import frappe.model.docstatus  # noqa: E402
 import frappe.model.document  # noqa: E402
@@ -1346,7 +1372,6 @@ _NOT_BUILT = (
 	"automation_engine",
 	"concurrency_limiter",
 	"defaults",
-	"integrations",
 	"monitor",
 	"realtime",
 )

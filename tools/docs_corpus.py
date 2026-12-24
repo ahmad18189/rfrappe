@@ -226,6 +226,7 @@ CASES = [
 	("getseries digits", 'from frappe.model.naming import getseries\n[getseries("M5W-", d) for d in (0, 3, -4)]', "run"),
 	("getseries no memory", 'from frappe.model.naming import getseries\ngetseries("M5W-", 2**62)', "run"),
 	("random names of odd lengths", '[_generate_random_string(0), len(_generate_random_string(3)), frappe.generate_hash(length=0), frappe.generate_hash(length=-1)]', "run"),
+	("random name of no length", 'r = _generate_random_string(None); [len(r), len(r.rstrip("=")), r.lower() == r]', "run"),
 	("random name of a negative length", '_generate_random_string(-1)', "run"),
 	("random name no memory", '_generate_random_string(2**62)', "run"),
 	("generate_hash negative length", 'frappe.generate_hash(length=-3)', "run"),

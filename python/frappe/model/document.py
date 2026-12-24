@@ -233,9 +233,11 @@ class Document:
 			"save", self, {"ignore_permissions": ignore_permissions, "ignore_version": ignore_version}
 		)
 
+	@frappe.whitelist()
 	def submit(self):
 		return self._submit()
 
+	@frappe.whitelist()
 	def cancel(self):
 		return self._cancel()
 
@@ -258,7 +260,14 @@ class Document:
 	def reload(self):
 		return self.load_from_db()
 
-	def add_comment(self, comment_type="Comment", text=None, comment_email=None, comment_by=None):
+	@frappe.whitelist()
+	def add_comment(
+		self,
+		comment_type: str = "Comment",
+		text: str | None = None,
+		comment_email: str | None = None,
+		comment_by: str | None = None,
+	):
 		"""document.py:2074-2095."""
 		return _core.doc_add_comment(self, comment_type, text, comment_email, comment_by)
 
@@ -266,7 +275,8 @@ class Document:
 		"""document.py:1663-1670."""
 		return _core.rename_doc_rename_inner(self, name, merge, force, validate_rename)
 
-	def rename(self, name, merge=False, force=False, validate_rename=True):
+	@frappe.whitelist()
+	def rename(self, name: str | int, merge: bool = False, force: bool = False, validate_rename: bool = True):
 		"""document.py:1703-1707."""
 		return _core.rename_doc_rename(self, name, merge, force, validate_rename)
 
@@ -307,6 +317,32 @@ class Document:
 	def get_value_before_save(self, fieldname):
 		"""document.py:962-972."""
 		return _core.doc_get_value_before_save(self, fieldname)
+
+	def get_label_from_fieldname(self, fieldname):
+		"""document.py:3027-3039."""
+		return _core.doc_get_label(self, fieldname)
+
+	def get_password(self, fieldname="password", raise_exception=True):
+		"""document.py:3508-3514."""
+		return _core.doc_get_password(self, fieldname, raise_exception)
+
+	def is_dummy_password(self, pwd):
+		"""document.py:3516-3517."""
+		return _core.doc_is_dummy_password(pwd)
+
+	def get_formatted(
+		self, fieldname, doc=None, currency=None, absolute_value=False, translated=False, format=None
+	):
+		"""document.py:3548-3579."""
+		return _core.doc_get_formatted(self, fieldname, doc, currency, absolute_value, translated, format)
+
+	def is_print_hide(self, fieldname, df=None, for_print=True):
+		"""document.py:3581-3608."""
+		return _core.doc_is_print_hide(self, fieldname, df)
+
+	def in_format_data(self, fieldname):
+		"""document.py:3610-3619."""
+		return _core.doc_in_format_data(self, fieldname)
 
 	def get_latest(self):
 		if not getattr(self, "_doc_before_save", None):
@@ -833,23 +869,21 @@ _NOT_BUILT = {
 	"get_assigned_users": 2286,
 	"get_document_share_key": 2156,
 	"get_field_name_by_key_name": 2999,
-	"get_formatted": 3548,
-	"get_label_from_fieldname": 3027,
 	"get_liked_by": 2180,
-	"get_password": 3508,
 	"get_tags": 2312,
 	"get_url": 2069,
 	"get_valid_columns": 2726,
-	"in_format_data": 3610,
 	"is_child_table_same": 1185,
-	"is_dummy_password": 3516,
-	"is_print_hide": 3581,
 	"is_whitelisted": 1996,
 	"precision": 3519,
 	"remove_tag": 2306,
+	"remove_unpicklable_values": 2374,
 	"round_floats_in": 2043,
 	"set_fetch_from_value": 3209,
+	"show_unique_validation_message": 2981,
+	"throw_length_exceeded_error": 3389,
 	"update_modified": 3040,
+	"validate_amended_from": 861,
 	"validate_from_to_dates": 2259,
 	"validate_table_has_rows": 2035,
 	"validate_value": 2003,
@@ -870,3 +904,9 @@ def _not_built(name, line):
 for _name, _line in _NOT_BUILT.items():
 	if not hasattr(Document, _name):
 		setattr(Document, _name, _not_built(_name, _line))
+# read without a call in stock, or called without a document
+if not hasattr(Document, "hook"):
+	Document.hook = staticmethod(_not_built("hook", 1945))
+for _name, _line in {"is_locked": 481, "permitted_fieldnames": 2354}.items():
+	if not hasattr(Document, _name):
+		setattr(Document, _name, property(_not_built(_name, _line)))

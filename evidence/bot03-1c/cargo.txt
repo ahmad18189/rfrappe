@@ -1,0 +1,16 @@
+BOT-03 batch 1c, merged onto batches 5c and 1b with the fix for nested and oversized input.
+Tree e3eef12c1a964f6abd44668a79325d30ed6bf3af, 2026-12-24, from the same source right after the final run; x86-64 under WSL2, debug build.
+Ran on Bench 6. The run was split: Bench 1 desk5a, desk5c, docs, form-cross; Bench 2 db, docs4b, m5-lifecycle, meta-invalidation, query-diff, utils-diff, walk; Bench 6 deep-values, desk5b, p3-serve; Bench 7 cache-0005, cross1b, cross1b-control, utils1c, utils1c_files, utils1c_writes; Bench 8 deep-values-release, m5-lifecycle-2, p3-serve-release, utils1b.
+
+cargo fmt --all --check: exit 0
+cargo clippy -q --workspace --all-targets -- -D warnings: exit 0
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 123 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.32s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+cargo test -q --workspace: exit 0
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+cargo test -q -p frappe-py --lib: exit 0
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+cargo test -q -p frappe-core --features db --bins: exit 0

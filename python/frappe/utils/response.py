@@ -8,9 +8,15 @@ from pathlib import Path
 from re import Match
 from uuid import UUID
 
+from frappe import _core
 from frappe.utils.local import LocalProxy
 
 DateOrTimeTypes = (datetime.date, datetime.datetime, datetime.time)
+
+
+def is_traceback_allowed():
+	"""frappe:frappe/utils/response.py:68-78."""
+	return _core.response_is_traceback_allowed()
 
 
 def json_handler(obj):

@@ -3,6 +3,7 @@
 //! The walk is stock's: `os.listdir`, `os.path` and `glob.glob` through Python, so the file order
 //! is the same as stock's on the same tree. Syncing itself (`sync_all`, `sync_for`) is not built.
 
+use crate::imports::Modules;
 use crate::links::R;
 use crate::utils::frappe;
 use pyo3::prelude::*;
@@ -28,9 +29,9 @@ fn get_doc_files<'py>(
     doctypes: Option<Bound<'py, PyAny>>,
 ) -> R<'py> {
     let fr = frappe(py)?;
-    let os = py.import("os")?;
+    let os = py.module("os")?;
     let path = os.getattr("path")?;
-    let glob = py.import("glob")?.getattr("glob")?;
+    let glob = py.module("glob")?.getattr("glob")?;
     // A walk inside RFrappe's own frappe tree would find none of the module JSON stock ships
     // there; an empty list would pass silently (as create_entity_file_map below).
     let real = path.getattr("realpath")?;
@@ -115,7 +116,7 @@ fn get_doc_files<'py>(
 /// `read_doc_from_file(path)` (frappe:frappe/modules/import_file.py:183-195).
 fn read_doc_from_file<'py>(py: Python<'py>, path: &Bound<'py, PyAny>) -> R<'py> {
     if !py
-        .import("os")?
+        .module("os")?
         .getattr("path")?
         .call_method1("exists", (path,))?
         .is_truthy()?
@@ -125,13 +126,13 @@ fn read_doc_from_file<'py>(py: Python<'py>, path: &Bound<'py, PyAny>) -> R<'py> 
             path.str()?
         )));
     }
-    let builtins = py.import("builtins")?;
+    let builtins = py.module("builtins")?;
     let kwargs = PyDict::new(py);
     kwargs.set_item("encoding", "utf-8")?;
     let fh = builtins.getattr("open")?.call((path,), Some(&kwargs))?;
     let text = fh.call_method0("read");
     fh.call_method0("close")?;
-    match py.import("orjson")?.call_method1("loads", (text?,)) {
+    match py.module("orjson")?.call_method1("loads", (text?,)) {
         Ok(doc) => Ok(doc),
         Err(e) if e.is_instance_of::<pyo3::exceptions::PyValueError>(py) => {
             builtins
@@ -147,7 +148,7 @@ fn read_doc_from_file<'py>(py: Python<'py>, path: &Bound<'py, PyAny>) -> R<'py> 
 #[pyfunction]
 fn create_entity_file_map<'py>(py: Python<'py>, entities: Bound<'py, PyAny>) -> R<'py> {
     let fr = frappe(py)?;
-    let glob = py.import("glob")?.getattr("glob")?;
+    let glob = py.module("glob")?.getattr("glob")?;
     let map = PyDict::new(py);
     let entities: Vec<Bound<'py, PyAny>> = entities.try_iter()?.collect::<PyResult<_>>()?;
     for entity in &entities {

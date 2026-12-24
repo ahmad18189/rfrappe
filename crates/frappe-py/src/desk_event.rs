@@ -5,6 +5,7 @@
 //! User's `user_query` (frappe:frappe/core/doctype/user/user.py:1454-1485). BOT-03 batch 5a.
 
 use crate::desk::{int, none};
+use crate::imports::Modules;
 use crate::utils::{frappe, kw, s, R};
 use frappe_core::desk::{events_sql, WEEKDAYS};
 use pyo3::prelude::*;
@@ -28,7 +29,7 @@ pub(crate) fn only_for(py: Python<'_>, roles: Bound<'_, PyAny>, message: bool) -
         roles
     };
     let mine = py
-        .import("frappe.permissions")?
+        .module("frappe.permissions")?
         .getattr("get_roles")?
         .call0()?;
     let set = PySet::new(py, roles.try_iter()?.collect::<PyResult<Vec<_>>>()?)?;
@@ -56,7 +57,7 @@ pub(crate) fn only_for(py: Python<'_>, roles: Bound<'_, PyAny>, message: bool) -
 }
 
 fn utils<'py>(py: Python<'py>, name: &str) -> R<'py> {
-    py.import("frappe.utils")?.getattr(name)
+    py.module("frappe.utils")?.getattr(name)
 }
 
 /// `resolve_event(e, target_date, repeat_till)` (event.py:434-461).
@@ -100,7 +101,7 @@ fn resolve_event<'py>(
     new_event.setattr("original_starts_on", new_event.getattr("starts_on")?)?;
     new_event.setattr("original_ends_on", new_event.getattr("ends_on")?)?;
     let combine = py
-        .import("datetime")?
+        .module("datetime")?
         .getattr("datetime")?
         .getattr("combine")?;
     new_event.setattr(
@@ -150,10 +151,10 @@ pub(crate) fn event_get_events<'py>(
     let resolved = PyList::empty(py);
     let mut filters = filters.unwrap_or_else(|| none(py));
     if filters.is_instance_of::<PyString>() {
-        filters = py.import("json")?.call_method1("loads", (&filters,))?;
+        filters = py.module("json")?.call_method1("loads", (&filters,))?;
     }
     let filter_condition: String = py
-        .import("frappe.desk.reportview")?
+        .module("frappe.desk.reportview")?
         .getattr("get_filters_cond")?
         .call1(("Event", filters, PyList::empty(py)))?
         .extract()?;

@@ -10,6 +10,7 @@
 //! process and sent again before it next asks Redis for a token.
 
 use crate::cache::shared_client as client;
+use crate::imports::Modules;
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyTuple};
 use std::collections::BTreeSet;
@@ -43,7 +44,7 @@ fn answer<'py>(
 ) -> PyResult<Option<Bound<'py, PyAny>>> {
     match r {
         Ok(v) => Ok(Some(v)),
-        Err(e) if e.is_instance(py, &py.import("redis.exceptions")?.getattr("RedisError")?) => {
+        Err(e) if e.is_instance(py, &py.module("redis.exceptions")?.getattr("RedisError")?) => {
             Ok(None)
         }
         Err(e) => Err(e),
@@ -53,7 +54,7 @@ fn answer<'py>(
 /// A new token's value: random, and not from `random`, whose stream belongs to the apps.
 fn fresh(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
     let text = py
-        .import("os")?
+        .module("os")?
         .call_method1("urandom", (16,))?
         .call_method0("hex")?;
     crate::shared_value::dumps("a DocType's token", &text)

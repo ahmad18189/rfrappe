@@ -341,6 +341,18 @@ SW = [
 	("qa5a sw translated Country and DocType",
 	 'from frappe.desk.search import search_widget as s\n[s("Country", "ind"), s("Country", "", start=5, page_length=3), s("DocType", "m5 sea"),'
 	 ' as_user(CLERK, lambda: s("DocType", "m5 se"))]', "run"),
+	# `a, b = value`: only an exact list, tuple or dict says how many values are too many (Python 3.14)
+	("b5a two values expected, in a filter",
+	 'class L(list): pass\n[out(lambda: frappe.get_all("M5 Search Doc", filters={"name": v}, limit=1))'
+	 ' for v in (["="], [], ["=", "a", "b"], ("=",), ("=", 1, 2), L(["="]), L(["=", 1, 2]))]', "run"),
+	("b5a two values expected, from a hook",
+	 'from frappe.utils import get_formatted_email as g\nreal, r = frappe.get_hooks, []\n'
+	 'def hooks(name=None, *a, **k):\n    v = real(name, *a, **k)\n    if name is None:\n        v = frappe._dict(v, get_sender_details=["frappe.b5a_sender"])\n'
+	 '    return ["frappe.b5a_sender"] if name == "get_sender_details" else v\nfrappe.get_hooks = hooks\ntry:\n'
+	 '    for v in (["N", "n@example.com"], ("N", "n@example.com"), ("N",), ["N", "n@example.com", 1], None, "abc", iter("abc"), iter("a"), 5):\n'
+	 '        frappe.b5a_sender = lambda: v\n        r.append(out(lambda: g("Administrator")))\nfinally:\n    frappe.get_hooks = real\n    del frappe.b5a_sender\nr', "run"),
+	("b5a sw and sl page_length None",
+	 'from frappe.desk.search import search_link as l, search_widget as s\n[len(f(dt, "", page_length=None)) for f in (l, s) for dt in ("M5 Search Doc", "Country", "DocType")]', "run"),
 	("b5a sw translated, a page past 64 bits",
 	 'from frappe.desk.search import search_widget as s\n[s("Workflow State", "", start=a, page_length=n) for a, n in ('
 	 '(1, 2**63 - 1), (2**63 - 1, 10), (1, 2**64 - 1), (2**64 - 1, 10), ("99999999999999999999", "99999999999999999999"))]', "run"),

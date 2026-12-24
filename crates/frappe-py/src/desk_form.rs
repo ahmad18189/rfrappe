@@ -10,8 +10,9 @@
 //! become a File fails visibly (the File controller is not built).
 
 use crate::desk_assign::{b, db, is_exc, mattr, none, o, session_user, tr};
+use crate::imports::Modules;
 use crate::qb::RunQuery;
-use crate::utils::{frappe, kw, not_built, s, R};
+use crate::utils::{frappe, kw, not_built, s, unpack2, R};
 use pyo3::exceptions::PyException;
 use pyo3::prelude::*;
 use pyo3::types::{PyCFunction, PyDict, PyList, PySet, PyString, PyTuple};
@@ -47,7 +48,7 @@ fn form_add_comment<'py>(
     values.set_item("comment_email", session_user(py)?)?;
     values.set_item(
         "comment_by",
-        py.import("frappe.utils")?
+        py.module("frappe.utils")?
             .getattr("get_fullname")?
             .call0()?,
     )?;
@@ -124,31 +125,13 @@ fn form_update_comment<'py>(
 
 // ---- extract_images_from_html (file/utils.py:255-316) ----------------------------------------------
 
-/// `headers, content = data.split(",")`: the unpacking error Python raises for any other count.
-fn unpack2<'py>(
-    py: Python<'py>,
-    parts: &Bound<'py, PyAny>,
-) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
-    let n = parts.len()?;
-    if n != 2 {
-        let msg = if n > 2 {
-            format!("too many values to unpack (expected 2, got {n})")
-        } else {
-            format!("not enough values to unpack (expected 2, got {n})")
-        };
-        return Err(pyo3::exceptions::PyValueError::new_err(msg));
-    }
-    let _ = py;
-    Ok((parts.get_item(0)?, parts.get_item(1)?))
-}
-
 /// `_save_file(match)` (:258-307), up to the File it would save.
 fn save_file<'py>(py: Python<'py>, m: &Bound<'py, PyAny>) -> R<'py> {
     let data = m
         .call_method1("group", (1,))?
         .call_method1("split", ("data:",))?
         .get_item(1)?;
-    let (headers, content) = unpack2(py, &data.call_method1("split", (",",))?)?;
+    let (headers, content) = unpack2(&data.call_method1("split", (",",))?)?;
     let _mtype = headers.call_method1("split", (";", 1))?.get_item(0)?;
     let mut content = content;
     if content.is_instance_of::<PyString>() {
@@ -164,9 +147,9 @@ fn save_file<'py>(py: Python<'py>, m: &Bound<'py, PyAny>) -> R<'py> {
     }
     // safe_b64decode (frappe:frappe/utils/file_manager.py:22-33)
     let padded = content.add(pyo3::types::PyBytes::new(py, b"==="))?;
-    match py.import("base64")?.call_method1("b64decode", (padded,)) {
+    match py.module("base64")?.call_method1("b64decode", (padded,)) {
         Ok(_) => {}
-        Err(e) if e.is_instance(py, &py.import("binascii")?.getattr("Error")?) => {
+        Err(e) if e.is_instance(py, &py.module("binascii")?.getattr("Error")?) => {
             frappe(py)?.getattr("flags")?.setattr("has_dataurl", true)?;
             let alt = tr(py, "Image: Corrupted Data Stream")?;
             return Ok(s(
@@ -204,7 +187,7 @@ fn file_extract_images_from_html<'py>(
                 Ok(save_file(py, &args.get_item(0)?)?.unbind())
             },
         )?;
-        return py.import("re")?.call_method1(
+        return py.module("re")?.call_method1(
             "sub",
             (
                 r#"<img[^>]*src\s*=\s*["'](?=data:)(.*?)["']"#,
@@ -252,7 +235,7 @@ fn like_private_toggle_like<'py>(
     let attempt = || -> PyResult<()> {
         let liked_by = db(py)?.call_method1("get_value", (&doctype, &name, "_liked_by"))?;
         let liked_by = if liked_by.is_truthy()? {
-            py.import("json")?.call_method1("loads", (liked_by,))?
+            py.module("json")?.call_method1("loads", (liked_by,))?
         } else {
             PyList::empty(py).into_any()
         };
@@ -271,7 +254,7 @@ fn like_private_toggle_like<'py>(
             liked_by.call_method1("remove", (&user,))?;
             mattr(py, LIKE, "remove_like")?.call1((&doctype, &name))?;
         }
-        let dumped = py.import("json")?.call_method1("dumps", (&liked_by,))?;
+        let dumped = py.module("json")?.call_method1("dumps", (&liked_by,))?;
         let no_modified = kw(py, &[("update_modified", b(py, false))])?;
         if f.getattr("get_meta")?
             .call1((&doctype,))?
@@ -366,7 +349,7 @@ fn doctags<'py>(py: Python<'py>, dt: &Bound<'py, PyAny>) -> R<'py> {
 fn tag_check_user_tags(py: Python<'_>, dt: Bound<'_, PyAny>) -> PyResult<()> {
     let attempt = || -> PyResult<()> {
         let doctype = py
-            .import("frappe.query_builder")?
+            .module("frappe.query_builder")?
             .getattr("DocType")?
             .call1((&dt,))?;
         frappe(py)?
@@ -451,7 +434,7 @@ fn tag_get_tagged_docs<'py>(
     f.getattr("has_permission")?
         .call((&doctype,), Some(&kw(py, &[("throw", b(py, true))])?))?;
     let dt = py
-        .import("frappe.query_builder")?
+        .module("frappe.query_builder")?
         .getattr("DocType")?
         .call1((doctype,))?;
     f.getattr("qb")?
@@ -545,7 +528,7 @@ fn tag_doctags<'py>(
                     }
                 }
                 let tl = py
-                    .import("frappe.utils")?
+                    .module("frappe.utils")?
                     .getattr("unique")?
                     .call1((filtered,))?;
                 let tags = s(py, ",").call_method1("join", (&tl,))?;
@@ -641,7 +624,7 @@ fn tag_update_tags(py: Python<'_>, doc: Bound<'_, PyAny>, tags: Bound<'_, PyAny>
     for row in rows.try_iter()? {
         existing.append(row?.getattr("tag")?)?;
     }
-    let builtins = py.import("builtins")?;
+    let builtins = py.module("builtins")?;
     let set = builtins.getattr("set")?;
     let added = set
         .call1((&new_tags,))?
@@ -725,7 +708,7 @@ fn tag_link_clear_cache(py: Python<'_>, doc: Bound<'_, PyAny>) -> PyResult<()> {
 fn notifications_extract_mentions<'py>(py: Python<'py>, txt: Bound<'py, PyAny>) -> R<'py> {
     let f = frappe(py)?;
     let soup = py
-        .import("bs4")?
+        .module("bs4")?
         .getattr("BeautifulSoup")?
         .call1((txt, "html.parser"))?;
     let emails = PyList::empty(py);

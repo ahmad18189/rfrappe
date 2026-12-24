@@ -9,6 +9,7 @@
 //! the country names babel gives for `frappe.local.lang`.
 
 use crate::cache;
+use crate::imports::Modules;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyString};
 
@@ -18,8 +19,7 @@ const USER: &str = "lang_user_translations";
 type R<'py> = PyResult<Bound<'py, PyAny>>;
 
 fn frappe(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
-    crate::recursion::room()?;
-    py.import("frappe")
+    py.module("frappe")
 }
 
 /// `get_parent_language` (frappe:frappe/translate.py:84-93).
@@ -60,10 +60,10 @@ fn from_csv<'py>(py: Python<'py>, lang: &str, app: &str, out: &Bound<'py, PyDict
     if !path.exists() {
         return Ok(());
     }
-    let io = py.import("io")?;
+    let io = py.module("io")?;
     let text = std::fs::read_to_string(&path)?;
     let reader = py
-        .import("csv")?
+        .module("csv")?
         .getattr("reader")?
         .call1((io.getattr("StringIO")?.call(
             (text,),
@@ -72,7 +72,7 @@ fn from_csv<'py>(py: Python<'py>, lang: &str, app: &str, out: &Bound<'py, PyDict
                 &[("newline", PyString::new(py, "").into_any())],
             )?),
         )?,))?;
-    let strip_fn = py.import("frappe.utils.data")?.getattr("strip")?;
+    let strip_fn = py.module("frappe.utils.data")?.getattr("strip")?;
     let strip = |v: &Bound<'py, PyAny>| strip_fn.call1((v,));
     for row in reader.try_iter()? {
         let row: Vec<String> = row?.extract()?;
@@ -109,11 +109,11 @@ fn from_mo<'py>(py: Python<'py>, lang: &str, app: &str, out: &Bound<'py, PyDict>
         return Ok(());
     }
     let file = py
-        .import("builtins")?
+        .module("builtins")?
         .getattr("open")?
         .call1((path.to_string_lossy().to_string(), "rb"))?;
     let catalog = py
-        .import("babel.messages.mofile")?
+        .module("babel.messages.mofile")?
         .getattr("read_mo")?
         .call1((&file,));
     file.call_method0("close")?;
@@ -197,7 +197,7 @@ fn user_translations<'py>(py: Python<'py>, lang: &str) -> R<'py> {
 /// `frappe.local.lang`, as stock reads it, not the language being merged.
 fn translated_countries<'py>(py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
     let lang = frappe(py)?.getattr("local")?.getattr("lang")?;
-    let locale = py.import("babel.dates")?.getattr("Locale")?.call_method(
+    let locale = py.module("babel.dates")?.getattr("Locale")?.call_method(
         "parse",
         (lang,),
         Some(&crate::utils::kw(
@@ -207,7 +207,7 @@ fn translated_countries<'py>(py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
     )?;
     let territories = locale.getattr("territories")?;
     let info = py
-        .import("frappe.geo.country_info")?
+        .module("frappe.geo.country_info")?
         .getattr("get_all")?
         .call0()?;
     let out = PyDict::new(py);
@@ -331,19 +331,12 @@ pub(crate) fn translate<'py>(
     let lang = match lang.filter(|l| l.is_truthy().unwrap_or(false)) {
         Some(l) => l,
         None => {
-            // A job resolves its user's language on first use (translations.py:16-22).
-            if let Some(job) = local.getattr_opt("job")?.filter(|j| !j.is_none()) {
-                if !job.getattr("lang_resolved")?.is_truthy()? {
-                    let user = job.getattr("user")?;
-                    local.setattr("lang", user_lang(py, &user)?)?;
-                    job.setattr("lang_resolved", true)?;
-                }
-            }
+            settle_job_language(&local)?;
             local.getattr("lang")?
         }
     };
     let all = all_translations(py, &lang)?;
-    let as_unicode = py.import("frappe.utils.data")?.getattr("as_unicode")?;
+    let as_unicode = py.module("frappe.utils.data")?.getattr("as_unicode")?;
     let text = as_unicode.call1((&msg,))?.call_method0("strip")?;
     let context = context.filter(|c| c.is_truthy().unwrap_or(false));
     // stock tries the stripped message twice (`msg`, then `msg_with_html`, the same text).
@@ -361,7 +354,61 @@ pub(crate) fn translate<'py>(
     Ok(msg)
 }
 
+/// A job resolves its user's language on first use (frappe:frappe/utils/translations.py:16-22).
+fn settle_job_language(local: &Bound<'_, PyAny>) -> PyResult<()> {
+    if let Some(job) = local.getattr_opt("job")?.filter(|j| !j.is_none()) {
+        if !job.getattr("lang_resolved")?.is_truthy()? {
+            let user = job.getattr("user")?;
+            local.setattr("lang", user_lang(local.py(), &user)?)?;
+            job.setattr("lang_resolved", true)?;
+        }
+    }
+    Ok(())
+}
+
+/// What `print_language` puts away and brings back: the language and the request's two template
+/// environments, whose translations are the language's.
+const PRINT_STATE: [&str; 3] = ["lang", "jenv_restricted", "jenv_unrestricted"];
+
+/// `print_language` (frappe:frappe/translate.py:952-989) up to its `yield`: what was there before, or
+/// None when the language stays.
+#[pyfunction]
+fn translate_print_language_begin<'py>(
+    py: Python<'py>,
+    language: Bound<'py, PyAny>,
+) -> PyResult<Option<Vec<Bound<'py, PyAny>>>> {
+    let local = frappe(py)?.getattr("local")?;
+    settle_job_language(&local)?;
+    if !language.is_truthy()? || language.eq(local.getattr("lang")?)? {
+        return Ok(None);
+    }
+    let mut before = Vec::new();
+    for name in PRINT_STATE {
+        let value = local.getattr_opt(name)?;
+        before.push(value.unwrap_or_else(|| py.None().into_bound(py)));
+        let now = if name == "lang" {
+            Some(&language)
+        } else {
+            None
+        };
+        local.setattr(name, now)?;
+    }
+    Ok(Some(before))
+}
+
+/// Its `finally`.
+#[pyfunction]
+fn translate_print_language_end(py: Python<'_>, before: Vec<Bound<'_, PyAny>>) -> PyResult<()> {
+    let local = frappe(py)?.getattr("local")?;
+    for (name, value) in PRINT_STATE.into_iter().zip(before) {
+        local.setattr(name, value)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(translate, m)?)?;
+    m.add_function(wrap_pyfunction!(translate_print_language_begin, m)?)?;
+    m.add_function(wrap_pyfunction!(translate_print_language_end, m)?)?;
     Ok(())
 }

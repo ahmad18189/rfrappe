@@ -169,6 +169,47 @@ def clear_cache(stock_python, site, bench):
 		sys.exit(f"db-diff: clear_cache failed on {site}:\n{proc.stderr[-4000:]}")
 
 
+def site_state(a, site, when):
+	"""What the site holds (tools/db_diff_state.py), read with stock Frappe."""
+	out = os.path.join(a.out, f"state-{when}-{site.split('.')[0]}.json")
+	env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "VIRTUAL_ENV")}
+	proc = subprocess.run(
+		[a.stock_python, os.path.join(HERE, "db_diff_state.py"), site, os.path.abspath(out)],
+		cwd=os.path.join(a.bench, "sites"), env=env, capture_output=True, text=True, timeout=300,
+	)
+	if proc.returncode:
+		sys.exit(f"db-diff: the state of {site} could not be read:\n{proc.stderr[-4000:]}")
+	with open(out) as f:
+		return json.load(f)
+
+
+def state_changes(site, old, new, may_change):
+	"""The differences, one line each. `may_change` is the corpus's STATE_CHECK, {table: reason}: such a table's
+	change is printed with its reason and does not fail the run."""
+	lines = []
+	settings = (old["System Settings"], new["System Settings"])
+	for field in sorted(set(settings[0]) | set(settings[1])):
+		a, b = (s.get(field) for s in settings)
+		if a != b:
+			lines.append(f"{site} System Settings.{field}: {a!r} -> {b!r}")
+	for table in sorted(set(old["rows"]) | set(new["rows"])):
+		rows = [s["rows"].get(table) for s in (old, new)]
+		if rows[0] == rows[1] and old["content"].get(table) == new["content"].get(table):
+			continue
+		text = f"{site} `{table}`: " + (f"{rows[0]} -> {rows[1]} rows" if rows[0] != rows[1] else f"{rows[0]} rows, other content")
+		if table in may_change:
+			print(f"  {text} ({may_change[table]})")
+		else:
+			lines.append(text)
+	for key in ("indexes", "files"):
+		gone, come = ([x for x in one[key] if x not in other[key]] for one, other in ((old, new), (new, old)))
+		if gone or come:
+			lines.append(f"{site} {key}: gone {gone}, new {come}")
+	if not lines:
+		print(f"  {site}: System Settings, {len(new['rows'])} tables (rows and content), indexes and files are as they were")
+	return lines
+
+
 def main():
 	p = argparse.ArgumentParser()
 	p.add_argument("--bench", default="/benches/m5/b")
@@ -187,18 +228,35 @@ def main():
 		sys.exit("db-diff: --passes takes cold and/or warm")
 	root = root_connection()
 	grand = {"cases": 0, "same": 0, "differ": 0, "NIE": 0}
-	for name in passes:
-		out = os.path.join(a.out, name)
-		os.makedirs(out, exist_ok=True)
-		print(f"== {name} pass")
-		totals = run_pass(root, a, out, cold=name == "cold")
-		for k in grand:
-			grand[k] += totals[k]
+	corpus = load_corpus(a.corpus)
+	checked = getattr(corpus, "STATE_CHECK", None) is not None
+	left = []
+	if checked:
+		os.makedirs(a.out, exist_ok=True)
+		before = {s: site_state(a, s, "before") for s in ("m5a.localhost", "m5b.localhost")}
+	try:
+		for name in passes:
+			out = os.path.join(a.out, name)
+			os.makedirs(out, exist_ok=True)
+			print(f"== {name} pass")
+			totals = run_pass(root, a, out, cold=name == "cold")
+			for k in grand:
+				grand[k] += totals[k]
+	finally:
+		# Also when a worker crashed: what it committed by then is still there.
+		if checked:
+			print("\n== the sites after the run")
+			for s, old in before.items():
+				left += state_changes(s, old, site_state(a, s, "after"), corpus.STATE_CHECK)
+			for line in left:
+				print(f"  LEFT BEHIND  {line}")
+			if left:
+				print("the run left the sites changed: put them back before anything else is measured here")
 	print(
 		f"\ntotal over {'+'.join(passes)}: {grand['cases']} cases, {grand['same']} same, {grand['differ']} differ, "
 		f"{grand['NIE']} NotImplementedError"
 	)
-	sys.exit(1 if grand["differ"] else 0)
+	sys.exit(1 if grand["differ"] or left else 0)
 
 
 def run_pass(root, a, out, cold):

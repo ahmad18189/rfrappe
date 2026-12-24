@@ -4,6 +4,7 @@
 //! and the after-response session write. Python supplies Werkzeug's request and response
 //! objects, the Fernet cipher and the Redis client; the decisions are in `frappe_core::serve`.
 
+use crate::imports::Modules;
 use crate::site::{self, Ctx};
 use crate::trace;
 use frappe_core::serve::{self as core, ApiKeyAuth, Route, TxnEnd};
@@ -28,6 +29,14 @@ pub(crate) struct CallbackManager {
     functions: Mutex<VecDeque<Py<PyAny>>>,
 }
 
+impl CallbackManager {
+    /// Pop the next function, for callers that contain each one's failure. Not for Python: stock's class
+    /// has no such method, and a script holds these lists (`frappe.db.after_commit`).
+    pub(crate) fn pop(&self) -> Option<Py<PyAny>> {
+        lock(&self.functions).pop_front()
+    }
+}
+
 #[pymethods]
 impl CallbackManager {
     #[new]
@@ -50,7 +59,7 @@ impl CallbackManager {
             let next = lock(&self.functions).pop_front();
             match next {
                 Some(f) => {
-                    f.call0(py)?;
+                    crate::qb::call_back(py, f.bind(py))?;
                 }
                 None => return Ok(()),
             }
@@ -61,21 +70,16 @@ impl CallbackManager {
         lock(&self.functions).clear();
     }
 
-    /// Remove and return the functions from `start` on (used by `defer_enqueue_after_commit`).
-    fn cut(&self, start: usize) -> Vec<Py<PyAny>> {
+    /// Remove and return the functions after the first `count` (used by `defer_enqueue_after_commit`).
+    fn cut(&self, count: usize) -> Vec<Py<PyAny>> {
         let mut f = lock(&self.functions);
-        let at = start.min(f.len());
+        let at = count.min(f.len());
         f.split_off(at).into_iter().collect()
     }
 
     /// Drop the functions queued after the first `count` (frappe:frappe/utils/__init__.py:1298-1300).
     fn truncate(&self, count: usize) {
         drop(self.cut(count));
-    }
-
-    /// Pop the next function, for callers that contain each one's failure.
-    pub(crate) fn pop(&self) -> Option<Py<PyAny>> {
-        lock(&self.functions).pop_front()
     }
 
     fn __len__(&self) -> usize {
@@ -88,8 +92,7 @@ impl CallbackManager {
 }
 
 fn frappe(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
-    crate::recursion::room()?;
-    py.import("frappe")
+    py.module("frappe")
 }
 
 fn local(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
@@ -333,7 +336,7 @@ impl CookieManager {
                     .call_method1("get", (key, ""))?
                     .extract()?;
                 let current: String = py
-                    .import("urllib.parse")?
+                    .module("urllib.parse")?
                     .getattr("unquote")?
                     .call1((current,))?
                     .extract()?;
@@ -370,7 +373,7 @@ impl CookieManager {
     }
 
     fn flush_cookies(&self, py: Python<'_>, response: &Bound<'_, PyAny>) -> PyResult<()> {
-        let quote = py.import("urllib.parse")?.getattr("quote")?;
+        let quote = py.module("urllib.parse")?.getattr("quote")?;
         let cookies: Vec<(String, Py<PyDict>)> = lock(&self.cookies)
             .iter()
             .map(|(k, v)| (k.clone(), v.clone_ref(py)))
@@ -390,7 +393,7 @@ impl CookieManager {
             response.call_method("set_cookie", (key, quoted), Some(&kw))?;
         }
         // "expires yesterday!" (auth.py:457-461), once per name.
-        let dt = py.import("datetime")?;
+        let dt = py.module("datetime")?;
         let expires = dt.getattr("datetime")?.call_method0("now")?.call_method1(
             "__add__",
             (dt.getattr("timedelta")?
@@ -534,9 +537,9 @@ impl Session {
 
 /// `"".join(random.sample(string.ascii_lowercase, 10))` (database.py:1670).
 fn savepoint_name(py: Python<'_>) -> PyResult<String> {
-    let letters = py.import("string")?.getattr("ascii_lowercase")?;
+    let letters = py.module("string")?.getattr("ascii_lowercase")?;
     let sample = py
-        .import("random")?
+        .module("random")?
         .getattr("sample")?
         .call1((letters, 10))?;
     pyo3::types::PyString::new(py, "")
@@ -619,7 +622,7 @@ fn login_manager<'py>(
                 .getattr("cookies")?
                 .call_method1("get", ("sid", "Guest"))?
                 .extract()?;
-            py.import("urllib.parse")?
+            py.module("urllib.parse")?
                 .getattr("unquote")?
                 .call1((c,))?
                 .extract()?
@@ -744,7 +747,7 @@ fn make_form_dict(py: Python<'_>, request: &Bound<'_, PyAny>) -> PyResult<()> {
     let kw = [("as_text", true)].into_py_dict(py)?;
     let body: String = request.call_method("get_data", (), Some(&kw))?.extract()?;
     let args = if !body.is_empty() && request.getattr("is_json")?.is_truthy()? {
-        let orjson = py.import("orjson")?;
+        let orjson = py.module("orjson")?;
         match orjson.call_method1("loads", (body,)) {
             Ok(v) => v,
             Err(e) if e.is_instance(py, &orjson.getattr("JSONDecodeError")?) => {
@@ -907,7 +910,7 @@ fn request_host(request: &Bound<'_, PyAny>) -> PyResult<String> {
 #[pyfunction]
 fn init_request(py: Python<'_>, request: &Bound<'_, PyAny>) -> PyResult<()> {
     let frappe = frappe(py)?;
-    let app = py.import("frappe.app")?;
+    let app = py.module("frappe.app")?;
     let fixed: Option<String> = app.getattr("_site")?.extract()?;
     let host = request_host(request)?;
     let named = header(request, "X-Frappe-Site-Name")?;
@@ -1020,7 +1023,7 @@ fn validate_auth_via_api_keys(
     if source.as_deref().is_some_and(|s| s != "User") {
         return Err(not_built("Frappe-Authorization-Source other than User"));
     }
-    let b64 = py.import("base64")?;
+    let b64 = py.module("base64")?;
     let decode = |t: &str| -> Option<String> {
         let raw = b64.call_method1("b64decode", (t,)).ok()?;
         raw.call_method1("decode", ("utf-8",)).ok()?.extract().ok()
@@ -1113,7 +1116,7 @@ pub(crate) fn get_decrypted_password(
         return Err(not_built("generating a missing encryption_key"));
     }
     let decrypt = py
-        .import("frappe.utils.password")?
+        .module("frappe.utils.password")?
         .getattr("fernet_decrypt")?;
     match decrypt.call1((key, cipher, format!("{doctype}.{name}.{field}"))) {
         Ok(v) => v.extract(),
@@ -1123,14 +1126,14 @@ pub(crate) fn get_decrypted_password(
 }
 
 fn is_instance(py: Python<'_>, e: &PyErr, module: &str, class: &str) -> PyResult<bool> {
-    Ok(e.is_instance(py, &py.import(module)?.getattr(class)?))
+    Ok(e.is_instance(py, &py.module(module)?.getattr(class)?))
 }
 
 /// Dispatch (frappe:frappe/app.py:117-155): OPTIONS and `/api/` only.
 fn dispatch<'py>(py: Python<'py>, request: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
     let method: String = request.getattr("method")?.extract()?;
     let path: String = request.getattr("path")?.extract()?;
-    let werkzeug = py.import("werkzeug.wrappers")?;
+    let werkzeug = py.module("werkzeug.wrappers")?;
     if method == "OPTIONS" {
         return werkzeug.getattr("Response")?.call0();
     }
@@ -1171,7 +1174,7 @@ fn api_handle<'py>(
             if data.is_none() {
                 return build_json_response(py);
             }
-            if data.is_instance(&py.import("werkzeug.wrappers")?.getattr("Response")?)? {
+            if data.is_instance(&py.module("werkzeug.wrappers")?.getattr("Response")?)? {
                 return Ok(data);
             }
             response.set_item("message", data)?;
@@ -1247,14 +1250,14 @@ fn api_handle<'py>(
                 limit = 20i64.into_pyobject(py)?.into_any();
             }
             form.call_method1("setdefault", ("limit_page_length", limit))?;
-            let sbool = py.import("frappe.utils.data")?.getattr("sbool")?;
+            let sbool = py.module("frappe.utils.data")?.getattr("sbool")?;
             for param in ["as_dict", "debug"] {
                 let v = form.call_method1("get", (param,))?;
                 if !v.is_none() {
                     form.set_item(param, sbool.call1((v,))?)?;
                 }
             }
-            let get_list = py.import("frappe.client")?.getattr("get_list")?;
+            let get_list = py.module("frappe.client")?.getattr("get_list")?;
             f.getattr("call")?
                 .call((get_list, doctype), Some(form.cast::<PyDict>()?))?
         }
@@ -1267,7 +1270,7 @@ fn api_handle<'py>(
         Route::NotFound => return Err(raise_exc(py, "DoesNotExistError")),
         Route::MethodNotAllowed(valid) => {
             let e = py
-                .import("werkzeug.exceptions")?
+                .module("werkzeug.exceptions")?
                 .getattr("MethodNotAllowed")?
                 .call1((PyList::new(py, valid)?,))?;
             return Err(PyErr::from_value(e));
@@ -1302,8 +1305,12 @@ fn request_form_data<'py>(
 
 /// Frappe's whitelisted methods RFrappe has (python/frappe/client.py; BOT-03 batch 5a: the desk
 /// query helpers and notification counts, python/frappe/desk; batch 5b: assignments, comments,
-/// likes and tagged documents).
+/// likes and tagged documents; batch 1c: what the scripts and templates of its case list call).
 const BUILT_METHODS: &[&str] = &[
+    "frappe.ping",
+    "frappe.client.insert",
+    "frappe.client.set_value",
+    "frappe.client.delete",
     "frappe.client.submit",
     "frappe.client.cancel",
     "frappe.client.get_list",
@@ -1343,19 +1350,34 @@ const BUILT_METHODS: &[&str] = &[
     "frappe.utils.goal.get_monthly_goal_graph_data",
     "frappe.utils.global_search.search",
     "frappe.utils.nestedset.rebuild_tree_for_doctype",
+    // The document and the right to print it; the page itself is not built and says so.
+    "frappe.utils.print_format.download_pdf",
 ];
 
-/// Built functions of modules with routes that stock does not whitelist: a call to one is refused
-/// as in stock, with a 403, not as a method RFrappe lacks.
-const NOT_WHITELISTED: &[&str] = &[
-    "frappe.desk.form.load.get_attachments",
-    "frappe.desk.form.load.get_meta_bundle",
-    "frappe.desk.form.linked_with.get_linked_fields",
-    "frappe.desk.form.linked_with.get_child_tables_of_doctypes",
-];
+/// Whether stock refuses this name of Frappe's too, so that its own refusal can follow: a function that
+/// RFrappe has and does not mark as whitelisted (every one that stock marks is marked here:
+/// `bot03_1c_whitelisted_as_in_stock`), or what hangs from an attribute of `frappe` that is no module
+/// (`frappe.db.sql`), which stock cannot import either. False for a name RFrappe does not know.
+fn stock_refuses(py: Python<'_>, cmd: &str) -> bool {
+    let Some((module, name)) = cmd.rsplit_once('.') else {
+        return false;
+    };
+    let refused = || -> PyResult<bool> {
+        let f = frappe(py)?;
+        if let Some(first) = module.split('.').nth(1) {
+            if !f.getattr(first)?.is_instance_of::<PyModule>() {
+                return Ok(true);
+            }
+        }
+        let method = py.module(module)?.getattr(name)?;
+        Ok(!f.getattr("whitelisted")?.contains(method)?)
+    };
+    refused().unwrap_or(false)
+}
 
 /// `execute_cmd` (frappe:frappe/handler.py:69-89) with `is_whitelisted` and
 /// `is_valid_http_method` (frappe:frappe/__init__.py:493-511, handler.py:102-113).
+#[pyfunction]
 fn execute_cmd<'py>(py: Python<'py>, cmd: &str) -> PyResult<Bound<'py, PyAny>> {
     let f = frappe(py)?;
     let ctx = Ctx::new(py)?;
@@ -1366,16 +1388,20 @@ fn execute_cmd<'py>(py: Python<'py>, cmd: &str) -> PyResult<Bound<'py, PyAny>> {
         .and_then(|h| h.get(cmd))
         .and_then(|v| v.strings().last().cloned())
         .unwrap_or_else(|| cmd.to_string());
+    // An API Server Script of this name comes before the method (:72-75). RFrappe does not run it.
+    let script = crate::engine_perm::server_script_map(&ctx)?
+        .call_method1("get", ("_api", PyDict::new(py)))?
+        .call_method1("get", (cmd.as_str(),))?;
+    if script.is_truthy()? {
+        return Err(not_built(&format!("the Server Script {}", script.str()?)));
+    }
     // Frappe's own whitelisted methods are rebuilt one by one; the others (and the legacy
     // names frappe:frappe/hooks.py:478-492 overrides) fail visibly rather than as a 417.
     if cmd.starts_with("frappe.")
         && !BUILT_METHODS.contains(&cmd.as_str())
-        && !NOT_WHITELISTED.contains(&cmd.as_str())
+        && !stock_refuses(py, &cmd)
     {
         return Err(not_built(&format!("the Frappe method {cmd}")));
-    }
-    if conf(py, "server_script_enabled")?.is_truthy()? {
-        return Err(not_built("server scripts (server_script_enabled)"));
     }
     let method = match f.getattr("get_attr")?.call1((cmd.as_str(),)) {
         Ok(m) => m,
@@ -1440,7 +1466,7 @@ pub(crate) fn is_whitelisted(py: Python<'_>, method: &Bound<'_, PyAny>) -> PyRes
         // frappe:frappe/__init__.py:506-511: sanitize_html on each string argument. It returns
         // JSON and tag-free text unchanged (html_utils.py:175-180); the nh3 cleaning of the
         // rest is not built.
-        let json = py.import("json")?;
+        let json = py.module("json")?;
         let form = local(py)?.getattr("form_dict")?;
         for item in form.call_method0("items")?.try_iter()? {
             let value = item?.get_item(1)?;
@@ -1485,7 +1511,7 @@ fn build_json_response(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
     }
     make_logs_v1(py)?;
     let out = py
-        .import("werkzeug.wrappers")?
+        .module("werkzeug.wrappers")?
         .getattr("Response")?
         .call0()?;
     let status = response.call_method1("get", ("http_status_code",))?;
@@ -1497,13 +1523,13 @@ fn build_json_response(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
     let kw = PyDict::new(py);
     kw.set_item(
         "default",
-        py.import("frappe.utils.response")?
+        py.module("frappe.utils.response")?
             .getattr("json_handler")?,
     )?;
     kw.set_item("separators", PyTuple::new(py, [",", ":"])?)?;
     kw.set_item("ensure_ascii", false)?;
     let body = py
-        .import("json")?
+        .module("json")?
         .getattr("dumps")?
         .call((response,), Some(&kw))?;
     out.setattr("data", body.call_method1("encode", ("utf-8",))?)?;
@@ -1516,10 +1542,10 @@ fn compact_json<'py>(py: Python<'py>, v: &Bound<'py, PyAny>) -> PyResult<Bound<'
     kw.set_item("ensure_ascii", false)?;
     kw.set_item(
         "default",
-        py.import("frappe.utils.response")?
+        py.module("frappe.utils.response")?
             .getattr("json_handler")?,
     )?;
-    py.import("json")?.getattr("dumps")?.call((v,), Some(&kw))
+    py.module("json")?.getattr("dumps")?.call((v,), Some(&kw))
 }
 
 fn traceback_allowed(py: Python<'_>, status: u16) -> PyResult<bool> {
@@ -1640,7 +1666,7 @@ fn handle_exception<'py>(py: Python<'py>, err: PyErr) -> PyResult<Bound<'py, PyA
     // report_error(status) (response.py:39-65), v1.
     if traceback_allowed(py, status)? && (status != 404 || conf(py, "logging")?.is_truthy()?) {
         let tb = py
-            .import("traceback")?
+            .module("traceback")?
             .call_method1("format_exception", (value,))?;
         let text: String = pyo3::types::PyString::new(py, "")
             .call_method1("join", (tb,))?
@@ -1709,7 +1735,7 @@ fn log_error_to_logger(
         Some(n) => format!("frappe.{n}"),
         None => "frappe".into(),
     };
-    py.import("logging")?
+    py.module("logging")?
         .call_method1("getLogger", (name,))?
         .call_method("error", (message,), Some(&kw))?;
     Ok(())
@@ -1782,7 +1808,7 @@ fn set_authenticate_headers(py: Python<'_>, headers: &Bound<'_, PyAny>) -> PyRes
         ));
     }
     let url = py
-        .import("urllib.parse")?
+        .module("urllib.parse")?
         .call_method1("urlparse", (request.getattr("url")?,))?;
     let scheme: String = url.getattr("scheme")?.extract()?;
     let netloc: String = url.getattr("netloc")?.extract()?;
@@ -1876,7 +1902,7 @@ fn after_response(py: Python<'_>) -> PyResult<()> {
     let manager = match request.and_then(|r| r.getattr_opt("after_response").ok().flatten()) {
         Some(m) => m,
         None => {
-            py.import("logging")?
+            py.module("logging")?
                 .call_method1("getLogger", ("frappe.after_response",))?
                 .call_method1(
                     "error",
@@ -1912,6 +1938,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<LoginManager>()?;
     module.add_class::<HTTPRequest>()?;
     module.add_function(wrap_pyfunction!(handle_request, module)?)?;
+    module.add_function(wrap_pyfunction!(execute_cmd, module)?)?;
     module.add_function(wrap_pyfunction!(init_request, module)?)?;
     module.add_function(wrap_pyfunction!(get_system_settings, module)?)?;
     module.add_function(wrap_pyfunction!(after_response, module)?)?;

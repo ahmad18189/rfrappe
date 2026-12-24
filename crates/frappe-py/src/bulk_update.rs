@@ -9,6 +9,7 @@
 //! name ends the request after the documents before it were committed, as in stock.
 
 use crate::desk_assign::{b, db, mattr, none, o, throw, tr};
+use crate::imports::Modules;
 use crate::may_swallow;
 use crate::utils::{builtin, frappe, kw, local, s, R};
 use pyo3::exceptions::PyException;
@@ -571,11 +572,11 @@ fn submission_queue_format_tb<'py>(py: Python<'py>, traceback: Bound<'py, PyAny>
 // ---- file_lock.py -----------------------------------------------------------------------------------------
 
 fn os_path<'py>(py: Python<'py>, name: &str) -> R<'py> {
-    py.import("os")?.getattr("path")?.getattr(name)
+    py.module("os")?.getattr("path")?.getattr(name)
 }
 
 fn now(py: Python<'_>) -> PyResult<f64> {
-    py.import("time")?.call_method0("time")?.extract()
+    py.module("time")?.call_method0("time")?.extract()
 }
 
 /// `get_lock_path(name)` (file_lock.py:67-68).
@@ -599,7 +600,7 @@ fn file_lock_create<'py>(py: Python<'py>, name: Bound<'py, PyAny>) -> R<'py> {
     builtin(py, "open")?
         .call1((&path, "a"))?
         .call_method0("close")?;
-    py.import("os")?.call_method1("utime", (&path, py.None()))?;
+    py.module("os")?.call_method1("utime", (&path, py.None()))?;
     Ok(path)
 }
 
@@ -637,7 +638,7 @@ fn file_lock_check(py: Python<'_>, path: Bound<'_, PyAny>, timeout: f64) -> PyRe
 #[pyfunction]
 fn file_lock_delete(py: Python<'_>, name: Bound<'_, PyAny>) -> PyResult<bool> {
     let path = mattr(py, FILE_LOCK, "get_lock_path")?.call1((name,))?;
-    match py.import("os")?.call_method1("remove", (path,)) {
+    match py.module("os")?.call_method1("remove", (path,)) {
         Err(e) if !e.is_instance_of::<pyo3::exceptions::PyOSError>(py) => Err(e),
         _ => Ok(true),
     }
@@ -721,7 +722,7 @@ fn doc_lock(py: Python<'_>, doc: Bound<'_, PyAny>, timeout: Bound<'_, PyAny>) ->
         }
         if timeout.is_truthy()? {
             for _ in builtin(py, "range")?.call1((timeout,))?.try_iter()? {
-                py.import("time")?.call_method1("sleep", (1,))?;
+                py.module("time")?.call_method1("sleep", (1,))?;
                 if !lock_function(py, "lock_exists", &doc)?.is_truthy()? {
                     held = false;
                     break;

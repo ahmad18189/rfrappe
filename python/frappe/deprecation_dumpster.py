@@ -141,3 +141,23 @@ def get_number_format_info(format: str) -> tuple[str, str, int]:
 	from frappe.utils.number_format import NUMBER_FORMAT_MAP
 
 	return NUMBER_FORMAT_MAP.get(format) or (".", ",", 2)
+
+
+@deprecated(
+	"frappe.utils.has_gravatar",
+	"2026-06-13",
+	"v17",
+	"Gravatar integration has been removed. Always returns empty string.",
+)
+def has_gravatar(email: str) -> str:
+	return ""
+
+
+@deprecated(
+	"frappe.utils.get_gravatar_url",
+	"2026-06-13",
+	"v17",
+	"Gravatar integration has been removed. Always returns empty string. Use get_identicon instead.",
+)
+def get_gravatar_url(email: str, default: str = "mm") -> str:
+	return ""

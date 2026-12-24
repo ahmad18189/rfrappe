@@ -1,0 +1,17 @@
+BOT-03 batch 1c, merged onto batches 5c and 1b with the fix for nested and oversized input.
+Tree e3eef12c1a964f6abd44668a79325d30ed6bf3af, 2026-12-24, final run, 15:28 to 15:38 UTC; x86-64 under WSL2, debug build.
+Ran on Bench 2. The run was split: Bench 1 desk5a, desk5c, docs, form-cross; Bench 2 db, docs4b, m5-lifecycle, meta-invalidation, query-diff, utils-diff, walk; Bench 6 deep-values, desk5b, p3-serve; Bench 7 cache-0005, cross1b, cross1b-control, utils1c, utils1c_files, utils1c_writes; Bench 8 deep-values-release, m5-lifecycle-2, p3-serve-release, utils1b.
+
+before:   SELECT `name` FROM `tabToDo` ORDER BY `creation` DESC
+changed:  SELECT `name` FROM `tabToDo` ORDER BY `idx` ASC
+restored: SELECT `name` FROM `tabToDo` ORDER BY `creation` DESC
+held:     SELECT `name` FROM `tabToDo` ORDER BY `creation` DESC
+committed: SELECT `name` FROM `tabToDo` ORDER BY `idx` DESC
+ok   same request keeps its meta
+ok   next request orders by the new meta
+ok   after the restore, the old meta again
+ok   while stock's transaction is open, the old meta
+ok   after stock's commit, the Property Setter
+ok   after it is deleted, the old meta again
+total: 6 checks, 6 passed, 0 failed
+meta-invalidation: exit 0

@@ -138,11 +138,10 @@ Shared-file changes outside this batch's files, for the merge:
 
 Found, not changed:
 26. Closed in the merge with batch 5c, but for modules that are not built: after `import frappe` stock has 23
-   submodules as attributes of `frappe`, because its own modules import them. RFrappe now has the 16 of
-   them that it has built, imported by python/frappe/__init__.py, and imports none that stock does not.
-   Reading one of the other seven from `frappe` raises NotImplementedError naming it: _optimizations,
-   automation_engine, concurrency_limiter, defaults, integrations, monitor, realtime. hasattr() of one
-   raises it too, where stock answers True.
+   submodules as attributes of `frappe`, because its own modules import them. RFrappe now has the 17 of
+   them that it has built (integrations since batch 1c), imported by python/frappe/__init__.py, and imports
+   none that stock does not. Reading one of the other six from `frappe` raises NotImplementedError naming it: _optimizations, automation_engine, concurrency_limiter, defaults, monitor, realtime.
+   hasattr() of one raises it too, where stock answers True.
 
 For the docs4b suite, not of this batch:
 27. "qa4b rename_field table all parents" orders by name a fixed name ("qr-x1") and a new row's hash name,
@@ -194,13 +193,12 @@ From the review of this batch (2026-12-24):
    there. hasattr() of one is now True, as in stock. Document.discard, whitelisted in stock, is left out: as
    a stub it would answer a client "not permitted".
 
-Found by the second independent review (2026-12-24), all of low severity and still open here:
-- A server script cannot register a bound query for a later callback.
-- A SystemExit raised in a background job is caught, rolled back and logged; stock does not catch it.
-- Banker's Rounding of exactly -2**127 raises NotImplementedError where stock gives the number. (The review
-  found a panic there, and numbers at extreme precisions where stock raises OverflowError; both are fixed.)
-- Some Document methods that are not built raise AttributeError and not NotImplementedError:
-  permitted_fieldnames, hook, validate_amended_from, show_unique_validation_message,
-  throw_length_exceeded_error, remove_unpicklable_values. No app was found to use them at run time.
+Found by the second independent review (2026-12-24), all of low severity:
+- Closed by batch 1c: a SystemExit raised in a background job is not caught, as in stock.
+- Closed by batch 1c: Banker's Rounding of exactly -2**127 gives stock's number. (The review found a panic
+  there, and numbers at extreme precisions where stock raises OverflowError; that was fixed with batch 5c.)
+- Closed by batch 1c: permitted_fieldnames, hook, validate_amended_from, show_unique_validation_message and
+  throw_length_exceeded_error of a Document raise NotImplementedError naming themselves (before,
+  AttributeError); remove_unpicklable_values is built.
 - serve.rs turns a NotImplementedError into a ValidationError where stock turns any error into one. The text
   still names what is missing.

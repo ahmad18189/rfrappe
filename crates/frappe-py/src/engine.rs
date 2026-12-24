@@ -7,9 +7,10 @@
 //! keep their meaning without a new dependency). No lock is held across a Python call (ARC-04):
 //! one `get_query` works on a local [`Run`] and stores it in the `Engine` object at the end.
 
+use crate::imports::Modules;
 use crate::qb::RunQuery;
 use crate::site::{Ctx, Loaded};
-use crate::utils::{frappe, kw, s};
+use crate::utils::{frappe, kw, s, unpack2};
 use frappe_core::query::{default_df_type, get_doctype_name, isalnum, isdigit};
 use pyo3::basic::CompareOp;
 use pyo3::exceptions::{PyAttributeError, PyTypeError, PyValueError};
@@ -113,7 +114,7 @@ fn is_core(doctype: &str) -> bool {
 // ---- Python plumbing ---------------------------------------------------------------------------
 
 fn re_match<'py>(py: Python<'py>, pattern: &str, text: &str, flags: &str) -> R<'py> {
-    let re = py.import("re")?;
+    let re = py.module("re")?;
     let flags = if flags.is_empty() {
         0i64.into_pyobject(py)?.into_any()
     } else {
@@ -127,7 +128,7 @@ fn group(m: &Bound<'_, PyAny>, n: usize) -> PyResult<Option<String>> {
 }
 
 fn re_split(py: Python<'_>, pattern: &str, text: &str, ignore_case: bool) -> PyResult<Vec<String>> {
-    let re = py.import("re")?;
+    let re = py.module("re")?;
     let flags = if ignore_case {
         re.getattr("IGNORECASE")?
     } else {
@@ -191,7 +192,7 @@ fn validation_titled(py: Python<'_>, msg: &str, title: &str) -> PyErr {
 }
 
 fn builtin_exc<'py>(py: Python<'py>, name: &str) -> R<'py> {
-    py.import("builtins")?.getattr(name)
+    py.module("builtins")?.getattr(name)
 }
 
 /// `frappe.bold(text)`.
@@ -202,7 +203,7 @@ fn bold(text: &str) -> String {
 /// `convert_to_value` (frappe:frappe/database/utils.py:82-89).
 pub(crate) fn convert_to_value<'py>(py: Python<'py>, o: &Bound<'py, PyAny>) -> R<'py> {
     let _level = crate::recursion::enter(py)?;
-    let builtins = py.import("builtins")?;
+    let builtins = py.module("builtins")?;
     if o.is_instance(&builtins.getattr("bool")?)? {
         return Ok((if o.extract::<bool>()? { 1i64 } else { 0 })
             .into_pyobject(py)?
@@ -211,7 +212,7 @@ pub(crate) fn convert_to_value<'py>(py: Python<'py>, o: &Bound<'py, PyAny>) -> R
     if o.is_instance_of::<PyDict>() {
         return frappe(py)?.getattr("as_json")?.call1((o,));
     }
-    let abc = py.import("collections.abc")?;
+    let abc = py.module("collections.abc")?;
     if o.is_instance(&abc.getattr("KeysView")?)? || o.is_instance(&abc.getattr("ValuesView")?)? {
         let items = o
             .try_iter()?
@@ -256,9 +257,9 @@ struct Kit<'py> {
 
 impl<'py> Kit<'py> {
     fn new(py: Python<'py>) -> PyResult<Self> {
-        let terms = py.import("pypika.terms")?;
-        let functions = py.import("frappe.query_builder.functions")?;
-        let ops = py.import("frappe.database.operator_map")?;
+        let terms = py.module("pypika.terms")?;
+        let functions = py.module("frappe.query_builder.functions")?;
+        let ops = py.module("frappe.database.operator_map")?;
         let frappe = frappe(py)?;
         Ok(Kit {
             py,
@@ -268,14 +269,14 @@ impl<'py> Kit<'py> {
             criterion: terms.getattr("Criterion")?,
             field: terms.getattr("Field")?,
             star: terms.getattr("Star")?,
-            table: py.import("pypika.queries")?.getattr("Table")?,
+            table: py.module("pypika.queries")?.getattr("Table")?,
             value_wrapper: terms.getattr("ValueWrapper")?,
             ifnull: functions.getattr("IfNull")?,
             coalesce: functions.getattr("Coalesce")?,
             op_map: ops.getattr("OPERATOR_MAP")?,
             nested_set: ops.getattr("NESTED_SET_OPERATORS")?,
-            order: py.import("pypika.enums")?.getattr("Order")?,
-            ne: py.import("operator")?.getattr("ne")?,
+            order: py.module("pypika.enums")?.getattr("Order")?,
+            ne: py.module("operator")?.getattr("ne")?,
         })
     }
 
@@ -1181,7 +1182,7 @@ impl<'py> Run<'py> {
             .iter()
             .find(|f| f.0 == name)
             .expect("validated");
-        let func_class = py.import(*module)?.getattr(*class)?;
+        let func_class = py.module(module)?.getattr(*class)?;
         let call = if args.is_instance_of::<PyString>() {
             let parsed = self.parse_and_validate_argument(&args, Some(&name))?;
             func_class.call1((parsed,))?
@@ -1242,7 +1243,7 @@ impl<'py> Run<'py> {
             .expect("validated")
             .1;
         let operator = py
-            .import("pypika.enums")?
+            .module("pypika.enums")?
             .getattr("Arithmetic")?
             .getattr(member)?;
         if !args.is_instance_of::<PyList>() || args.len()? != 2 {
@@ -1264,7 +1265,7 @@ impl<'py> Run<'py> {
             right = self.kit.value_wrapper.call1((right,))?;
         }
         let expr = py
-            .import("pypika.terms")?
+            .module("pypika.terms")?
             .getattr("ArithmeticExpression")?
             .call(
                 (),
@@ -1369,7 +1370,7 @@ impl<'py> Run<'py> {
             return Err(invalid()?);
         }
         if isdigit(arg) {
-            return py.import("builtins")?.getattr("int")?.call1((arg,));
+            return py.module("builtins")?.getattr("int")?.call1((arg,));
         }
         if !re_match(py, SIMPLE_FIELD_PATTERN, arg, "")?.is_none() {
             let doctype = self.doctype.clone();
@@ -1719,7 +1720,7 @@ impl<'py> Run<'py> {
                         let name = t.getattr("name")?;
                         if name.eq("*")? {
                             let list = py
-                                .import("builtins")?
+                                .module("builtins")?
                                 .getattr("list")?
                                 .call1((&permitted,))?;
                             allowed.extend(self.parse_fields(Some(&list))?);
@@ -1744,7 +1745,7 @@ impl<'py> Run<'py> {
     fn fields_list(&self) -> R<'py> {
         let py = self.py();
         let out = PyList::empty(py);
-        let ns = py.import("types")?.getattr("SimpleNamespace")?;
+        let ns = py.module("types")?.getattr("SimpleNamespace")?;
         for f in &self.fields {
             match f {
                 Item::Term(t) => out.append(t)?,
@@ -1985,14 +1986,8 @@ impl<'py> Run<'py> {
     ) -> PyResult<()> {
         for (field, value) in filters.iter() {
             let (op, value) = if is_list_or_tuple(&value) {
-                let pair = items(&value)?;
-                if pair.len() != 2 {
-                    return Err(PyValueError::new_err(format!(
-                        "too many values to unpack (expected 2, got {})",
-                        pair.len()
-                    )));
-                }
-                (pair[0].extract::<String>()?, pair[1].clone())
+                let (op, value) = unpack2(&value)?;
+                (op.extract::<String>()?, value)
             } else {
                 ("=".to_string(), value)
             };
@@ -2043,7 +2038,7 @@ impl<'py> Run<'py> {
                 )?),
             )?;
             let resolved = py
-                .import("frappe.model.db_query")?
+                .module("frappe.model.db_query")?
                 .getattr("get_additional_filter_field")?
                 .call1((&config, f, &value))?;
             operator = resolved.call_method1("get", ("operator",))?.extract()?;
@@ -2071,7 +2066,7 @@ impl<'py> Run<'py> {
         } else {
             convert_to_value(py, &value)?
         };
-        if value.is_instance(&py.import("frappe.model.document")?.getattr("Document")?)? {
+        if value.is_instance(&py.module("frappe.model.document")?.getattr("Document")?)? {
             return Err(validation(
                 py,
                 &crate::utils::tr_s(py, "Document cannot be used as a filter value")?,
@@ -2120,7 +2115,7 @@ impl<'py> Run<'py> {
             if let Ok(text) = _value.cast::<PyString>() {
                 if !text.to_str()?.is_empty() {
                     let dumped: String = py
-                        .import("json")?
+                        .module("json")?
                         .call_method1("dumps", (text,))?
                         .extract()?;
                     let member = dumped
@@ -2137,7 +2132,7 @@ impl<'py> Run<'py> {
             _value = get_date_range(py, &lower, &_value)?;
             _operator = "between".into();
         }
-        let datetime = py.import("datetime")?.getattr("datetime")?;
+        let datetime = py.module("datetime")?.getattr("datetime")?;
         let has_datetime = _value.is_instance(&datetime)?
             || (is_list_or_tuple(&_value)
                 && items(&_value)?
@@ -2192,7 +2187,7 @@ impl<'py> Run<'py> {
             let name: String = _field.getattr("name")?.extract()?;
             let empty = self.get_is_set_empty_value(&filter_doctype, &name)?;
             return py
-                .import("frappe.database.operator_map")?
+                .module("frappe.database.operator_map")?
                 .getattr("func_is")?
                 .call1((&comparison_field, &_value, empty));
         }
@@ -2238,7 +2233,7 @@ impl<'py> Run<'py> {
         let criterion = operator_fn.call1((&comparison_field, &_value))?;
         if escape_like {
             return py
-                .import("frappe.database.query")?
+                .module("frappe.database.query")?
                 .getattr("EscapedLikeCriterion")?
                 .call1((criterion,));
         }
@@ -2268,7 +2263,7 @@ impl<'py> Run<'py> {
             Some(df) if df.fieldtype == "Date" => {}
             _ => return Ok(value.clone()),
         }
-        let datetime = py.import("datetime")?.getattr("datetime")?;
+        let datetime = py.module("datetime")?.getattr("datetime")?;
         let to_date = |v: Bound<'py, PyAny>| -> R<'py> {
             if v.is_instance(&datetime)? {
                 v.call_method0("date")
@@ -2311,7 +2306,7 @@ impl<'py> Run<'py> {
         if !(standard || df_type.as_deref() == Some("Datetime")) {
             return Ok(values.clone());
         }
-        let time = py.import("datetime")?.getattr("time")?;
+        let time = py.module("datetime")?.getattr("time")?;
         let from = convert_type_for_between_filters(py, &values.get_item(0)?, time.call0()?)?;
         let to = convert_type_for_between_filters(
             py,
@@ -3136,7 +3131,7 @@ fn get_date_range<'py>(py: Python<'py>, operator: &str, value: &Bound<'py, PyAny
     } else {
         value.clone()
     };
-    py.import("frappe.utils.data")?
+    py.module("frappe.utils.data")?
         .getattr("get_timespan_date_range")?
         .call1((timespan,))
 }
@@ -3147,8 +3142,8 @@ fn convert_type_for_between_filters<'py>(
     value: &Bound<'py, PyAny>,
     set_time: Bound<'py, PyAny>,
 ) -> R<'py> {
-    let utils = py.import("frappe.utils")?;
-    let dt = py.import("datetime")?;
+    let utils = py.module("frappe.utils")?;
+    let dt = py.module("datetime")?;
     let mut value = value.clone();
     if let Ok(text) = value.extract::<String>() {
         value = if text.trim().contains(' ') {
@@ -3191,7 +3186,7 @@ fn nested_set_hierarchy_result<'py>(
     } else {
         (py.None().into_bound(py), py.None().into_bound(py))
     };
-    let order = py.import("pypika.enums")?.getattr("Order")?;
+    let order = py.module("pypika.enums")?.getattr("Order")?;
     let pluck = kw(
         py,
         &[("pluck", true.into_pyobject(py)?.to_owned().into_any())],
@@ -3773,7 +3768,7 @@ impl<'a, 'py> FromPyObject<'a, 'py> for TableArg<'py> {
     fn extract(ob: pyo3::Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
         let py = ob.py();
         if !ob.is_instance_of::<PyString>()
-            && ob.is_instance(&py.import("pypika")?.getattr("Table")?)?
+            && ob.is_instance(&py.module("pypika")?.getattr("Table")?)?
         {
             let sql: String = ob.call_method0("get_sql")?.extract()?;
             return Ok(TableArg {
@@ -4042,7 +4037,7 @@ fn get_values_from_single<'py>(
 ) -> R<'py> {
     let ctx = Ctx::new(py)?;
     let meta = ctx.meta(doctype)?;
-    let cast = py.import("frappe.utils")?.getattr("cast")?;
+    let cast = py.module("frappe.utils")?.getattr("cast")?;
     let filters_dict = filters.filter(|f| f.is_instance_of::<PyDict>());
     if fields.eq("*")? || filters_dict.is_some() {
         let values = get_singles_dict(py, doctype, false, false, true)?;
@@ -4148,7 +4143,7 @@ pub(crate) fn get_singles_dict<'py>(
         Err(e) if is_does_not_exist(py, &e) => return dict.call1((rows,)),
         Err(e) => return Err(e),
     };
-    let cast_fn = py.import("frappe.utils")?.getattr("cast")?;
+    let cast_fn = py.module("frappe.utils")?.getattr("cast")?;
     let out = dict.call0()?;
     for row in rows.try_iter()? {
         let row = row?;
@@ -4219,7 +4214,7 @@ pub(crate) fn get_single_value<'py>(
         unreachable!("frappe.throw returned");
     };
     let val = py
-        .import("frappe.utils")?
+        .module("frappe.utils")?
         .getattr("cast")?
         .call1((ft, val))?;
     if cache && !for_update && run {
@@ -4247,7 +4242,7 @@ fn get_update_dict<'py>(
     if update_modified {
         let modified = match modified.filter(|m| m.is_truthy().unwrap_or(false)) {
             Some(m) => m.clone(),
-            None => py.import("frappe.utils")?.getattr("now")?.call0()?,
+            None => py.module("frappe.utils")?.getattr("now")?.call0()?,
         };
         let modified_by = match modified_by.filter(|m| m.is_truthy().unwrap_or(false)) {
             Some(m) => m.clone(),
@@ -4284,7 +4279,7 @@ pub(crate) fn set_single_value<'py>(
     )?;
     filters.set_item("doctype", doctype)?;
     delete(py, "Singles", Some(filters.into_any()), debug, None)?;
-    let sbool = py.import("frappe.utils")?.getattr("sbool")?;
+    let sbool = py.module("frappe.utils")?.getattr("sbool")?;
     let rows = to_update
         .iter()
         .map(|(k, v)| -> PyResult<Bound<'py, PyAny>> {
@@ -4324,7 +4319,7 @@ pub(crate) fn set_value<'py>(
         if !is_single_doctype(py, dt)? {
             return Ok(());
         }
-        py.import("frappe.deprecation_dumpster")?
+        py.module("frappe.deprecation_dumpster")?
             .getattr("deprecation_warning")?
             .call1((
                 "unknown",
@@ -4412,7 +4407,7 @@ pub(crate) fn count<'py>(
     let mut a = Args::new(s(py, dt));
     a.filters = filters;
     a.fields = Some(
-        py.import("frappe.query_builder.functions")?
+        py.module("frappe.query_builder.functions")?
             .getattr("Count")?
             .call1(("*",))?,
     );
@@ -4470,7 +4465,7 @@ fn opt_truthy(o: &Option<Bound<'_, PyAny>>) -> PyResult<bool> {
 }
 
 fn deprecation(py: Python<'_>, msg: &str) -> PyResult<()> {
-    py.import("frappe.deprecation_dumpster")?
+    py.module("frappe.deprecation_dumpster")?
         .getattr("deprecation_warning")?
         .call1(("2024-01-01", "v17", msg))?;
     Ok(())
@@ -4642,7 +4637,7 @@ impl DatabaseQuery {
             return Ok(query);
         }
         let as_list = flag(&as_list, false)?;
-        let sbool = py.import("frappe.utils")?.getattr("sbool")?;
+        let sbool = py.module("frappe.utils")?.getattr("sbool")?;
         let wcc = match &with_comment_count {
             Some(w) => sbool.call1((w,))?.is_truthy()?,
             None => false,
@@ -4683,7 +4678,7 @@ impl DatabaseQuery {
             )?))?,
         };
         if with_comment_count && result.is_truthy()? {
-            let json = py.import("json")?;
+            let json = py.module("json")?;
             for row in result.try_iter()? {
                 let row = row?;
                 if !row.is_instance_of::<PyDict>() {
@@ -4734,20 +4729,20 @@ fn save_user_settings_of<'py>(
     let none = py.None().into_bound(py);
     let fields = fields.unwrap_or_else(|| none.clone());
     let user_settings_fields = if save_fields {
-        py.import("copy")?.call_method1("deepcopy", (&fields,))?
+        py.module("copy")?.call_method1("deepcopy", (&fields,))?
     } else {
         none.clone()
     };
     let mut user_settings = user_settings.unwrap_or_else(|| none.clone());
     if user_settings.is_truthy()? && user_settings.is_instance_of::<PyString>() {
         user_settings = py
-            .import("json")?
+            .module("json")?
             .call_method1("loads", (&user_settings,))?;
     }
     if !doctype.is_truthy()? {
         return Ok(());
     }
-    let module = py.import("frappe.model.utils.user_settings")?;
+    let module = py.module("frappe.model.utils.user_settings")?;
     let outcome = (|| -> PyResult<()> {
         let mut current = module.call_method1("get_user_settings", (doctype,))?;
         if !current.is_truthy()? {

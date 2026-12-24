@@ -11,6 +11,7 @@
 //! `active_modules`, `notification_count:{group}` (hash, field the user).
 
 use crate::desk::{get, int, none, not_built};
+use crate::imports::Modules;
 use crate::qb::RunQuery;
 use crate::utils::{frappe, kw, s, R};
 use frappe_core::desk::LISTS;
@@ -130,7 +131,7 @@ fn is_setup_complete(py: Python<'_>) -> PyResult<bool> {
         ("Installed Application", filters),
         Some(&kw(py, &[("pluck", s(py, "is_setup_complete"))])?),
     )?;
-    py.import("builtins")?
+    py.module("builtins")?
         .getattr("all")?
         .call1((flags,))?
         .is_truthy()
@@ -198,7 +199,7 @@ fn user_perms_init<'py>(
 fn user_perms_get_roles<'py>(py: Python<'py>, slf: Bound<'py, PyAny>) -> R<'py> {
     if !slf.getattr("roles")?.is_truthy()? {
         let roles = py
-            .import("frappe.permissions")?
+            .module("frappe.permissions")?
             .getattr("get_roles")?
             .call1((slf.getattr("name")?,))?;
         slf.setattr("roles", roles)?;
@@ -215,7 +216,7 @@ fn append(slf: &Bound<'_, PyAny>, list: &str, item: &Bound<'_, PyAny>) -> PyResu
 #[pyfunction]
 fn user_perms_build_permissions(py: Python<'_>, slf: Bound<'_, PyAny>) -> PyResult<()> {
     let f = frappe(py)?;
-    let perms = py.import("frappe.permissions")?;
+    let perms = py.module("frappe.permissions")?;
     // build_doctype_map
     let doctype_map = PyDict::new(py);
     let active_domains = f.getattr("get_active_domains")?.call0()?;
@@ -269,12 +270,12 @@ fn user_perms_build_permissions(py: Python<'_>, slf: Bound<'_, PyAny>) -> PyResu
     slf.setattr("perm_map", &perm_map)?;
     // build_permissions
     let user_shared = py
-        .import("frappe.share")?
+        .module("frappe.share")?
         .getattr("get_shared_doctypes")?
         .call0()?;
     let no_list_view_link = PyList::empty(py);
     let active_modules = py
-        .import("frappe.core.doctype.domain_settings.domain_settings")?
+        .module("frappe.core.doctype.domain_settings.domain_settings")?
         .getattr("get_active_modules")?
         .call0()?;
     let active_modules = if active_modules.is_truthy()? {

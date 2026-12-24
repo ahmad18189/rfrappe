@@ -8,6 +8,7 @@
 //! with no Rust lock held (ARC-04), so one that adds another is drained too.
 
 use crate::desk_assign::{b, db, mattr, none, session_user};
+use crate::imports::Modules;
 use crate::serve::CallbackManager;
 use crate::utils::{frappe, kw, local, s, R};
 use pyo3::exceptions::PyException;
@@ -149,7 +150,7 @@ fn doc_add_seen<'py>(
     let (doc, seen) = (doc.unbind(), seen.unbind());
     later(py, move |py| {
         let doc = doc.bind(py);
-        let value = py.import("json")?.call_method1("dumps", (&seen,))?;
+        let value = py.module("json")?.call_method1("dumps", (&seen,))?;
         db(py)?.call_method(
             "set_value",
             (
@@ -272,7 +273,7 @@ fn deferred_insert(
     records: Bound<'_, PyAny>,
 ) -> PyResult<()> {
     let text = if records.is_instance_of::<PyDict>() || records.is_instance_of::<PyList>() {
-        py.import("json")?.call_method1("dumps", (&records,))?
+        py.module("json")?.call_method1("dumps", (&records,))?
     } else {
         records.clone()
     };

@@ -5,6 +5,7 @@
 //! `self`; a function stock calls by its module-level name is looked up on the Python module.
 
 use crate::desk_assign::{db, mattr, none, o, throw, tr};
+use crate::imports::Modules;
 use crate::utils::{frappe, kw, not_built, pystr, raise, s, R};
 use frappe_core::utils::num;
 use pyo3::prelude::*;
@@ -88,7 +89,7 @@ fn xlsx_metadata_get_row_index<'py>(metadata: Bound<'py, PyAny>, which: &str) ->
     if !rows.is_truthy()? {
         return o(py, 0);
     }
-    py.import("builtins")?
+    py.module("builtins")?
         .getattr(which)?
         .call1((rows.call_method0("keys")?,))
 }
@@ -693,7 +694,7 @@ fn xlsx_make_xlsx<'py>(
     }
     // Sorted: constant_memory mode writes rows in order.
     let rows = py
-        .import("builtins")?
+        .module("builtins")?
         .getattr("sorted")?
         .call1((row_ids.call_method0("items")?,))?;
     for pair in rows.try_iter()? {

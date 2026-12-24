@@ -9,10 +9,10 @@
 
 use crate::desk_assign::{bold, db, mattr, none, o, throw, tr};
 use crate::qb::RunQuery;
-use crate::utils::{frappe, kw, s, R};
+use crate::utils::{frappe, kw, s, unpack2, R};
 use pyo3::basic::CompareOp;
 use pyo3::prelude::*;
-use pyo3::types::{PyDict, PyList, PyTuple};
+use pyo3::types::{PyDict, PyList};
 
 const NESTEDSET: &str = "frappe.utils.nestedset";
 
@@ -221,7 +221,7 @@ fn nestedset_update_add_node<'py>(
             ),
             Some(&kw(py, &[("for_update", o(py, true)?)])?),
         )?;
-        let (left, right): (Bound<'py, PyAny>, Bound<'py, PyAny>) = unpack(&row)?;
+        let (left, right) = unpack2(&row)?;
         sibling(py, "validate_loop")?.call1((&doctype, &name, left, &right))?;
         right
     } else {
@@ -267,17 +267,6 @@ fn nestedset_update_add_node<'py>(
         t.cmp("name", CompareOp::Eq, &name)?,
     )?;
     Ok(right)
-}
-
-/// `a, b = row`, with Python's own error for any other shape.
-fn unpack<'py>(row: &Bound<'py, PyAny>) -> PyResult<Range<'py>> {
-    let py = row.py();
-    if row.is_none() {
-        return Err(pyo3::exceptions::PyTypeError::new_err(
-            "cannot unpack non-iterable NoneType object",
-        ));
-    }
-    PyTuple::new(py, row.try_iter()?.collect::<PyResult<Vec<_>>>()?)?.extract()
 }
 
 /// `update_move_node` (nestedset.py:114-177): the subtree's ranges negated, the gap closed, room
@@ -458,7 +447,7 @@ fn range_of<'py>(
     doctype: &Bound<'py, PyAny>,
     name: &Bound<'py, PyAny>,
 ) -> PyResult<Range<'py>> {
-    unpack(&db(py)?.call_method1("get_value", (doctype, name, list_of(py, &["lft", "rgt"])?))?)
+    unpack2(&db(py)?.call_method1("get_value", (doctype, name, list_of(py, &["lft", "rgt"])?))?)
 }
 
 /// `remove_subtree` (nestedset.py:251-275).

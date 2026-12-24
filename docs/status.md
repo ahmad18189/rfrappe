@@ -40,10 +40,10 @@ Rust Bench CLI, on 2026-12-19, with its history.
 - Installing ERPNext, CRM and HRMS on a Rust-built site.
 - For G1:
   - **BOT-03 fails.** Every DocType the apps link to is there. Of the 805 framework names
-    ERPNext, CRM and HRMS import, 586 are built and compared and 219 are still missing (784 at M4);
+    ERPNext, CRM and HRMS import, 608 are built and compared and 197 are still missing (784 at M4);
     of the 65 routes they call, 24 are and 41 are missing (`tools/bot03-walk`; first run in
-    [evidence/m4](../evidence/m4/README.md), step 21). The walk itself resolves 593 names and 25
-    routes: 7 names and 1 route exist but are not counted, because their main use is not built.
+    [evidence/m4](../evidence/m4/README.md), step 21). The walk itself resolves 621 names and 25
+    routes: 13 names and 1 route exist but are not counted, because their main use is not built.
     It is being built area by area, each batch compared call by call with stock (SQL text and
     parameters, typed results, full database log):
     - Batch 1a, 131 `frappe.utils` names: `tools/utils-diff`, 4,408 of 4,408 calls the same
@@ -178,7 +178,30 @@ Rust Bench CLI, on 2026-12-19, with its history.
       no ARC check fails but the known one on stock's side ("q5c-late-base"). Two more had failed on
       stock's side in a trial run before it: likely cause, not proven, a probe outside the run that
       filled the machine's memory. The earlier batches did not regress.
-    - Next: 1c (the rest of `frappe.utils`), 5d and 5e (the rest of desk).
+    - Batch 1c, the second half of the rest of `frappe.utils`: Jinja templates (`render_template`,
+      `validate_template`, `get_jenv`) on Jinja2's own sandbox, server scripts and expressions
+      (`safe_exec`, `safe_eval`, `get_safe_globals`) on RestrictedPython, sign-in links
+      (`get_oauth2_authorize_url`, `get_oauth_keys`), `file_manager.get_file`, `print_language`, the
+      checks before a print, and `get_site_config`
+      ([decision 0008](decisions/0008-safe-exec-and-templates.md)). An attribute that a stock object
+      has and RFrappe's lacks raises NotImplementedError in a script or a template instead of
+      looking empty.
+      22 import names: `tools/db-diff --corpus utils1c_corpus`, the cases that read, 479 of 542 the
+      same over a cold and a warm pass (271 cases); `--corpus utils1c_writes_corpus`, those that
+      write, 382 of 478 (239 cases); most of the others raise an expected NotImplementedError;
+      `tools/p3-serve`, 24 of the batch's 33 calls the same, 9 known calls counted as differences
+      ([batch-1c.txt](catalog/batch-1c.txt), [deviations](catalog/batch-1c-deviations.txt),
+      [evidence](../evidence/bot03-1c/)). Pair C only. No PDF was ever rendered: the ten cases that
+      need a renderer were not compared. Not counted, because their main use is not built:
+      `save_file` and `remove_file` (they need the File document), `get_pdf`, `download_pdf`,
+      `get_traceback` and `execute_cmd`. Not built: `frappe.get_print`, the website's router
+      (`get_html_for_route`), the Server Script controller.
+    - 1c was compared in one run on the tree merged with 5c and 1b
+      ([evidence/bot03-1c](../evidence/bot03-1c/)), on x86-64 under WSL2, with debug builds;
+      `tools/p3-serve` and `tools/deep-values` ran on a release build too, with the same result step
+      by step. The earlier batches did not regress. One more ARC-03 check fails than before the
+      merge, on stock's side only.
+    - Next: 5d and 5e (the rest of desk).
   - Site context (BOT-05) and package identity (ARC-02) are recorded (2026-12-20,
     [decision 0004](decisions/0004-site-context-and-package-identity.md),
     [evidence/bot-05](../evidence/bot-05/summary.txt), [evidence/arc-02](../evidence/arc-02/summary.txt)),

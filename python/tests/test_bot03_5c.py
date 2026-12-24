@@ -6,6 +6,7 @@ import pickle
 from types import SimpleNamespace
 
 import pytest
+import redis
 
 import frappe
 from frappe import _core
@@ -171,3 +172,45 @@ def test_bot03_5c_unbuilt_action_fails_its_job(ctx, monkeypatch):
 	monkeypatch.setattr(frappe.model.document.Document, "unbuilt", unbuilt, raising=False)
 	with pytest.raises(NotImplementedError, match="frappe.x is not implemented"):
 		frappe.model.document.execute_action("Probe Parent", "UNBUILT", "unbuilt")
+
+
+class JobTimeout(Exception):
+	"""As rq's JobTimeoutException: a signal handler raises it wherever the process is."""
+
+
+class Built(Exception):
+	"""The bundle was not taken from the shared copy."""
+
+
+@pytest.mark.parametrize(
+	("error", "seen"),
+	[(e, type(e)) for e in (JobTimeout("late"), KeyboardInterrupt(), SystemExit(), RecursionError(), TimeoutError())]
+	+ [
+		(e, Built)
+		for e in (
+			pickle.UnpicklingError("invalid load key"), EOFError(), ValueError("unsupported pickle protocol: 74"), TypeError(),
+			AttributeError(), IndexError(), ImportError(), OverflowError(), MemoryError(), NotImplementedError("a type that is not shared"),
+		)
+	],
+	ids=lambda v: v.__name__ if isinstance(v, type) else type(v).__name__,
+)
+def test_bot03_5c_only_a_damaged_shared_copy_is_a_miss(ctx, monkeypatch, error, seen):
+	"""RFrappe's own copy of a form's bundle that cannot be unpickled is built again. An exception from
+	elsewhere that arrives in the unpickler, as a job's timeout does, ends the call."""
+	from frappe.desk.form import meta
+	from frappe.utils import redis_wrapper
+
+	def get(self, key):
+		return b"raw" if b"doctype_form_meta" in key else None
+
+	def fail(thrown):
+		def call(*args, **kwargs):
+			raise thrown
+		return call
+
+	monkeypatch.setattr(frappe, "cache", redis_wrapper.RedisWrapper(host="127.0.0.1", port=1))
+	monkeypatch.setattr(redis.Redis, "get", get)
+	monkeypatch.setattr(redis_wrapper, "_loads", fail(error))
+	monkeypatch.setattr(meta, "FormMeta", fail(Built()))
+	with pytest.raises(seen):
+		_core.form_meta_get_meta("Probe Parent", True)

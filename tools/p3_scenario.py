@@ -12,6 +12,11 @@ RFrappe (m5b + m5d), tenants interleaved by Host. Each call is a dict:
   seek_new_pid  repeat the (read-only) call until a worker that was not alive before "die"
           serves it (ARC-05); each attempt has its own marker, the compared one is the hit
   timeout seconds the call may take; a timeout is a failure
+  raw     the JSON body as text, where `body` cannot say it (a body nested too deep for json.dumps)
+  quoted  the path is percent-encoded already
+  deep    the call may not cost a worker, whatever its answer
+  before_hooks  the call is refused before the before_request hook that writes the marker, so p3-serve
+          finds its connections by their time
 
 `doc_from` names an earlier step whose response `data` is sent as the `doc` of frappe.client.submit.
 """
@@ -85,6 +90,11 @@ CALLS_5A = [
  # QA B1: the whitelist's argument type validation over HTTP (frappe:frappe/utils/typing_validations.py).
  {"step": "q5a-sl-iup-string", "site": "X", "user": "clerk", "method": "GET", "path": SEARCH + "?doctype=M5 Perm Ref&txt=&ignore_user_permissions=0&reference_doctype=M5 Search Doc&link_fieldname=other_ref", "expect": 200},
  {"step": "q5a-sl-bad-page-length", "site": "X", "user": "admin", "method": "GET", "path": SEARCH + "?doctype=M5 Search Doc&txt=&page_length=abc", "expect": 417},
+ # the parameter missing: 10 rows; empty or null: refused by the whitelist's type check before the search
+ *({"step": f"b5a-{name}-page-length-{kind}", "site": "X", "user": "admin", "method": "POST", "path": "/api/method/frappe.desk.search." + method,
+    "body": {"doctype": "Country", "txt": "", **more}, "expect": 417 if more else 200}
+   for name, method in (("sl", "search_link"), ("sw", "search_widget"))
+   for kind, more in (("missing", {}), ("empty", {"page_length": ""}), ("null", {"page_length": None}))),
  {"step": "q5a-sl-user", "site": "X", "user": "clerk", "method": "GET", "path": SEARCH + "?doctype=User&txt=m5", "expect": 200},             # user_query (frappe:frappe/hooks.py:219)
  {"step": "q5a-sl-image", "site": "X", "user": "admin", "method": "POST", "path": SEARCH, "body": {"doctype": "M5 Search Doc", "txt": "al", "include_image": 1, "page_length": "5", "start": "0"}, "expect": 200},
  {"step": "q5a-sl-missing-doctype", "site": "X", "user": "admin", "method": "GET", "path": SEARCH + "?doctype=Nope&txt=a", "expect": 404},   # DoesNotExistError from get_meta: compare status
@@ -430,9 +440,91 @@ KNOWN_1B = {
 	"q1b-search-no-text": "5a deviation 25: the same TypeError is raised, but the answer to a 5xx (Error Log snapshot) is not built",
 }
 
-KNOWN = KNOWN_5A | KNOWN_5B | KNOWN_5C | KNOWN_1B
+# ---- batch 1c: QA's route calls (internal/qa1c-cases.md section 2), copied verbatim --------------
+from urllib.parse import quote as _q
+
+DOWNLOAD = "/api/method/frappe.utils.print_format.download_pdf"
+
+
+def pdf_get(doctype="M5 Order", name="O-10", **over):
+	"""Always names wkhtmltopdf: with a broken permission check on either side, the server must not go and fetch a browser."""
+	args = {"doctype": doctype, "name": name, "format": "Standard", "no_letterhead": "0", "pdf_generator": "wkhtmltopdf"} | over
+	return DOWNLOAD + "?" + "&".join(f"{k}={v}" for k, v in args.items() if v is not None)
+
+
+CALLS_1C = [
+ # refused before any renderer is looked for
+ {"step": "q1c-pdf-guest", "site": "X", "user": "guest", "method": "GET", "path": pdf_get(), "expect": 403},   # allow_guest=True: the document's permission decides, not the whitelist
+ {"step": "q1c-pdf-guest-key", "site": "X", "user": "guest", "method": "GET", "path": pdf_get(key="qa1c-not-a-key"), "expect": 403},   # a wrong share key
+ {"step": "q1c-pdf-clerk-refused", "site": "X", "user": "clerk", "method": "GET", "path": pdf_get("Role", "M5 Clerk"), "expect": 403},
+ {"step": "q1c-pdf-missing", "site": "X", "user": "clerk", "method": "GET", "path": pdf_get(name="qa1c-none"), "expect": 404},
+ {"step": "q1c-pdf-missing-guest", "site": "X", "user": "guest", "method": "GET", "path": pdf_get(name="qa1c-none"), "expect": 404},
+ {"step": "q1c-pdf-bad-generator", "site": "X", "user": "clerk", "method": "GET", "path": pdf_get(pdf_generator="nope"), "expect": 417},   # Literal[...] in the signature
+ {"step": "q1c-pdf-doc-argument", "site": "X", "user": "guest", "method": "POST", "path": DOWNLOAD, "form": {"doctype": "M5 Order", "name": "O-10", "pdf_generator": "wkhtmltopdf", "doc": '{"doctype": "ToDo", "owner": "Guest"}'}, "expect": 417},   # SECURITY: `doc` from a client is text, not a Document, so it cannot stand in for the one that is checked
+ # private files over HTTP: the file made by 1b's fixture (row qa1b-xlsx)
+ {"step": "q1c-file-guest", "site": "X", "user": "guest", "method": "GET", "path": "/private/files/qa1b.xlsx", "expect": 403},
+ {"step": "q1c-file-clerk", "site": "X", "user": "clerk", "method": "GET", "path": "/private/files/qa1b.xlsx", "expect": 403},   # not the owner, not attached to anything
+ {"step": "q1c-file-clerk-fid", "site": "X", "user": "clerk", "method": "GET", "path": "/private/files/qa1b.xlsx?fid=Home", "expect": 403},   # another row's id does not open it
+ {"step": "q1c-file-unknown", "site": "X", "user": "admin", "method": "GET", "path": "/private/files/qa1c-none.txt", "expect": 403},   # 403, not 404
+ {"step": "q1c-file-dots", "site": "X", "user": "admin", "method": "GET", "path": "/private/files/" + _q("../files/", safe="") + "qa1b.xlsx", "expect": 403},   # the same file by another path: no row has that URL. A harmless target on purpose
+]
+# Its path is percent-encoded already; p3-serve sends it as it is.
+next(c for c in CALLS_1C if c["step"] == "q1c-file-dots")["quoted"] = True
+# The status over HTTP (frappe:frappe/app.py:363); the list's 404 came from `execute_cmd` in one process.
+next(c for c in CALLS_1C if c["step"] == "q1c-pdf-missing-guest")["expect"] = 403
+
+# The builder's: functions nested in `fields`, in the JSON body (`raw`) and as form text, as Guest and
+# as a signed-in user. orjson refuses more than 1024 containers in one another (frappe:frappe/app.py:341-347),
+# so from 1300 levels a body is a 417. Text is read by `frappe.parse_json` (frappe:frappe/api/v1.py:12),
+# whose ValueError is a 500. 500 levels pass orjson, the most a body can hold is 511; there the two answers
+# differ (docs/catalog/batch-1c-deviations.txt 7). No call may take its worker down: p3-serve counts that
+# whatever the step (`deep`).
+# p3-serve gives Guest `select`, and no `read`, on this DocType for the time of the calls (seed1c: the
+# DocType's own permissions copied to Custom DocPerm, as Customize Form's Role Permissions Manager
+# does, and one row for Guest), and takes it back (clean1c), as crm's form builder gives it
+# (crm:crm/api/form.py:292).
+GUEST_SELECT = "M5 Plain Doc"
+
+
+def nested_function(levels):
+	return '{"IFNULL":[' * levels + '"name"' + ',"x"]}' * levels
+
+
+def deep_call(user, levels, expect, text=False):
+	call = {"step": f"b1c-deep-{'text' if text else 'json'}-{levels}-{user}", "site": "X", "user": user, "method": "GET",
+			"path": f"/api/resource/{GUEST_SELECT}", "expect": expect, "deep": True, "before_hooks": expect == 417}
+	fields = f"[{nested_function(levels)}]"
+	return call | ({"form": {"fields": fields}} if text else {"raw": '{"fields":' + fields + "}"})
+
+
+CALLS_1C += [
+ # the grant works: Guest reads the names, and only them (`select`)
+ {"step": "b1c-guest-select", "site": "X", "user": "guest", "method": "GET", "path": f"/api/resource/{GUEST_SELECT}", "expect": 200},
+ {"step": "b1c-guest-select-one", "site": "X", "user": "guest", "method": "GET", "path": f"/api/resource/{GUEST_SELECT}?fields=[{nested_function(1)}]", "expect": 403},
+ *[deep_call(user, levels, expect) for levels, expect in ((100, 403), (1300, 417), (3000, 417), (20000, 417)) for user in ("guest", "clerk")],
+ *[deep_call(user, 100, 403, text=True) for user in ("guest", "clerk")],
+ # what a script or a page calls the client's methods for
+ {"step": "b1c-ping", "site": "X", "user": "guest", "method": "GET", "path": "/api/method/frappe.ping", "expect": 200},
+ {"step": "b1c-client-insert", "site": "X", "user": "clerk", "method": "POST", "path": "/api/method/frappe.client.insert", "form": {"doc": _dumps({"doctype": "M5 Order"} | order("p3-c1", 5))}, "expect": 200},
+ {"step": "b1c-client-set-value", "site": "X", "user": "clerk", "method": "POST", "path": "/api/method/frappe.client.set_value", "form": {"doctype": "M5 Order", "name": "p3-c1", "fieldname": "amount", "value": "6"}, "expect": 200},
+ {"step": "b1c-client-set-value-many", "site": "X", "user": "clerk", "method": "POST", "path": "/api/method/frappe.client.set_value", "body": {"doctype": "M5 Order", "name": "p3-c1", "fieldname": {"amount": 7}}, "expect": 200},
+ {"step": "b1c-client-delete-guest", "site": "X", "user": "guest", "method": "POST", "path": "/api/method/frappe.client.delete", "form": {"doctype": "M5 Order", "name": "p3-c1"}, "expect": 403},
+ {"step": "b1c-client-delete", "site": "X", "user": "admin", "method": "POST", "path": "/api/method/frappe.client.delete", "form": {"doctype": "M5 Order", "name": "p3-c1"}, "expect": 200},
+ # 5xx: run last (KNOWN_1C)
+ deep_call("guest", 500, 500),
+ deep_call("guest", 1300, 500, text=True), deep_call("clerk", 20000, 500, text=True),
+]
+_5XX = "5a deviation 25: the same error is raised, but the answer to a 5xx (Error Log snapshot) is not built"
+KNOWN_1C = {
+	"q1c-pdf-clerk-refused": "the controller of Role (frappe:frappe/core/doctype/role/role.py) is not built: RFrappe refuses to load the document",
+	**{f"q1c-file-{c}": "waits for the File batch: /private/files (frappe:frappe/app.py:139, utils/response.py:294-306) is not built" for c in ("guest", "clerk", "clerk-fid", "unknown", "dots")},
+	"b1c-deep-json-500-guest": "the two count the levels of a value differently (docs/catalog/batch-1c-deviations.txt 7)",
+	"b1c-deep-text-1300-guest": _5XX, "b1c-deep-text-20000-clerk": _5XX,
+}
+
+KNOWN = KNOWN_5A | KNOWN_5B | KNOWN_5C | KNOWN_1B | KNOWN_1C
 # The order p3-serve sends them in: every known call after every other one.
-_BATCHES = ((CALLS_5A, KNOWN_5A), (CALLS_5B, KNOWN_5B), (CALLS_5C, LAST_5C), (CALLS_1B, KNOWN_1B))
+_BATCHES = ((CALLS_5A, KNOWN_5A), (CALLS_5B, KNOWN_5B), (CALLS_5C, LAST_5C), (CALLS_1B, KNOWN_1B), (CALLS_1C, KNOWN_1C))
 ALL_CALLS = (CALLS + [c for calls, known in _BATCHES for c in calls if c["step"] not in known]
 	+ [c for calls, known in _BATCHES for c in calls if c["step"] in known])
 # The stock make_notification_logs job of this step is forwarded to RFrappe's worker, and RFrappe's

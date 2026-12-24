@@ -10,6 +10,7 @@
 //!   sections that end before any call into the driver or a controller.
 //! - The transitional Python driver does the wire I/O; Rust decides what may be sent.
 
+use crate::imports::Modules;
 use frappe_core::txn::{QueryKind, TxnError, TxnState};
 use pyo3::create_exception;
 use pyo3::exceptions::{PyAttributeError, PyRuntimeError, PyValueError};
@@ -37,13 +38,17 @@ mod desk_load;
 mod desk_search;
 mod desk_user;
 mod doc;
+mod doc_print;
 mod engine;
 mod engine_perm;
 mod fieldlevel;
+mod files;
+mod filters;
 mod form_meta;
 mod formatters;
 mod global_search;
 mod goal;
+mod imports;
 mod jobs;
 mod links;
 mod mapper;
@@ -53,7 +58,9 @@ mod model_utils;
 mod naming;
 mod nestedset;
 mod notifications;
+mod oauth;
 mod password;
+mod pdf;
 mod permissions;
 mod pyval;
 mod qb;
@@ -61,17 +68,21 @@ mod queues;
 mod recursion;
 mod redis_wrapper;
 mod rename;
+mod safe_exec;
 mod scheduler;
 mod serve;
 mod sessions;
 mod shared_value;
 mod site;
+mod stock_attributes;
 mod sync;
+mod templates;
 mod trace;
 mod translate;
 mod typing_validations;
 mod user_utils;
 mod utils;
+mod utils_data;
 mod utils_date;
 mod utils_misc;
 mod version;
@@ -104,7 +115,7 @@ where
     A: pyo3::call::PyCallArgs<'py>,
 {
     let built = py
-        .import("frappe.exceptions")
+        .module("frappe.exceptions")
         .and_then(|module| module.getattr(name))
         .and_then(|class| class.call1(args));
     match built {
@@ -331,14 +342,14 @@ impl Database {
         } else {
             d.set_item("host", s.host.bind(py))?;
             if s.port.bind(py).is_truthy()? {
-                let int = py.import("builtins")?.getattr("int")?;
+                let int = py.module("builtins")?.getattr("int")?;
                 d.set_item("port", int.call1((s.port.bind(py),))?)?;
             }
         }
         if s.password.bind(py).is_truthy()? {
             d.set_item("password", s.password.bind(py))?;
         }
-        let conf = py.import("frappe")?.getattr("conf")?;
+        let conf = py.module("frappe")?.getattr("conf")?;
         let ca = conf.getattr("db_ssl_ca")?;
         if ca.is_truthy()? {
             let ssl = PyDict::new(py);
@@ -400,7 +411,7 @@ impl Database {
     /// (mysqlclient.py:120-121), as `connect` applies them; a failure is not raised, as in
     /// stock (stock logs it on its `database` logger, which RFrappe has not built).
     fn set_execution_timeout_on_connect(&self, py: Python<'_>) -> PyResult<()> {
-        let frappe = py.import("frappe")?;
+        let frappe = py.module("frappe")?;
         let conf = frappe.getattr("conf")?;
         if !conf
             .call_method1("get", ("enable_db_statement_timeout",))?
@@ -420,12 +431,12 @@ impl Database {
             } else {
                 300i64.into_bound_py_any(py)?
             };
-        } else if let Ok(job) = py.import("rq")?.getattr("get_current_job")?.call0() {
+        } else if let Ok(job) = py.module("rq")?.getattr("get_current_job")?.call0() {
             if !job.is_none() {
                 timeout = job.getattr("timeout")?;
             }
         }
-        let cint = py.import("frappe.utils.data")?.getattr("cint")?;
+        let cint = py.module("frappe.utils.data")?.getattr("cint")?;
         let seconds = (cint.call1((timeout,))?.extract::<i64>()? as f64 * 1.5) as i64;
         if seconds == 0 {
             return Ok(());
@@ -569,10 +580,10 @@ impl Database {
     ) -> PyResult<()> {
         let kind = frappe_core::txn::kind_of_type(query_type);
         if matches!(kind, QueryKind::Write) {
-            let conf = py.import("frappe")?.getattr("conf")?;
+            let conf = py.module("frappe")?.getattr("conf")?;
             let max = conf.call_method1("get", ("max_writes_per_transaction",))?;
             if max.is_truthy()? {
-                let cint = py.import("frappe.utils.data")?.getattr("cint")?;
+                let cint = py.module("frappe.utils.data")?.getattr("cint")?;
                 let max: i64 = cint.call1((max,))?.extract()?;
                 self.with_state(|state| state.set_max_writes(max.max(0) as u64));
             }
@@ -616,7 +627,7 @@ impl Database {
                     return self.commit(py, false);
                 }
                 let tr = |t: &str| -> PyResult<String> {
-                    py.import("frappe")?.getattr("_")?.call1((t,))?.extract()
+                    py.module("frappe")?.getattr("_")?.call1((t,))?.extract()
                 };
                 let msg = format!(
                     "<br><br>{}<br>{}<br>",
@@ -671,7 +682,7 @@ impl Database {
     fn begin_txn(&self, py: Python<'_>, read_only: bool) -> PyResult<()> {
         let read_only = read_only
             || py
-                .import("frappe")?
+                .module("frappe")?
                 .getattr("flags")?
                 .getattr("read_only")?
                 .is_truthy()?;
@@ -689,11 +700,11 @@ impl Database {
     fn run_after_transaction_callbacks(&self, py: Python<'_>, which: usize) -> PyResult<()> {
         let manager = self.callback(py, which);
         while let Some(func) = manager.get().pop() {
-            if let Err(err) = func.call0(py) {
+            if let Err(err) = qb::call_back(py, func.bind(py)) {
                 let message = "Failed to run after transaction callback";
                 let kwargs = PyDict::new(py);
                 kwargs.set_item("exc_info", err.value(py))?;
-                py.import("logging")?
+                py.module("logging")?
                     .call_method1("getLogger", ("frappe",))?
                     .call_method("error", (message,), Some(&kwargs))?;
                 self.after_commit_errors
@@ -781,9 +792,9 @@ fn fetch<'py>(py: Python<'py>, cursor: &Bound<'py, PyAny>, as_dict: bool) -> PyR
 #[pyfunction]
 fn recursive_defaultdict(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
     let me = py
-        .import("frappe._core")?
+        .module("frappe._core")?
         .getattr("recursive_defaultdict")?;
-    py.import("collections")?
+    py.module("collections")?
         .getattr("defaultdict")?
         .call1((me,))
 }
@@ -999,10 +1010,11 @@ impl Database {
     /// `format_date(date)` (database.py:1383-1385).
     #[staticmethod]
     fn format_date<'py>(py: Python<'py>, date: Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
-        py.import("frappe.utils")?
+        let date = py
+            .module("frappe.utils")?
             .getattr("getdate")?
-            .call1((date,))?
-            .call_method1("strftime", ("%Y-%m-%d",))
+            .call1((date,))?;
+        utils_date::strftime(&date, "%Y-%m-%d")
     }
 
     /// `format_datetime(datetime)` (database.py:1387-1392).
@@ -1014,10 +1026,11 @@ impl Database {
         if !datetime.is_truthy()? {
             return Ok(pyo3::types::PyString::new(py, "0001-01-01 00:00:00.000000").into_any());
         }
-        py.import("frappe.utils")?
+        let datetime = py
+            .module("frappe.utils")?
             .getattr("get_datetime")?
-            .call1((datetime,))?
-            .call_method1("strftime", ("%Y-%m-%d %H:%M:%S.%f",))
+            .call1((datetime,))?;
+        utils_date::strftime(&datetime, "%Y-%m-%d %H:%M:%S.%f")
     }
 
     /// `begin(*, read_only=False)` (database.py:1189-1192).
@@ -1154,7 +1167,7 @@ impl Database {
                 PyBool::new(py, true).to_owned().into_any(),
             )],
         )?;
-        let found = py.import("frappe.utils.nestedset")?.call_method(
+        let found = py.module("frappe.utils.nestedset")?.call_method(
             "get_descendants_of",
             (doctype, name),
             Some(&all),
@@ -1402,7 +1415,7 @@ impl Database {
         args: Bound<'py, PyTuple>,
         kwargs: Option<Bound<'py, PyDict>>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        py.import("frappe")?
+        py.module("frappe")?
             .getattr("get_all")?
             .call(args, kwargs.as_ref())
     }
@@ -1415,7 +1428,7 @@ impl Database {
         args: Bound<'py, PyTuple>,
         kwargs: Option<Bound<'py, PyDict>>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        py.import("frappe")?
+        py.module("frappe")?
             .getattr("get_list")?
             .call(args, kwargs.as_ref())
     }
@@ -1439,7 +1452,7 @@ impl Database {
         kwargs.set_item("limit", 1)?;
         kwargs.set_item("order_by", py.None())?;
         kwargs.set_item("as_list", true)?;
-        py.import("frappe")?
+        py.module("frappe")?
             .getattr("get_all")?
             .call((doctype,), Some(&kwargs))
     }
@@ -1588,7 +1601,7 @@ impl Database {
             None => db::get_index_name(py, &fields)?,
         };
         let table = py
-            .import("frappe.utils")?
+            .module("frappe.utils")?
             .getattr("get_table_name")?
             .call1((&doctype,))?;
         let (t, i) = (
@@ -1598,7 +1611,7 @@ impl Database {
         if self.index_rows(py, &t, &i)?.is_truthy()? {
             return Ok(());
         }
-        let flags = py.import("frappe")?.getattr("flags")?;
+        let flags = py.module("frappe")?.getattr("flags")?;
         if fields.len()? == 1
             && !(flags.getattr("in_install")?.is_truthy()?
                 || flags.getattr("in_migrate")?.is_truthy()?)
@@ -1669,7 +1682,7 @@ impl Database {
         nullable: bool,
     ) -> PyResult<()> {
         let table = py
-            .import("frappe.utils")?
+            .module("frappe.utils")?
             .getattr("get_table_name")?
             .call1((&doctype,))?;
         let null = if nullable { "" } else { "NOT NULL" };
@@ -1685,7 +1698,7 @@ impl Database {
     /// `truncate(doctype)` (database.py:1478-1484).
     fn truncate(&self, py: Python<'_>, doctype: Bound<'_, PyAny>) -> PyResult<()> {
         let table = py
-            .import("frappe.utils")?
+            .module("frappe.utils")?
             .getattr("get_table_name")?
             .call1((&doctype,))?;
         let q = format!("truncate `{}`", table.str()?.to_cow()?);
@@ -2019,14 +2032,14 @@ fn values_args<'py>(
 }
 
 pub(crate) fn current_db_opt<'py>(py: Python<'py>) -> PyResult<Option<Bound<'py, Database>>> {
-    let db = py.import("frappe")?.getattr("local")?.getattr_opt("db")?;
+    let db = py.module("frappe")?.getattr("local")?.getattr_opt("db")?;
     Ok(db.and_then(|d| d.cast_into::<Database>().ok()))
 }
 
 pub(crate) fn current_db<'py>(py: Python<'py>) -> PyResult<Bound<'py, Database>> {
     let not_connected =
         || PyRuntimeError::new_err("no database in this context; call frappe.connect() first");
-    py.import("frappe")?
+    py.module("frappe")?
         .getattr("local")?
         .getattr("db")
         .map_err(|e| {
@@ -2071,6 +2084,7 @@ pub(crate) fn is_db_error(
 #[pymodule]
 fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     let py = module.py();
+    imports::init(py)?;
     module.add_class::<Database>()?;
     module.add_function(wrap_pyfunction!(recursive_defaultdict, module)?)?;
     db::register(module)?;
@@ -2108,6 +2122,15 @@ fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     global_search::register(module)?;
     goal::register(module)?;
     xlsx::register(module)?;
+    doc_print::register(module)?;
+    files::register(module)?;
+    oauth::register(module)?;
+    pdf::register(module)?;
+    safe_exec::register(module)?;
+    stock_attributes::register(module)?;
+    templates::register(module)?;
+    utils_data::register(module)?;
+    filters::register(module)?;
     redis_wrapper::register(module)?;
     shared_value::register(module)?;
     permissions::register(module)?;

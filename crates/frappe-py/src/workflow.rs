@@ -13,6 +13,7 @@
 //! values (`frappe.safe_eval`), transition tasks, background submission (`queue_in_background`)
 //! and workflow action emails (`send_email_alert`).
 
+use crate::imports::Modules;
 use crate::links::{and, db, eq, py_eq, qb, qdts, run_dict, t, R};
 use crate::qb::RunQuery;
 use crate::utils::{frappe, kw, local, s};
@@ -20,7 +21,7 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PySet};
 
 fn exc<'py>(py: Python<'py>, name: &str) -> R<'py> {
-    py.import("frappe.model.workflow")?.getattr(name)
+    py.module("frappe.model.workflow")?.getattr(name)
 }
 
 /// `get_workflow_name(doctype)` (workflow.py:35-41).
@@ -70,7 +71,7 @@ fn condition_satisfied(transition: &Bound<'_, PyAny>) -> PyResult<bool> {
 }
 
 fn is_document(py: Python<'_>, doc: &Bound<'_, PyAny>) -> PyResult<bool> {
-    doc.is_instance(&py.import("frappe.model.document")?.getattr("Document")?)
+    doc.is_instance(&py.module("frappe.model.document")?.getattr("Document")?)
 }
 
 /// `get_transitions(doc, workflow=None, raise_exception=False)` (workflow.py:44-78).
@@ -229,7 +230,7 @@ fn run_workflow_transition<'py>(
         ));
     }
 
-    let ds = py.import("frappe.model.docstatus")?.getattr("DocStatus")?;
+    let ds = py.module("frappe.model.docstatus")?.getattr("DocStatus")?;
     let raw = next_state.getattr("doc_status")?;
     let new_status = ds.call1((if raw.is_truthy()? {
         raw
@@ -363,7 +364,7 @@ fn set_workflow_state_on_action<'py>(
         .getattr("get_doc")?
         .call1(("Workflow", workflow_name))?;
     let field = workflow.getattr("workflow_state_field")?;
-    let cint = py.import("frappe.utils")?.getattr("cint")?;
+    let cint = py.module("frappe.utils")?.getattr("cint")?;
     // If workflow state of doc is already correct, don't set workflow state
     for state in workflow.getattr("states")?.try_iter()? {
         let state = state?;
@@ -607,7 +608,7 @@ fn update_completed_workflow_actions<'py>(
     }
     let first = action.get_item(0)?;
     let now = py
-        .import("frappe.utils")?
+        .module("frappe.utils")?
         .getattr("now_datetime")?
         .call0()?;
     qb(py)?

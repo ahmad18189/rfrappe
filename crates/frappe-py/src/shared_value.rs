@@ -143,7 +143,9 @@ fn check(key: &str, value: &Bound<'_, PyAny>) -> PyResult<()> {
 /// `pickle.dumps(value, protocol=5)`, of a checked value.
 pub(crate) fn dumps<'py>(key: &str, value: &Bound<'py, PyAny>) -> R<'py> {
     check(key, value)?;
-    mattr(value.py(), "pickle", "dumps")?.call1((value, PICKLE_PROTOCOL))
+    let py = value.py();
+    let protocol = PICKLE_PROTOCOL.into_pyobject(py)?.into_any();
+    crate::imports::in_frame(&mattr(py, "pickle", "dumps")?, &[value.clone(), protocol])
 }
 
 /// `pickle.loads(raw)`, of a pickle that names the shared types only

@@ -6,7 +6,7 @@
 //! with `frappe.get_all`). Every function is looked up on the Python module, as stock calls it.
 
 use crate::desk_assign::{b, db, mattr, none, o};
-use crate::utils::{frappe, kw, s, R};
+use crate::utils::{frappe, kw, s, unpack2, R};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PyString, PyTuple};
 
@@ -197,18 +197,7 @@ fn notifications_get_internal_links<'py>(
         add(doc.call_method1("get", (&link,))?)?;
     } else if let Ok(pair) = link.cast::<PyList>() {
         // `table_fieldname, link_fieldname = link`
-        let what = match pair.len() {
-            2 => None,
-            0 | 1 => Some("not enough"),
-            _ => Some("too many"),
-        };
-        if let Some(what) = what {
-            return Err(pyo3::exceptions::PyValueError::new_err(format!(
-                "{what} values to unpack (expected 2, got {})",
-                pair.len()
-            )));
-        }
-        let (table, field) = (pair.get_item(0)?, pair.get_item(1)?);
+        let (table, field) = unpack2(pair)?;
         let rows = doc.call_method1("get", (table,))?;
         if rows.is_truthy()? {
             for row in rows.try_iter()? {

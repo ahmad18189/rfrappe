@@ -5,15 +5,21 @@
 //! key names. Python's `pickle` serialises values so either implementation can read them, of the
 //! types both share only (`shared_value`).
 
+use crate::imports::Modules;
 use crate::redis_wrapper::base;
 use crate::shared_value::{dumps, loads};
+use crate::utils::attr;
+use pyo3::exceptions::{
+    PyArithmeticError, PyAttributeError, PyEOFError, PyImportError, PyLookupError, PyMemoryError,
+    PyNotImplementedError, PyTypeError, PyValueError,
+};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyTuple};
 
 /// `make_key(key)` for a site key (no user, not shared).
 pub(crate) fn make_key(py: Python<'_>, key: &str) -> PyResult<Vec<u8>> {
     let db: Option<String> = py
-        .import("frappe")?
+        .module("frappe")?
         .getattr("local")?
         .getattr("conf")?
         .call_method1("get", ("db_name",))?
@@ -23,7 +29,7 @@ pub(crate) fn make_key(py: Python<'_>, key: &str) -> PyResult<Vec<u8>> {
 }
 
 fn client(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
-    let cache = py.import("frappe")?.getattr("cache")?;
+    let cache = py.module("frappe")?.getattr("cache")?;
     if cache.is_none() {
         return Err(crate::serve::not_built(
             "frappe.cache without redis_cache in the config",
@@ -35,7 +41,7 @@ fn client(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
 /// `frappe.cache`, or None when the site has no `redis_cache`: then there is no shared tier to
 /// read, write or clear.
 pub(crate) fn shared_client(py: Python<'_>) -> PyResult<Option<Bound<'_, PyAny>>> {
-    let cache = py.import("frappe")?.getattr("cache")?;
+    let cache = py.module("frappe")?.getattr("cache")?;
     Ok((!cache.is_none()).then_some(cache))
 }
 
@@ -59,14 +65,14 @@ pub(crate) fn lpush(py: Python<'_>, key: &str, value: &Bound<'_, PyAny>) -> PyRe
 
 fn local_cache(py: Python<'_>) -> PyResult<Bound<'_, PyDict>> {
     Ok(py
-        .import("frappe")?
+        .module("frappe")?
         .getattr("local")?
         .getattr("cache")?
         .cast_into::<PyDict>()?)
 }
 
 pub(crate) fn connection_error(py: Python<'_>, err: &PyErr) -> bool {
-    py.import("redis.exceptions")
+    py.module("redis.exceptions")
         .and_then(|m| m.getattr("ConnectionError"))
         .is_ok_and(|cls| err.is_instance(py, &cls))
 }
@@ -324,10 +330,32 @@ pub(crate) fn get_shared<'py>(py: Python<'py>, key: &str) -> PyResult<Option<Bou
     }
 }
 
-/// `get_shared` of a key that only RFrappe writes: a value that cannot be read is a miss, and the
-/// caller replaces it.
+/// `get_shared` of a key that only RFrappe writes: a value that cannot be unpickled is a miss, and the
+/// caller replaces it. Any other exception passes: a job's timeout can arrive in here too.
 pub(crate) fn get_own<'py>(py: Python<'py>, key: &str) -> PyResult<Option<Bound<'py, PyAny>>> {
-    Ok(get_raw(py, key)?.and_then(|raw| loads(key, &raw).ok()))
+    let Some(raw) = get_raw(py, key)? else {
+        return Ok(None);
+    };
+    match loads(key, &raw) {
+        Ok(value) => Ok(Some(value)),
+        Err(e) if unpickling_error(py, &e)? => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// Whether `e` is what the unpickler raises for damaged data: its own class, and Python's for a value
+/// it could not build. NotImplementedError is `_loads`' own, for a type that is not shared.
+fn unpickling_error(py: Python<'_>, e: &PyErr) -> PyResult<bool> {
+    Ok(e.is_instance(py, &attr(py, "pickle", "UnpicklingError")?)
+        || e.is_instance_of::<PyValueError>(py)
+        || e.is_instance_of::<PyTypeError>(py)
+        || e.is_instance_of::<PyAttributeError>(py)
+        || e.is_instance_of::<PyEOFError>(py)
+        || e.is_instance_of::<PyImportError>(py)
+        || e.is_instance_of::<PyLookupError>(py)
+        || e.is_instance_of::<PyArithmeticError>(py)
+        || e.is_instance_of::<PyMemoryError>(py)
+        || e.is_instance_of::<PyNotImplementedError>(py))
 }
 
 fn get_raw<'py>(py: Python<'py>, key: &str) -> PyResult<Option<Bound<'py, PyAny>>> {
@@ -474,7 +502,7 @@ pub(crate) fn clear_site_cache(py: Python<'_>) -> PyResult<()> {
     // bench_cache_keys, shared (cache_manager.py:21, 317).
     delete_names(py, &[PyBytes::new(py, b"assets_json").into_any()])?;
     // reset_metadata_version (cache_manager.py:342-345).
-    let hash = py.import("frappe")?.getattr("generate_hash")?.call0()?;
+    let hash = py.module("frappe")?.getattr("generate_hash")?.call0()?;
     set_shared(py, "metadata_version", &hash)
 }
 
@@ -532,7 +560,7 @@ pub(crate) fn clear_document_cache(
         db.getattr("after_rollback")?
             .call_method1("add", (&again,))?;
     }
-    let local = py.import("frappe")?.getattr("local")?;
+    let local = py.module("frappe")?.getattr("local")?;
     if let Some(rows) = local.getattr_opt(crate::utils::DOC_ROWS)? {
         let rows = rows.cast_into::<PyDict>()?;
         let stale: Vec<Bound<'_, PyAny>> = rows

@@ -6,13 +6,14 @@
 //! owns is Frappe's part: which arguments are checked, the slack for `bool`, the default's type
 //! added to the accepted types, the error and the casted values put back. BOT-03 batch 5a (QA B1).
 
+use crate::imports::Modules;
 use crate::utils::{frappe, s};
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PyString, PyTuple};
 
 fn module(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
-    py.import("frappe.utils.typing_validations")
+    py.module("frappe.utils.typing_validations")
 }
 
 /// `qualified_name(obj)` (typing_validations.py:46-62). Returns the object itself for the
@@ -23,7 +24,7 @@ pub(crate) fn qualified_name<'py>(
     obj: Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let isclass = py
-        .import("inspect")?
+        .module("inspect")?
         .getattr("isclass")?
         .call1((&obj,))?
         .is_truthy()?;
@@ -64,7 +65,7 @@ fn type_error(
         got
     );
     let err = PyErr::from_value(
-        py.import("frappe.exceptions")?
+        py.module("frappe.exceptions")?
             .getattr("FrappeTypeError")?
             .call1((msg,))?,
     );
@@ -107,7 +108,7 @@ pub(crate) fn transform_parameter_types<'py>(
     {
         return PyTuple::new(py, [args.into_any(), kwargs.into_any()]);
     }
-    let pydantic_error = py.import("pydantic")?.getattr("ValidationError")?;
+    let pydantic_error = py.module("pydantic")?.getattr("ValidationError")?;
     let new_args = PyList::new(py, args.iter())?;
     let new_kwargs = kwargs.clone();
 
@@ -136,7 +137,7 @@ pub(crate) fn transform_parameter_types<'py>(
         .getattr("_get_cached_signature_params")?
         .call1((&func,))?
         .get_item(0)?;
-    let typing = py.import("typing")?;
+    let typing = py.module("typing")?;
     let forward_ref_or_str = PyTuple::new(
         py,
         [
@@ -149,7 +150,7 @@ pub(crate) fn transform_parameter_types<'py>(
     let slack = tv.getattr("SLACK_DICT")?;
     let is_mock = tv.getattr("is_mock")?;
     let type_adapter = tv.getattr("TypeAdapter")?;
-    let empty = py.import("inspect")?.getattr("_empty")?;
+    let empty = py.module("inspect")?.getattr("_empty")?;
     let ellipsis = py.Ellipsis();
 
     for item in annotations.call_method0("items")?.try_iter()? {

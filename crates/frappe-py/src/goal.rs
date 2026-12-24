@@ -128,7 +128,7 @@ fn goal_get_monthly_goal_graph_data<'py>(
     let goal = doc.call_method1("get", (&goal_value_field,))?;
     let today = sibling(py, "now_datetime")?.call0()?.call_method0("date")?;
     let current = doc.call_method1("get", (&goal_total_field,))?;
-    let this_month = today.call_method1("strftime", ("%m-%Y",))?;
+    let this_month = crate::utils_date::strftime(&today, "%m-%Y")?;
     let formatted = format_value.call1((&current, field(&goal_total_field)?, &doc))?;
     let history = doc.call_method1("get", (goal_history_field,))?;
 
@@ -185,8 +185,8 @@ fn goal_get_monthly_goal_graph_data<'py>(
                 &[("months", o(py, -i)?), ("as_datetime", o(py, true)?)],
             )?),
         )?;
-        labels.insert(0, date.call_method1("strftime", ("%b %y",))?)?;
-        let month = date.call_method1("strftime", ("%m-%Y",))?;
+        labels.insert(0, crate::utils_date::strftime(&date, "%b %y")?)?;
+        let month = crate::utils_date::strftime(&date, "%m-%Y")?;
         let value = by_month.call_method1("get", (month, 0))?;
         values.insert(0, &value)?;
         texts.insert(

@@ -1,0 +1,131 @@
+BOT-03 batch 1c (scripts, expressions, templates, files, sign-in links, PDF and print: the second half
+of the rest of frappe.utils; decision 0008): the names resolved, with stock's source, RFrappe's home and how
+each was compared. Pair C only (SRS p.3): stock Frappe 16.66.0 on m5a.localhost, RFrappe on m5b.localhost
+(m5c/m5d as the second tenant of p3-serve), bench /benches/m5/b, fixture tools/m5-fixture with
+tools/perm_fixture.py. No PDF renderer is on the bench and none was fetched: no page was ever rendered.
+
+Compared by: utils1c = tools/db-diff --corpus utils1c_corpus, the cases that read, and w1c = tools/db-diff
+--corpus utils1c_writes_corpus, those that write (tools/utils1c_corpus.py with tools/utils1c_qa_cases.py and
+tools/utils1c_qa_prelude.py): QA's 306 cases (internal QA list internal/qa1c-cases.md in Rbench, labels "qa1c "),
+one of them run again warm, and the builder's 203 ("b1c "), in a cold and a warm pass; typed values, exception
+class and args, message log, stdout and every statement by full text (cases that write: writes, locking reads
+and transaction control). db-diff compares every table, index and file of both sites before and after the run.
+files = tools/db-diff --corpus utils1c_files_corpus: the 36 cases of w1c that need the File document, to be run
+by themselves.
+p3 = tools/p3-serve with QA's 12 calls and 21 of the builder's (p3_scenario.CALLS_1C).
+pytest = python/tests/test_bot03_batch1c.py. walk = tools/bot03-walk resolves it. Stock lines are
+frappe:frappe/<path>:<lines> at the pinned commit (baseline.json). A name is counted only through cases that are
+the same.
+
+The batch's 18 names (QA's table). "805" = the name is one of the 805 imports of the walk. No name was
+counted before.
+
+Finished and compared, 13; 12 of them are in the 805 and counted:
+
+name | stock | RFrappe | compared
+frappe.utils.jinja.guess_is_path | utils/jinja.py:179 | python/frappe/utils/jinja.py -> crates/frappe-py/src/templates.rs | utils1c "qa1c jinja guess_is_path*", "qa1c path guessed from a sentence"
+frappe.utils.jinja.safe_render_flags | jinja.py:273 | python/frappe/utils/jinja.py | utils1c "qa1c jinja safe_render_flags *"; w1c "qa1c write: the flag in each render"
+frappe.utils.jinja.set_filters | jinja.py:219 | python/frappe/utils/jinja.py | utils1c "qa1c jinja set_filters *", "qa1c hook in an app's own environment"
+frappe.utils.jinja.validate_template | jinja.py:96 | templates.rs | utils1c "qa1c jinja validate_template *"
+frappe.utils.jinja.render_template | jinja.py:111 (get_jenv :9, get_template :72) | templates.rs (Jinja2's own sandbox) | utils1c "qa1c render *", "qa1c ns *", "qa1c path *", "qa1c error *", "qa1c hook *", "qa1c iso *", "qa1c sec template *", "qa1c jinja erpnext *", "qa1c jinja hrms *"; w1c "qa1c write*", "b1c write render*"; pytest
+frappe.utils.jinja_globals.is_rtl | utils/jinja_globals.py:160 | python/frappe/utils/jinja_globals.py -> templates.rs | utils1c "qa1c jinja is_rtl *"
+frappe.utils.safe_exec.UNSAFE_ATTRIBUTES | utils/safe_exec.py:923 | python/frappe/utils/safe_exec.py (a set, as in stock) | utils1c "qa1c eval hrms reads UNSAFE_ATTRIBUTES", "qa1c sec template attributes*"; pytest
+frappe.utils.safe_exec.get_safe_globals | safe_exec.py:673 (the name :1204) | python/frappe/utils/safe_exec.py -> crates/frappe-py/src/safe_exec.rs | utils1c "qa1c globals *", "qa1c render app names*", "qa1c sec url *", "qa1c sec script *"; pytest (what is not built in it: deviation 5)
+frappe.safe_eval, frappe.utils.safe_exec.safe_eval | safe_exec.py:139 | safe_exec.rs (RestrictedPython) | utils1c "qa1c eval *", "qa1c sec eval *"; in the 805 as frappe.safe_eval
+frappe.utils.safe_exec.safe_exec | safe_exec.py:98 | safe_exec.rs (RestrictedPython) | utils1c "qa1c script *", "qa1c sec script *"; w1c "qa1c script write*", "b1c write script*", "b1c callback of a script*"; not in the 805, so not counted
+frappe.utils.oauth.get_oauth_keys | utils/oauth.py:83 | python/frappe/utils/oauth.py -> crates/frappe-py/src/oauth.rs | w1c "qa1c oauth keys *", "qa1c oauth no secret", "qa1c oauth unknown provider"
+frappe.utils.oauth.get_oauth2_authorize_url | oauth.py:121 | oauth.rs (rauth builds the URL) | w1c "qa1c oauth *"
+frappe.utils.file_manager.get_file | utils/file_manager.py:333 | python/frappe/utils/file_manager.py -> crates/frappe-py/src/files.rs | utils1c and w1c "qa1c file get: *", "qa1c sec file names on read", "qa1c sec file link out of the folder on read"
+
+Not finished, 5, all in the 805. The walk resolves the first four; none is counted:
+frappe.utils.file_manager.save_file | file_manager.py:147 | files.rs | NOT VERIFIED: the checks before the first write are the same (w1c "qa1c file save: decode, not base64", "qa1c file save: too big"); the rest waits for the File document (deviation 1; files)
+frappe.utils.file_manager.remove_file | file_manager.py:271 | files.rs | NOT VERIFIED: as save_file (w1c "qa1c file remove: unknown id" is the same)
+frappe.utils.pdf.get_pdf | utils/pdf.py:110 | python/frappe/utils/pdf.py -> crates/frappe-py/src/pdf.rs (pdfkit, bs4, cssutils, pypdf) | compared up to the call of the program and from its answer on, with a stand-in program: "qa1c pdf *", "qa1c sec pdf *", "b1c pdf*" (deviation 2)
+frappe.utils.print_format.download_pdf | utils/print_format.py:404 | python/frappe/utils/print_format.py | its arguments and the right to print: p3 "q1c-pdf-*"; making the page needs frappe.get_print (deviation 3)
+frappe.utils.get_html_for_route | utils/__init__.py:1060 | raises NotImplementedError | the website's router (deviation 4); the walk does not resolve it
+
+Other names the walk now resolves, not of this batch's list:
+- built whole and compared, 10: frappe.get_jenv, frappe.get_template and frappe.render_template (the functions of
+  frappe.utils.jinja above), frappe.translate.print_language (translate.py:953: utils1c "qa1c iso print_language *",
+  "b1c print_language"), frappe.get_site_config (config.py:14: "b1c get_site_config", names and types of the real
+  sites' settings, values of a made-up one), frappe.has_website_permission (__init__.py:670: "b1c
+  has_website_permission*"), frappe.core.doctype.file.utils.find_file_by_url (file/utils.py:485: the three "b1c
+  find_file_by_url, loaded: *" of utils1c and the one of w1c, and "b1c find_file_by_url"),
+  frappe.core.api.file.get_max_file_size (api/file.py:85: "b1c get_max_file_size"), frappe.www.printview.is_visible
+  (printview.py:811: "b1c is_visible") and frappe.www.printview.validate_print_permission (printview.py:612: w1c "b1c
+  print: with the key of a document", p3 "q1c-pdf-guest", "q1c-pdf-guest-key").
+- resolved only, not to be counted: frappe.get_traceback (utils/__init__.py:393: the same, "b1c get_traceback", but
+  with_context=True in developer mode raises NotImplementedError) and frappe.handler.execute_cmd (handler.py:68: scripts
+  call it; an API script and from_async=True raise NotImplementedError).
+
+Prerequisites built with this batch and compared through the names above: frappe.utils.formatters for documents
+(Document.get_formatted), Document.get_permissions, get_permlevel_access, has_permlevel_access_to, is_print_hide,
+get_label_from_fieldname, get_password; Meta.as_dict and its rows (MetaRow); frappe.utils.data's
+evaluate_filters and Filters; frappe.www.printview's get_visible_columns, column_has_value and validate_key with the controller of
+Document Share Key; the write_error_log job; File's has_permission; frappe.log_error; frappe.call from a script; the guards
+against deep values (crates/frappe-py/src/recursion.rs, tools/recursion-check). Third-party libraries as stock pins them
+(python/pyproject.toml): Jinja2, RestrictedPython, pdfkit, pypdf, cssutils, beautifulsoup4, html5lib, rauth, filetype,
+more-itertools. Shared Redis keys: decision 0005; nothing new.
+
+The cases that differ, and why (in the run on the merged tree, below):
+
+utils1c, reading; 30 of 271 cases differ in the cold pass and 33 in the warm one; the same ones unless it says otherwise
+- the values are the same, the statements are not (deviation 11):
+  "qa1c render frappe._dict", "qa1c error text hidden by default" and "qa1c ns restricted get_all and get_list" (cold only): the
+  User row, which stock serves from its document cache and puts there with its child tables; "qa1c render a translation
+  in the user's language" (warm only): the Language row (decision 0005 item 2, batch-4a-deviations.txt 8);
+  "b1c pdf: the program's version is asked at each call" (warm only): the meta loader's statements for Print Settings
+  (batch-4a-deviations.txt 10);
+  "qa1c read refused: passwords" (warm only) and "qa1c render app names: reads" (warm only, with the row of the document too): a
+  controller's `module, custom, is_tree`, read once per process (batch-5b-deviations.txt 10).
+- NotImplementedError, each naming what is missing, 17:
+  "qa1c globals autocomplete": safe_exec's get_keys_for_autocomplete, the script editor's word list;
+  "qa1c script call swaps form_dict and puts it back": frappe.client.get_value;
+  "qa1c script run_script without the script": the controller of Server Script;
+  "qa1c route fixture page", "route markdown page", "route errors inside the page", "route not found",
+  "route leaves its request", "qa1c sec route file names" (6): frappe.utils.get_html_for_route (deviation 4);
+  "qa1c print download", "print the whole page", "print language is put back", "print file name", "print unknown format and
+  document", "qa1c sec print permission", "print and the read right", "print cancelled and draft" (8):
+  frappe.get_print (deviation 3).
+- not compared on either side, 10: "qa1c real *". They need a PDF renderer, and the harness reports them as such.
+
+w1c, writing; 48 of 239 cases differ, the same in both passes
+- wait for the File document, 36: the list WAITS_FOR_FILE of tools/utils1c_files_corpus.py. 21 "qa1c file save*" (one of
+  them run twice), 9 "qa1c file remove*" and "qa1c file committed*", 5 "qa1c sec file *" and "qa1c file get: from disk again", which
+  saves the file it reads.
+- wait for a name outside this batch, 8: Document.db_set ("b1c write render: db_set", "b1c write script: db_set", "qa1c write refused: document
+  helpers"), Document.add_tag ("b1c write render: add_tag", "b1c write script: add_tag", "qa1c write half done: tag") and
+  Database.set_default (two "b1c write *: db.set_default").
+- wait for frappe.get_print, 2: "qa1c print request for quotation", "qa1c print a Print Format".
+- "qa1c script add_index": the Property Setter that an index on a standard DocType writes
+  (frappe:frappe/database/mariadb/mysqlclient.py:472-480).
+- the values are the same, the statements are not, 1: "qa1c sec file who may read a private file" reads User, roles and User
+  Permissions again, which stock has in its caches from the case before; RFrappe stops in that one at the File document. By
+  itself the case is the same in the warm pass.
+
+Result (evidence/bot03-1c, 2026-12-24): one run on the tree merged with batches 5c and 1b and with the fix for nested and
+oversized input (deep-values.txt), on x86-64 under WSL2, debug builds; p3 and deep-values on a release build too:
+- utils1c: 271 cases in each pass; 241 the same cold, 238 warm (479 of 542); of the others 17 a NotImplementedError and 10
+  without a renderer in each pass, the rest statements only (3 cold, 6 warm). w1c: 239 cases in each pass, 191 the same (382 of 478); of
+  the others 45 a NotImplementedError, 2 an AttributeError for a name outside this batch, 1 statements only. files: 36 cases in
+  each pass, all a NotImplementedError, as expected (deviation 1). Both sites' tables, indexes and files as before.
+- p3: 33 calls of this batch, 24 the same and 9 known: "q1c-pdf-clerk-refused" (deviation 3), five "q1c-file-*" (deviation 1),
+  "b1c-deep-json-500-guest" (deviation 7), "b1c-deep-text-1300-guest" and "b1c-deep-text-20000-clerk" (the answer to a 5xx,
+  batch-5a-deviations.txt 25). In all: 257 lines the same, 98 counted differences or failed checks: 41 known calls (these 9, 14 of 5c, 5
+  of 1b, 5 of 5b, 7 of 5a and "arc03-500") and 57 failed checks, all on known calls. Debug and release build are alike, step by step.
+  One failed check was in neither of the runs before the merge: an ARC-03 check on stock's side, in both builds.
+- The cases of utils1c and w1c and the "q1c-pdf-*" calls read the order "O-10" of M5 Order. Only tools/m5-lifecycle makes it, and
+  without it both sides answer "not found" and look the same. It was run before on every bench used here: Bench 7 (utils1c, w1c), Bench 6
+  (p3, debug) and Bench 8 (p3, release).
+- Not regressed, the differences are those recorded with their batches: utils1b_corpus 604 of 636 the same, db_corpus 364 of 364,
+  docs_corpus 296 of 296, docs4b_corpus 428 of 454, desk5a_corpus 306 of 312, desk5b_corpus 340 of 350, desk5c_corpus 474 of 512,
+  query-diff 498 of 498, utils-diff 4,890 of 4,890, form-cross 22 of 22, m5-lifecycle 33 of 33, meta-invalidation 6 of 6, cross1b 24
+  of 25 (job_run), cache-0005 all but arc06 (known), deep-values 1,140 of 1,162 (deep-values.txt).
+- proto-test 291 passed, cargo test 129 passed (127 of the workspace run; that leaves out one test of frappe-py's own library
+  and one of the program frappe-schema, run by themselves), clippy without a warning; tools/recursion-check finds no function
+  without a guard or a stated reason.
+- Walk: imports 805 required, 184 unresolved (621 resolved, was 593); routes 65 required, 40 unresolved (as before);
+  BOT-03 still fails. Counted: 608 of 805 and 24 of 65 (586 and 24 before; 12 names of the batch and 10 under "built whole
+  and compared"). Resolved and not counted, 13 names: save_file, remove_file, get_pdf, download_pdf, get_traceback and execute_cmd of
+  this batch, and the seven that batch-5c.txt names.
+- Not in this run: pairs A, B and D, a real PDF, and a File saved or removed.

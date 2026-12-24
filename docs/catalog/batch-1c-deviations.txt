@@ -1,0 +1,120 @@
+Batch 1c (scripts, expressions, templates, files, sign-in links and PDF: the second half of the rest of
+frappe.utils, BOT-03, decision 0008): what is not built, and what differs from stock. Compared on pair C only
+(stock Frappe 16.66.0 on m5a.localhost, RFrappe on m5b.localhost; m5c/m5d for the second tenant of p3-serve;
+bench /benches/m5/b, fixture tools/m5-fixture with tools/perm_fixture.py). Nothing here is a claim about pairs
+A, B or D.
+
+Of the batch, not counted:
+1. frappe.utils.file_manager.save_file (frappe:frappe/utils/file_manager.py:147-188) and remove_file
+   (:271-296): the checks before the first write run, then both need the File document (its insert, on_trash
+   and the rest of frappe:frappe/core/doctype/file/file.py). save_file raises NotImplementedError before it
+   writes anything. Not verified:
+   the 36 cases of tools/utils1c_files_corpus.py run by themselves once the File document is there. Over
+   HTTP nothing serves /private/files yet (frappe:frappe/app.py:139, utils/response.py:294-306): p3
+   "q1c-file-*" gets a 500 where stock answers 403.
+2. frappe.utils.pdf.get_pdf (frappe:frappe/utils/pdf.py:110-169): compared up to the call of the program,
+   with a stand-in program (33 cases "qa1c pdf *", "qa1c sec pdf *" and "b1c pdf*", the values the same in all).
+   No PDF renderer is on the bench and none was fetched, so no page was ever rendered: QA's 10 cases "qa1c
+   real *" were not compared.
+3. frappe.utils.print_format.download_pdf (frappe:frappe/utils/print_format.py:404-435): the document, and
+   the right to print it. Making the page needs frappe.get_print. Over HTTP its refusals are stock's.
+   frappe.concurrent_limit (:403) is not built and not on the function: it counts renders, and there is none.
+   A document whose controller is not built cannot be loaded, so it cannot be refused either: p3
+   "q1c-pdf-clerk-refused" (Role) is a 500 instead of a 403.
+4. frappe.utils.get_html_for_route (frappe:frappe/utils/__init__.py:1060): the website's router.
+
+Not built inside the counted names; each raises NotImplementedError naming what is missing:
+5. In the namespace of a script: frappe.sendmail, get_print, attach_print, get_identicon, website.get_boot_data,
+   website.get_home_page, get_toc, get_next_link, FrappeClient (making one, and each name of the class).
+   Reaching one is recorded and logged as well, because a script may catch the error and render_template puts
+   its own text over it. In all three namespaces and outside them: frappe.get_hooks() without a name, which in
+   stock gives every hook (frappe:frappe/__init__.py:1036); Frappe's own hooks are only partly rebuilt. Also
+   safe_exec's get_keys_for_autocomplete, frappe.log_error(defer_insert=True),
+   get_traceback(with_context=True) in developer mode, the PDF generators "chrome" and "PlutoPrint", the rest of
+   a sign-in (login_via_oauth2 and on), a Server Script's controller, execute_cmd(from_async=True), and
+   get_local_image (frappe:frappe/core/doctype/file/utils.py), which get_thumbnail_base64_for_image needs to
+   make a thumbnail: a thumbnail made here must be compared once it exists.
+6. An attribute of a stock class that RFrappe's object lacks. A script reads a missing attribute as None and a
+   template as "undefined", in stock too, so a gap would look empty. The guards of scripts, expressions and
+   templates therefore ask crates/frappe-py/src/stock_attributes.txt, the attributes of stock's classes taken
+   from its source by tools/stock-attributes: a name in the list raises NotImplementedError, one that stock
+   lacks as well stays None. `is defined`, `default`, map(attribute=...), selectattr and the `attr` filter do
+   not turn it back into an empty answer. In an expression a document's method gives stock's
+   DocumentAccessNotAllowedError. Meta alone lacks some 150 methods, most of them Document's. Outside the
+   three guards a missing attribute is an AttributeError, as before.
+   A script's namespace has neither getattr nor hasattr, as in stock.
+
+Differences:
+7. Depth. RFrappe's own stack guard and CPython's do not end at the same level, and RFrappe's limits are a
+   little larger, so for a value nested close to a limit the two can answer differently (functions nested in
+   the `fields` of a list, p3 "b1c-deep-json-500-guest"). A body past orjson's 1024 levels is refused with 417 on
+   both sides (frappe:frappe/app.py:341-347). No depth ends a worker: tools/recursion-check, pytest
+   "bot03_1c_functions_nested_in_fields_*", p3 "b1c-deep-*".
+8. A script's namespace costs one Redis GET of the site's defaults (its date, time and number formats)
+   that stock takes from the process's own copy (decision 0005: RFrappe keeps no second copy of a shared key).
+   Measured: get_safe_globals about 330 microseconds against stock's 22, a render 208 to 229 against 179
+   to 222.
+9. frappe.get_meta gives a view of its own, not a Document. For a script its rows are what stock's are: no
+   index, no dict method, no `update` in an expression. What is left: `len(row)`, `"x" in row` and iterating a
+   row answer, where stock raises TypeError; they show the names of its fields, which stock shows as
+   attributes. `docstatus`, a row's and that of Meta's own dict,
+   is an int and not a DocStatus. `get` and `update` take stock's arguments, by position and by keyword; the
+   text of the TypeError for a wrong one names another class.
+10. frappe.db.after_commit and its three sisters take `*args, **kwargs` by inspect.signature (PyO3), and
+   frappe.db.get_value, delete_doc and Document's methods have other signatures than stock's: seen only by code
+   that reads signatures. `cut(count)` and `truncate(count)` are stock's; RFrappe's own `pop` is not visible to
+   Python.
+11. Reads that differ for reasons recorded before: the meta loader's statements (batch-4a-deviations.txt 10); a
+   controller's `module, custom, is_tree`, read once per process (batch-5b-deviations.txt 10); User and
+   Language, which stock serves from its document cache (decision 0005 item 2, batch-4a-deviations.txt 8). The
+   values are the same.
+12. _get_base64_image (frappe:frappe/utils/pdf.py:419-436) logs any error and goes on; RFrappe lets
+   NotImplementedError through (batch-1b-deviations.txt 31).
+13. Two unusual arguments: rounded() at a precision of 310 or -310 returns a number for 39 integers where stock
+   raises OverflowError; frappe.get_hooks of something that is no str is a TypeError, in stock [].
+14. Over HTTP, `frappe.call` of a function that RFrappe has and stock does not mark as whitelisted gets stock's
+   refusal; of a function that RFrappe does not have, NotImplementedError. Which functions stock marks is
+   python/tests/fixtures/stock_whitelisted.txt, from its source, and a test compares it. Until now RFrappe did
+   not mark eleven methods it has: Document.submit, cancel, add_comment and rename, and seven of
+   DocumentNamingSettings (they still raise). No route reaches a document's methods yet (run_doc_method).
+15. When the temporary files of a PDF are removed (frappe:frappe/utils/pdf.py:275-320). A file the caller brought
+   stays. pytest "bot03_1c_a_pdf_that_fails_leaves_no_temporary_file".
+
+What stock does and RFrappe copies:
+16. The order of save_file's writes is stock's (frappe:frappe/utils/file_manager.py:160-186). Not verified, as 1.
+17. The Redis key of a UTM source is stock's (frappe:frappe/utils/data.py:3015-3019).
+
+Changes outside this batch's files:
+18. In every crate file: `py.module("x")` instead of `py.import("x")` (crates/frappe-py/src/imports.rs). A
+   script's frame has no `__import__`, and Python's import looks for it in the frame that is running.
+   clippy.toml refuses a new `.import(`; the three left are in imports.rs: `sys` and `importlib`, while `_core`
+   itself is being imported, and the fallback before that has run.
+   serve.rs: BUILT_METHODS (Document routes and download_pdf), stock_refuses, a callback list's `cut(count)`,
+   `truncate` and a `pop` that Python does not see. site.rs get_meta: actions, links and states, datetimes.
+   engine.rs and pyval.rs: the recursion guards. engine_perm.rs server_script_map; permissions.rs and
+   frappe-core hooks.rs: File's has_permission. qb.rs and lib.rs call_back. jobs.rs write_error_log.
+   translate.rs: the language of a print. utils.rs locale_values; utils_date.rs get_timedelta. frappe-core
+   num.rs: rounding -2**127.
+   Python: frappe/__init__.py (generate_hash(txt), get_jenv, render_template and the like,
+   get_common_site_config, integrations imported), model/meta.py (MetaRow, as_dict, __str__, __repr__, docstatus, get_default_df;
+   is_submittable_doctype removed, which stock does not have), model/document.py (stubs, four whitelist marks),
+   document_naming_settings.py (seven marks), notification_settings.py (one mark), types,
+   deprecation_dumpster.py, utils/response.py, utils/redis_wrapper.py (ClientCache's shared=True), new
+   handler.py, which imports frappe.sessions as stock's does, and so does core/doctype/user/user.py (stock: by way of
+   frappe.twofactor); translate.py, website/, www/, integrations/, core/api/, core/doctype/document_share_key/,
+   templates/.
+   Tools: db-diff compares what a corpus names in STATE_CHECK before and after a run; p3-serve sends raw and
+   quoted bodies and gives a call that is refused before the hooks a connection of its own.
+
+Found by the reviews of the merged tree (2026-12-24), all of low severity and open:
+19. A method of a document that takes no arguments, or fewer, accepts surplus ones (`doc.db_update(1)`): stock raises
+   TypeError (python/frappe/model/document.py, `_kernel`).
+20. frappe.get_hooks("doc_events") is a `_dict`, in stock a plain dict: a missing key read as an attribute is None.
+21. Meta. `row.update(<a row of another Meta>)` is accepted, stock raises AttributeError; only the caller's copy changes.
+   `meta.get` of `_fields`, `flags`, `_table_fields`, `_table_doctypes`, the two `_non_computed_table_*` names and
+   `dont_update_if_missing` gives None instead of stock's value or a NotImplementedError; `_data_columns` and
+   `_table_order`, which stock lacks, can be read.
+22. A request for a function that only RFrappe has (`frappe._core...`) is refused with 403, in stock with 417.
+23. A File attached to itself raises RecursionError as in stock, but after 1.2 seconds instead of 0.1; along a chain of 300
+   files the check answers False where stock raises RecursionError.
+24. frappe.db.sql(..., auto_commit=1) returns the rows, in stock an empty tuple. `frappe.call("ping")` in a script is refused.

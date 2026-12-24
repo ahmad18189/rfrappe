@@ -9,6 +9,7 @@
 //! Renaming a DocType (`doctype == "DocType"`: rename_doctype, update_customizations) is not built
 //! and fails visibly, as does an autoincrement name passed as an int to `validate_name`.
 
+use crate::imports::Modules;
 use crate::links::{and, db, eq, get_link_fields, py_eq, qb, qdts, run_dict, t, R};
 use crate::qb::RunQuery;
 use crate::utils::{frappe, kw, s};
@@ -31,13 +32,13 @@ fn throw(py: Python<'_>, msg: &str, exc: Option<&str>) -> PyErr {
 }
 
 fn field<'py>(py: Python<'py>, name: &Bound<'py, PyAny>) -> R<'py> {
-    py.import("frappe.query_builder")?
+    py.module("frappe.query_builder")?
         .getattr("Field")?
         .call1((name,))
 }
 
 fn sbool<'py>(py: Python<'py>, v: &Bound<'py, PyAny>) -> PyResult<bool> {
-    py.import("frappe.utils")?
+    py.module("frappe.utils")?
         .getattr("sbool")?
         .call1((v,))?
         .is_truthy()
@@ -163,7 +164,7 @@ pub(crate) fn rename_doc<'py>(
         .getattr_opt("naming_rule")?
         .is_some_and(|r| r.eq("Autoincrement").unwrap_or(false))
     {
-        let cint = py.import("frappe.utils")?.getattr("cint")?;
+        let cint = py.module("frappe.utils")?.getattr("cint")?;
         old = cint.call1((&old,))?;
         new = cint.call1((&new,))?;
     }
@@ -404,7 +405,7 @@ fn validate_rename<'py>(
             None,
         ));
     }
-    let has_permission = py.import("frappe.permissions")?.getattr("has_permission")?;
+    let has_permission = py.module("frappe.permissions")?.getattr("has_permission")?;
     let kwargs = PyDict::new(py);
     kwargs.set_item("doctype", doctype)?;
     kwargs.set_item("ptype", "write")?;
@@ -914,7 +915,7 @@ fn bulk_rename<'py>(
         };
         if let Some(msg) = msg {
             if via_console {
-                py.import("builtins")?.getattr("print")?.call1((msg,))?;
+                py.module("builtins")?.getattr("print")?.call1((msg,))?;
             } else {
                 log.append(msg)?;
             }
@@ -1048,7 +1049,7 @@ fn update_document_title<'py>(
     };
     let updated_title = or(kwargs.get_item("new_title")?, title)?;
     let updated_name = or(kwargs.get_item("new_name")?, name)?;
-    let builtins = py.import("builtins")?;
+    let builtins = py.module("builtins")?;
     for obj in [&docname, &updated_title, &updated_name] {
         if !(obj.is_none() || obj.is_instance(&builtins.getattr("str")?)?) {
             return Err(throw(
@@ -1058,7 +1059,7 @@ fn update_document_title<'py>(
             ));
         }
     }
-    let sbool_fn = py.import("frappe.utils")?.getattr("sbool")?;
+    let sbool_fn = py.module("frappe.utils")?.getattr("sbool")?;
     let merge = sbool_fn.call1((&merge,))?;
     let enqueue = sbool_fn.call1((&enqueue,))?;
     if enqueue.is_truthy()? {
@@ -1204,7 +1205,7 @@ fn rename_field<'py>(
     validate: bool,
 ) -> PyResult<()> {
     let fr = frappe(py)?;
-    let print = py.import("builtins")?.getattr("print")?;
+    let print = py.module("builtins")?.getattr("print")?;
     let meta = fr
         .getattr("get_meta")?
         .call((&doctype,), Some(&kw(py, &[("cached", no(py))])?))?;
@@ -1232,7 +1233,7 @@ fn rename_field<'py>(
             return Ok(());
         }
     }
-    let model = py.import("frappe.model")?;
+    let model = py.module("frappe.model")?;
     let fieldtype = new_field.getattr("fieldtype")?;
     if model.getattr("table_fields")?.contains(&fieldtype)? {
         // change parentfield of table mentioned in options
@@ -1384,7 +1385,7 @@ fn update_users_report_view_settings<'py>(
     old: &Bound<'py, PyAny>,
     new: &Bound<'py, PyAny>,
 ) -> PyResult<()> {
-    let json = py.import("json")?;
+    let json = py.module("json")?;
     let rows = db(py)?.call_method1(
         "sql",
         ("select defkey, defvalue from `tabDefaultValue` where\n\t\tdefkey like '_list_settings:%'",),

@@ -469,10 +469,8 @@ pub fn bankers_rounding(num: Num, precision: i64) -> Result<f64, PyErrSpec> {
         Num::Float(f) => f < 0.0,
     };
     let abs = match num {
-        Num::Int(i) => Num::Int(
-            i.checked_abs()
-                .ok_or_else(|| err("NotImplementedError", TOO_BIG))?,
-        ),
+        // -2**127 has no opposite in this type; as a float it is exact.
+        Num::Int(i) => i.checked_abs().map_or(Num::Float(2f64.powi(127)), Num::Int),
         Num::Float(f) => Num::Float(f.abs()),
     };
     let scaled = match times_pow10(abs, precision)? {
@@ -762,8 +760,8 @@ mod tests {
         );
         assert_eq!(bankers_rounding(Num::Int(5), 300).unwrap(), 5.0);
         assert_eq!(
-            bankers_rounding(Num::Int(i128::MIN), 0).unwrap_err().class,
-            "NotImplementedError"
+            bankers_rounding(Num::Int(i128::MIN), 0).unwrap(),
+            -(2f64.powi(127))
         );
         assert!(format_duration(i128::MIN, true).starts_with('-'));
     }
@@ -796,6 +794,11 @@ mod tests {
         assert_eq!(legacy(1e40, 2), "1e+40");
         assert_eq!(bankers_rounding(Num::Float(1e300), 2).unwrap(), 1e300);
         assert_eq!(bankers_rounding(Num::Int(10i128.pow(30)), 9).unwrap(), 1e30);
+        // -2**127 has no positive counterpart in an i128.
+        assert_eq!(
+            bankers_rounding(Num::Int(i128::MIN), 2).unwrap(),
+            -(2f64.powi(127))
+        );
     }
 
     #[test]

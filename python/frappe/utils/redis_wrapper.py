@@ -257,8 +257,14 @@ class ClientCache:
 	def get_value(self, key, *, shared=False, generator=None):
 		"""frappe:frappe/utils/redis_wrapper.py:567-602 with no local tier (decision 0005): Redis,
 		then the generator on a miss, written back as stock's set_value."""
-		if shared:
-			raise NotImplementedError("ClientCache.get_value(shared=True) is not implemented in RFrappe yet")
+		if shared:  # the bench's key, not the site's
+			import frappe
+
+			val = frappe.cache.get_value(key, shared=True, use_local_cache=False)
+			if val is None and generator:
+				val = generator()
+				frappe.cache.set_value(key, val, shared=True)
+			return val
 		val = _core.cache_get_shared(key)
 		if val is None and generator:
 			val = generator()

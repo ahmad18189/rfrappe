@@ -13,6 +13,7 @@
 //! so a replaced attribute is called as in stock. Sending a notification email is not built: a
 //! Notification Log whose recipient would be emailed fails visibly.
 
+use crate::imports::Modules;
 use crate::qb::RunQuery;
 use crate::utils::{frappe, kw, local, not_built, s, R};
 use pyo3::exceptions::PyException;
@@ -46,7 +47,7 @@ pub(crate) fn session_user(py: Python<'_>) -> R<'_> {
 
 /// `module.name`: a function stock calls by its module-level name.
 pub(crate) fn mattr<'py>(py: Python<'py>, module: &str, name: &str) -> R<'py> {
-    py.import(module)?.getattr(name)
+    py.module(module)?.getattr(name)
 }
 
 /// `frappe._(msg)`.
@@ -251,7 +252,7 @@ fn assign_private_add<'py>(
         todo.set_item("description", get(&args, "description")?)?;
         todo.set_item("priority", get_or(&args, "priority", s(py, "Medium"))?)?;
         todo.set_item("status", "Open")?;
-        let today = py.import("frappe.utils")?.getattr("nowdate")?.call0()?;
+        let today = py.module("frappe.utils")?.getattr("nowdate")?.call0()?;
         todo.set_item("date", get_or(&args, "date", today)?)?;
         todo.set_item(
             "assigned_by",
@@ -369,7 +370,7 @@ fn assign_private_add<'py>(
 fn assign_add_multiple<'py>(py: Python<'py>, args: Option<Bound<'py, PyAny>>) -> R<'py> {
     let args = truthy_or_form_dict(py, args)?;
     let names = py
-        .import("json")?
+        .module("json")?
         .call_method1("loads", (args.get_item("name")?,))?;
     let add = mattr(py, ASSIGN_TO, "_add")?;
     for docname in names.try_iter()? {
@@ -533,7 +534,7 @@ fn assign_remove_multiple<'py>(
     doctype: Bound<'py, PyAny>,
     names: Bound<'py, PyAny>,
 ) -> R<'py> {
-    let names = py.import("json")?.call_method1("loads", (names,))?;
+    let names = py.module("json")?.call_method1("loads", (names,))?;
     let get_fn = mattr(py, ASSIGN_TO, "get")?;
     for name in names.try_iter()? {
         let name = name?;
@@ -771,7 +772,7 @@ fn assign_format_message_for_assign_to<'py>(py: Python<'py>, users: Bound<'py, P
 // ---- ToDo controller (todo.py:40-141) ------------------------------------------------------------
 
 fn fullname<'py>(py: Python<'py>, user: &Bound<'py, PyAny>) -> R<'py> {
-    py.import("frappe.utils")?
+    py.module("frappe.utils")?
         .getattr("get_fullname")?
         .call1((user,))
 }
@@ -906,7 +907,7 @@ fn todo_update_in_reference<'py>(py: Python<'py>, doc: Bound<'py, PyAny>) -> R<'
         )?;
         assignments.call_method0("reverse")?;
         let value = if assignments.is_truthy()? {
-            py.import("json")?.call_method1("dumps", (&assignments,))?
+            py.module("json")?.call_method1("dumps", (&assignments,))?
         } else {
             s(py, "")
         };
@@ -981,7 +982,7 @@ fn todo_get_owners<'py>(
             ],
         )?),
     )?;
-    let parse_addr = py.import("frappe.utils")?.getattr("parse_addr")?;
+    let parse_addr = py.module("frappe.utils")?.getattr("parse_addr")?;
     let out = PyList::empty(py);
     for row in rows.try_iter()? {
         let allocated = row?.getattr("allocated_to")?;
@@ -1016,7 +1017,7 @@ pub(crate) fn get_doctype_module<'py>(py: Python<'py>, doctype: &Bound<'py, PyAn
             .call_method1("from_", ("DocType",))?
             .call_method1("select", ("name", "module"))?
             .run_query()?;
-        py.import("builtins")?.getattr("dict")?.call1((rows,))
+        py.module("builtins")?.getattr("dict")?.call1((rows,))
     })?;
     let module = map.call_method1("get", (doctype,))?;
     if module.is_truthy()? {
@@ -1195,7 +1196,7 @@ fn notification_log_enqueue_create_notification<'py>(
     } else {
         users
     };
-    let builtins = py.import("builtins")?;
+    let builtins = py.module("builtins")?;
     let users = builtins
         .getattr("list")?
         .call1((builtins.getattr("set")?.call1((users,))?,))?;
@@ -1778,7 +1779,7 @@ fn follow_follow_document<'py>(
             "Email Domain",
         ],
     )?;
-    let log_types = py.import("frappe.model")?.getattr("log_types")?;
+    let log_types = py.module("frappe.model")?.getattr("log_types")?;
     if excluded.contains(&doctype)? || log_types.contains(&doctype)? {
         return o(py, false);
     }

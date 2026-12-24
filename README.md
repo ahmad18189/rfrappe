@@ -8,13 +8,13 @@ ERPNext, CRM, HRMS and other Frappe apps unmodified, behaving the same way stock
 
 ## Progress
 
-Updated 2026-12-24, at the end of BOT-03 batches 5c (desk: form load, linked documents, open
-counts, bulk actions) and 1b (first part of the rest of `frappe.utils`).
+Updated 2026-12-24, at the end of BOT-03 batch 1c (templates, server scripts, expressions, sign-in
+links: the second part of the rest of `frappe.utils`), after batches 5c and 1b.
 
 ```text
 Milestones to v1   ████████░░░░░░░░░░░░   40%   4 of 10 done (M1, M3, M4, M5)
 G1 gate            ██████████████████░░   91%   21 of 23 requirements passed
-BOT-03 imports     ██████████████░░░░░░   72%   586 of 805 framework names
+BOT-03 imports     ███████████████░░░░░   75%   608 of 805 framework names
 BOT-03 routes      ███████░░░░░░░░░░░░░   36%   24 of 65 routes the apps call
 ```
 
@@ -46,7 +46,7 @@ install, compared table by table and row by row. So far:
   recovering an interrupted build) and ARC-01 to ARC-05 (core ownership, package identity,
   process model, re-entry, failure mapping). Each was compared with stock and signed off.
 - **Running a site does not work yet.** RFrappe serves requests and runs jobs for a test app,
-  but not yet for ERPNext, CRM or HRMS: of the 805 framework names they import, 219 are still
+  but not yet for ERPNext, CRM or HRMS: of the 805 framework names they import, 197 are still
   missing, and so are 41 of the 65 routes they call (BOT-03 fails). Most of `frappe.utils`, the
   query builder, the query engine, permissions, the document lifecycle and part of desk are
   rebuilt and compared with stock.

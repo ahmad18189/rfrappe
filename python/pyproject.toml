@@ -60,6 +60,25 @@ dependencies = [
 	"et_xmlfile==2.0.0",
 	"xlrd==2.0.2",
 	"markdownify==1.2.4",
+	# Scripts, expressions and templates run in the libraries stock runs them in (BOT-03 batch 1c,
+	# decision 0008), frappe:pyproject.toml:18, 32, 85, 89, and pictures for templates, :19, at the
+	# reference bench's versions.
+	"Jinja2==3.1.6",
+	"RestrictedPython==8.5",
+	"sqlparse==0.6.1",
+	"traceback-with-variables==2.2.1",
+	"Pillow==13.0.0",
+	# What get_pdf, a sign-in link and a File's content are read and written with (BOT-03 batch 1c),
+	# frappe:pyproject.toml, at the reference bench's versions.
+	"packaging==26.4",
+	"pdfkit==1.0.0",
+	"pypdf==6.21.4",
+	"cssutils==2.11.1",
+	"more-itertools==11.2.1",
+	"html5lib==1.1",
+	"webencodings==0.6.1",
+	"rauth==0.7.3",
+	"filetype==1.2.0",
 ]
 
 [tool.maturin]

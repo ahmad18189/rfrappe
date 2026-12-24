@@ -8,6 +8,7 @@
 //! same result here, whatever its type.
 
 use crate::doc::Doc;
+use crate::imports::Modules;
 use crate::qb::RunQuery;
 use crate::site::Ctx;
 use crate::utils::{frappe, kw, local};
@@ -67,14 +68,14 @@ pub(crate) fn py_eq(a: &Bound<'_, PyAny>, b: &Bound<'_, PyAny>) -> PyResult<bool
 pub(crate) fn docstatus<'py>(value: &Bound<'py, PyAny>) -> R<'py> {
     value
         .py()
-        .import("frappe.model.docstatus")?
+        .module("frappe.model.docstatus")?
         .getattr("DocStatus")?
         .call1((value,))
 }
 
 fn overflow(py: Python<'_>) -> PyErr {
     match py
-        .import("frappe.model.delete_doc")
+        .module("frappe.model.delete_doc")
         .and_then(|m| m.getattr("LinkedDocumentsOverflow"))
         .and_then(|c| c.call0())
     {
@@ -109,7 +110,7 @@ pub(crate) fn get_link_fields<'py>(py: Python<'py>, doctype: Bound<'py, PyAny>) 
         let ps = qdts(py, "Property Setter")?;
         let q = qb(py)?;
         let ifnull = py
-            .import("frappe.query_builder.functions")?
+            .module("frappe.query_builder.functions")?
             .getattr("IfNull")?;
         let a = |o: &Bound<'py, PyAny>, n: &str| o.getattr(n);
         let as_ = |o: Bound<'py, PyAny>, n: &str| o.call_method1("as_", (n,));
@@ -258,7 +259,7 @@ pub(crate) fn get_linked_docs<'py>(
     }
     let linked = PyList::empty(py);
     let not_found = py
-        .import("frappe.exceptions")?
+        .module("frappe.exceptions")?
         .getattr("DoesNotExistError")?;
     for lf in link_fields.try_iter()? {
         let lf = lf?;
@@ -403,7 +404,7 @@ pub(crate) fn get_dynamic_linked_docs<'py>(
             continue;
         }
         let ref_doc = py
-            .import("frappe.query_builder")?
+            .module("frappe.query_builder")?
             .getattr("DocType")?
             .call1((&parent,))?;
         let istable = meta.getattr("istable")?.is_truthy()?;
@@ -421,7 +422,7 @@ pub(crate) fn get_dynamic_linked_docs<'py>(
         if parent.eq("Submission Queue")? && method == "Delete" {
             query = query.call_method1("where", (eq(&ref_doc.getattr("status")?, "Queued")?,))?;
         }
-        let ds = py.import("frappe.model.docstatus")?.getattr("DocStatus")?;
+        let ds = py.module("frappe.model.docstatus")?.getattr("DocStatus")?;
         if method == "Delete" {
             query = query.call_method1(
                 "where",

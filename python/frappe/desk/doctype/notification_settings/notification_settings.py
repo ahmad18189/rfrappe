@@ -3,6 +3,7 @@ the helpers the notification log reads (BOT-03 batches 4b and 5b), each one call
 (`rust:notifications`, `rust:desk_assign`); the permission handlers are Rust built-ins.
 `create_notification_settings`, `toggle_notifications` and the whitelisted setters are not built."""
 
+import frappe
 from frappe import _core
 from frappe.model.document import Document
 
@@ -28,8 +29,9 @@ def is_email_notifications_enabled_for_type(user, notification_type):
 	return _core.notification_settings_email_enabled_for_type(user, notification_type)
 
 
+@frappe.whitelist()
 def get_subscribed_documents():
-	"""notification_settings.py:145-158 (whitelisted in stock; not routed here)."""
+	"""notification_settings.py:144-158 (not routed here)."""
 	return _core.notifications_get_subscribed_documents()
 
 

@@ -6,6 +6,7 @@
 
 use crate::desk::{int, json_loads, list_of_set, none, not_built, throw_obj, tr, tr_fmt};
 use crate::engine::Truth;
+use crate::imports::Modules;
 use crate::utils::{frappe, kw, s, R};
 use frappe_core::desk::PAGE_LENGTH_FOR_LINK_VALIDATION;
 use pyo3::prelude::*;
@@ -33,7 +34,7 @@ fn search_sanitize_searchfield(py: Python<'_>, searchfield: Bound<'_, PyAny>) ->
         return Ok(());
     }
     let pattern = py
-        .import("frappe.database.schema")?
+        .module("frappe.database.schema")?
         .getattr("SPECIAL_CHAR_PATTERN")?;
     if !pattern.call_method1("search", (&searchfield,))?.is_none() {
         let msg = tr_fmt(py, "Invalid Search Field {0}", (searchfield,))?;
@@ -128,9 +129,9 @@ fn sort_by_relevance<'py>(
         let k = relevance_key(py, &v, txt, as_dict)?;
         decorated.append(PyTuple::new(py, [k, i.into_pyobject(py)?.into_any(), v])?)?;
     }
-    let key = py.import("operator")?.call_method1("itemgetter", (0, 1))?;
+    let key = py.module("operator")?.call_method1("itemgetter", (0, 1))?;
     let sorted = py
-        .import("builtins")?
+        .module("builtins")?
         .getattr("sorted")?
         .call((decorated,), Some(&kw(py, &[("key", key)])?))?;
     let out = PyList::empty(py);
@@ -148,7 +149,7 @@ fn filter_translated<'py>(
     as_dict: bool,
 ) -> R<'py> {
     let f = frappe(py)?;
-    let re = py.import("re")?;
+    let re = py.module("re")?;
     let pattern = re.call_method1("escape", (txt,))?.add(".*")?;
     let ignorecase = re.getattr("IGNORECASE")?;
     let out = PyList::empty(py);
@@ -223,7 +224,7 @@ pub(crate) fn linked_with_get_parent_doctypes<'py>(
                 [
                     s(py, "fieldtype"),
                     s(py, "in"),
-                    py.import("frappe.model")?.getattr("table_fields")?,
+                    py.module("frappe.model")?.getattr("table_fields")?,
                 ],
             )?,
             PyList::new(py, [s(py, "options"), s(py, "in"), keys.into_any()])?,
@@ -312,7 +313,7 @@ fn can_fill_form(py: Python<'_>, doctype: &Bound<'_, PyAny>) -> PyResult<bool> {
     } else {
         PyList::new(py, [doctype])?.into_any()
     };
-    let has_permission = py.import("frappe.permissions")?.getattr("has_permission")?;
+    let has_permission = py.module("frappe.permissions")?.getattr("has_permission")?;
     for form in forms.try_iter()? {
         let form = form?;
         for ptype in ["create", "write"] {
@@ -454,7 +455,7 @@ fn validate_ignore_user_permissions(
             }
         }
         let escaped = py
-            .import("frappe.utils")?
+            .module("frappe.utils")?
             .getattr("escape_html")?
             .call1((link_fieldname,))?;
         let msg = tr_fmt(
@@ -512,7 +513,7 @@ fn validate_ignore_user_permissions(
     }
     if found_doctype.ne(link_doctype)? {
         let escaped = py
-            .import("frappe.utils")?
+            .module("frappe.utils")?
             .getattr("escape_html")?
             .call1((link_doctype,))?;
         let msg = tr_fmt(
@@ -630,7 +631,7 @@ pub(crate) fn search_widget<'py>(
 ) -> R<'py> {
     let f = frappe(py)?;
     let start = start.unwrap_or_else(|| int(py, 0));
-    let page_length = page_length.unwrap_or_else(|| int(py, 10));
+    let page_length = opt(py, &page_length); // stock's default 10 is in the Python signature
     let as_dict_obj = as_dict.unwrap_or_else(|| b(py, false));
     let as_dict = as_dict_obj.is_truthy()?;
     let reference_doctype = opt(py, &reference_doctype);
@@ -800,7 +801,7 @@ pub(crate) fn search_widget<'py>(
             filters.call_method1("pop", ("include_disabled",))?;
         }
         let make = py
-            .import("frappe.utils.data")?
+            .module("frappe.utils.data")?
             .getattr("make_filter_tuple")?;
         let list = PyList::empty(py);
         for item in filters.call_method0("items")?.try_iter()? {
@@ -899,7 +900,7 @@ pub(crate) fn search_widget<'py>(
         formatted.insert(1, format!("{} as label", title_field.str()?))?;
     }
     let order_by_meta = py
-        .import("frappe.model.db_query")?
+        .module("frappe.model.db_query")?
         .getattr("get_order_by")?
         .call1((&doctype, &meta))?;
     let mut order_by = format!(
@@ -998,7 +999,7 @@ fn search_build_for_autosuggest<'py>(
     let translated = meta.getattr("translated_doctype")?.is_truthy()?;
     let cstr = f.getattr("cstr")?;
     let translate = f.getattr("_")?;
-    let unique = py.import("frappe.utils")?.getattr("unique")?;
+    let unique = py.module("frappe.utils")?.getattr("unique")?;
     let to_string = |parts: &Bound<'py, PyAny>| -> R<'py> {
         let items = PyList::empty(py);
         for part in parts.try_iter()? {
@@ -1132,7 +1133,7 @@ fn add_images(
             ],
         )?),
     )?;
-    let images = py.import("builtins")?.getattr("dict")?.call1((found,))?;
+    let images = py.module("builtins")?.getattr("dict")?.call1((found,))?;
     for row in rows.iter() {
         let image = images.call_method1("get", (row.get_item("value")?,))?;
         if image.is_truthy()? {
@@ -1177,7 +1178,7 @@ fn search_link<'py>(
         query,
         searchfield,
         Some(start),
-        Some(page_length.unwrap_or_else(|| int(py, 10))),
+        page_length,
         filters,
         None,
         None,

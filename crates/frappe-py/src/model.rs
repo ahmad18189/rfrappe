@@ -13,6 +13,7 @@
 //! every path stock deletes it, so a stock worker sharing the Redis never serves a stale copy.
 
 use crate::doc::{none, Doc};
+use crate::imports::Modules;
 use crate::site::Ctx;
 use crate::utils::{frappe, kw, local, s};
 use frappe_core::model as consts;
@@ -117,7 +118,7 @@ fn delete_fields<'py>(
                 existing.append(e?.get_item(0)?)?;
             }
         }
-        let builtins = py.import("builtins")?;
+        let builtins = py.module("builtins")?;
         let need = builtins
             .getattr("set")?
             .call1((&fields,))?
@@ -326,7 +327,7 @@ fn get_doc<'py>(
 }
 
 fn document_class(py: Python<'_>) -> R<'_> {
-    py.import("frappe.model.document")?.getattr("Document")
+    py.module("frappe.model.document")?.getattr("Document")
 }
 
 /// `copy_doc(doc, ignore_no_copy=True)` (:3954-3993).
@@ -337,15 +338,15 @@ fn copy_doc<'py>(py: Python<'py>, doc: &Bound<'py, PyAny>, ignore_no_copy: bool)
     if !frappe(py)?.getattr("in_test")?.is_truthy()? {
         fields_to_clear.push("docstatus");
     }
-    let proxy = py.import("types")?.getattr("MappingProxyType")?;
+    let proxy = py.module("types")?.getattr("MappingProxyType")?;
     let d = if doc.is_instance(&document_class(py)?)? {
         doc.call_method0("as_dict")?
     } else if doc.is_instance(&proxy)? {
-        py.import("builtins")?.getattr("dict")?.call1((doc,))?
+        py.module("builtins")?.getattr("dict")?.call1((doc,))?
     } else {
         doc.clone()
     };
-    let copied = py.import("copy")?.getattr("deepcopy")?.call1((d,))?;
+    let copied = py.module("copy")?.getattr("deepcopy")?.call1((d,))?;
     let newdoc = get_doc(py, &PyTuple::new(py, [copied])?, None)?;
     let remove_no_copy = |d: &Bound<'py, PyAny>| -> PyResult<()> {
         let filters = PyDict::new(py);
@@ -672,7 +673,7 @@ impl DocumentValues {
         slf.next += 1;
         let columns = slf.columns.clone();
         drop(slf);
-        let now = py.import("frappe.utils")?.getattr("now")?.call0()?;
+        let now = py.module("frappe.utils")?.getattr("now")?.call0()?;
         doc.setattr("creation", &now)?;
         doc.setattr("modified", &now)?;
         let user = frappe(py)?.getattr("session")?.getattr("user")?;
@@ -734,9 +735,9 @@ fn bulk_insert<'py>(
             None => columns.push((child.clone(), cols)),
         }
     }
-    let islice = py.import("itertools")?.getattr("islice")?;
+    let islice = py.module("itertools")?.getattr("islice")?;
     let documents = py
-        .import("builtins")?
+        .module("builtins")?
         .getattr("iter")?
         .call1((documents,))?;
     loop {

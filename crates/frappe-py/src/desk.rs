@@ -10,6 +10,7 @@
 //! their results and errors are stock's. Whatever is not built raises NotImplementedError naming
 //! the stock lines.
 
+use crate::imports::Modules;
 use crate::utils::{frappe, kw, s, R};
 use frappe_core::desk::{DISALLOWED_PARAMS, FILTER_OPERATORS};
 use pyo3::exceptions::{PyIndexError, PyNotImplementedError};
@@ -48,7 +49,7 @@ pub(crate) fn get<'py>(d: &Bound<'py, PyAny>, key: &str) -> R<'py> {
 }
 
 pub(crate) fn json_loads<'py>(py: Python<'py>, v: &Bound<'py, PyAny>) -> R<'py> {
-    py.import("json")?.call_method1("loads", (v,))
+    py.module("json")?.call_method1("loads", (v,))
 }
 
 /// `frappe.throw(msg, exc, title=title)` with a message object; always an error.
@@ -221,7 +222,7 @@ pub(crate) fn get_filters_cond<'py>(
         filters
     };
     let engine = py
-        .import("frappe.database.query")?
+        .module("frappe.database.query")?
         .getattr("Engine")?
         .call0()?;
     engine.call_method(
@@ -286,7 +287,7 @@ fn reportview_execute<'py>(
     args: Bound<'py, PyTuple>,
     kwargs: Option<Bound<'py, PyDict>>,
 ) -> R<'py> {
-    py.import("frappe.model.qb_query")?
+    py.module("frappe.model.qb_query")?
         .getattr("DatabaseQuery")?
         .call1((doctype,))?
         .call_method("execute", args, kwargs.as_ref())
@@ -382,7 +383,7 @@ fn reportview_delete_items(py: Python<'_>) -> R<'_> {
     let f = frappe(py)?;
     let form_dict = f.getattr("form_dict")?;
     let loaded = json_loads(py, &form_dict.call_method1("get", ("items",))?)?;
-    let items = py.import("builtins")?.getattr("sorted")?.call(
+    let items = py.module("builtins")?.getattr("sorted")?.call(
         (loaded,),
         Some(&kw(
             py,
@@ -397,7 +398,7 @@ fn reportview_delete_items(py: Python<'_>) -> R<'_> {
         )?;
         return Ok(none(py));
     }
-    py.import("frappe.desk.reportview")?
+    py.module("frappe.desk.reportview")?
         .getattr("delete_bulk")?
         .call1((doctype, items))
 }
@@ -408,14 +409,14 @@ fn reportview_delete_items(py: Python<'_>) -> R<'_> {
 #[pyfunction]
 fn reportview_extract_fieldnames<'py>(py: Python<'py>, field: Bound<'py, PyAny>) -> R<'py> {
     let pattern = py
-        .import("frappe.database.schema")?
+        .module("frappe.database.schema")?
         .getattr("SPECIAL_CHAR_PATTERN")?;
     if !pattern.call_method1("findall", (&field,))?.is_truthy()? {
         return Ok(PyList::new(py, [field])?.into_any());
     }
     let text = format!("select {} from _dummy", field.str()?);
     let columns = py
-        .import("sql_metadata")?
+        .module("sql_metadata")?
         .getattr("Parser")?
         .call1((text,))?
         .getattr("columns")?;
@@ -429,7 +430,7 @@ fn reportview_extract_fieldnames<'py>(py: Python<'py>, field: Bound<'py, PyAny>)
 }
 
 fn model_const<'py>(py: Python<'py>, name: &str) -> R<'py> {
-    py.import("frappe.model")?.getattr(name)
+    py.module("frappe.model")?.getattr(name)
 }
 
 /// `is_standard(fieldname)` (frappe:frappe/desk/reportview.py:272-275).
@@ -619,7 +620,7 @@ fn validate_fields(py: Python<'_>, data: &Bound<'_, PyAny>) -> PyResult<()> {
         PyList::empty(py).into_any()
     };
     let extract = py
-        .import("frappe.desk.reportview")?
+        .module("frappe.desk.reportview")?
         .getattr("extract_fieldnames")?;
     for field in PyList::new(py, fields.try_iter()?.collect::<PyResult<Vec<_>>>()?)?.iter() {
         if field.is_instance_of::<PyDict>() {
@@ -962,7 +963,7 @@ fn calendar_get_events<'py>(
     order_by: Option<Bound<'py, PyAny>>,
 ) -> R<'py> {
     let f = frappe(py)?;
-    let utils = py.import("frappe.utils")?;
+    let utils = py.module("frappe.utils")?;
     let start = utils.getattr("getdate")?.call1((start,))?;
     let end = utils.getattr("get_datetime")?.call1((end,))?;
     let field_map = f.getattr("_dict")?.call1((json_loads(py, &field_map)?,))?;
@@ -1010,7 +1011,7 @@ fn calendar_get_events<'py>(
     }
     let dt = f.getattr("qb")?.call_method1("DocType", (&doctype,))?;
     let ifnull = py
-        .import("frappe.query_builder.functions")?
+        .module("frappe.query_builder.functions")?
         .getattr("IfNull")?;
     let (fs, fe) = (get(&field_map, "start")?, get(&field_map, "end")?);
     let start_field = ifnull.call1((dt.get_item(&fs)?, dt.get_item(&fe)?))?;
@@ -1023,7 +1024,7 @@ fn calendar_get_events<'py>(
         ],
     )?;
     let filters = py
-        .import("operator")?
+        .module("operator")?
         .call_method1("iadd", (filters, extra))?;
     let truthy = PyList::empty(py);
     for field in fields.try_iter()? {
@@ -1059,11 +1060,11 @@ pub(crate) fn dateutils_get_dates_from_timegrain<'py>(
     timegrain: Option<Bound<'py, PyAny>>,
 ) -> PyResult<Bound<'py, PyList>> {
     let timegrain = timegrain.unwrap_or_else(|| s(py, "Daily"));
-    let data = py.import("frappe.utils.data")?;
+    let data = py.module("frappe.utils.data")?;
     let getdate = data.getattr("getdate")?;
     let add_to_date = data.getattr("add_to_date")?;
     let period_ending = py
-        .import("frappe.utils.dateutils")?
+        .module("frappe.utils.dateutils")?
         .getattr("get_period_ending")?;
     let from_date = getdate.call1((from_date,))?;
     let to_date = getdate.call1((to_date,))?;
@@ -1102,7 +1103,7 @@ pub(crate) fn dateutils_get_dates_from_timegrain<'py>(
             // get_last_day_of_week (frappe:frappe/utils/data.py:566-573)
             let first = data.getattr("get_first_day_of_week")?.call1((step,))?;
             let delta = py
-                .import("datetime")?
+                .module("datetime")?
                 .getattr("timedelta")?
                 .call((), Some(&kw(py, &[("days", int(py, 6))])?))?;
             first.add(delta)?
@@ -1133,7 +1134,7 @@ fn dashboard_chart_get_result<'py>(
     if !data.is_truthy()? {
         return Ok(result);
     }
-    let utils = py.import("frappe.utils.data")?;
+    let utils = py.module("frappe.utils.data")?;
     let getdate = utils.getattr("getdate")?;
     let flt = utils.getattr("flt")?;
     let n = data.len()?;

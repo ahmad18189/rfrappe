@@ -27,11 +27,19 @@ def get_site_name(hostname):
 	return _core.request_site(None, None, hostname)
 
 
-# -- frappe:frappe/utils/__init__.py:36-38: the helpers of frappe.utils.data, and two of html_utils
+# -- frappe:frappe/utils/__init__.py:27-38: two removed helpers, frappe.utils.data, and two of html_utils
+from frappe.deprecation_dumpster import get_gravatar_url, has_gravatar  # noqa: E402, F401
 from frappe.utils.data import *  # noqa: E402, F403
 from frappe.utils.html_utils import has_html_tags, sanitize_html  # noqa: E402, F401
 
 _u = _core.utils
+
+
+def safe_eval(code, eval_globals=None, eval_locals=None):
+	"""frappe:frappe/utils/__init__.py:1307-1312."""
+	from frappe.utils.safe_exec import safe_eval as run
+
+	return run(code, eval_globals, eval_locals)
 
 
 def add_user_info(user, user_info):
@@ -54,9 +62,24 @@ def get_user_display_id(user: str | None = None) -> str:
 	return _core.utils_get_user_display_id(user)
 
 
+def get_email_addresses(users, *, enabled=True):
+	"""frappe:frappe/utils/__init__.py:108-122."""
+	return _core.utils_get_email_addresses(users, enabled)
+
+
+def get_user_by_email(email, *, include_standard_users=False, enabled=None):
+	"""frappe:frappe/utils/__init__.py:125-143."""
+	return _core.utils_get_user_by_email(email, include_standard_users, enabled)
+
+
 def get_formatted_email(user, mail=None):
-	"""frappe:frappe/utils/__init__.py:146-163."""
+	"""frappe:frappe/utils/__init__.py:146-162."""
 	return _u.get_formatted_email(user, mail)
+
+
+def get_mail_sender(user=None):
+	"""frappe:frappe/utils/__init__.py:165-176."""
+	return _core.utils_get_mail_sender(user)
 
 
 def validate_phone_number(phone_number, throw=False):
@@ -70,7 +93,7 @@ def validate_email_address(email_str, throw=False):
 
 
 def split_emails(txt):
-	"""frappe:frappe/utils/__init__.py:299-310."""
+	"""frappe:frappe/utils/__init__.py:299-309."""
 	return _u.split_emails(txt)
 
 
@@ -79,9 +102,19 @@ def random_string(length):
 	return _u.random_string(length)
 
 
+def get_traceback(with_context=False) -> str:
+	"""frappe:frappe/utils/__init__.py:393-413: the text of the error being handled."""
+	return _core.utils_get_traceback(with_context)
+
+
 def strip_html_tags(text):
 	"""frappe:frappe/utils/__init__.py:550-552."""
 	return _u.strip_html_tags(text)
+
+
+def get_site_path(*path):
+	"""frappe:frappe/utils/__init__.py:648-649."""
+	return frappe.get_site_path(*path)
 
 
 def get_files_path(*path, **kwargs):
@@ -100,7 +133,7 @@ def get_bench_id():
 
 
 def get_request_session(max_retries=5, max_redirects=5, adapter=None):
-	"""frappe:frappe/utils/__init__.py:837-849."""
+	"""frappe:frappe/utils/__init__.py:837-848."""
 	return _u.get_request_session(max_retries, max_redirects, adapter)
 
 
@@ -121,6 +154,21 @@ def create_batch(iterable, size):
 		yield iterable[i : min(i + size, total_count)]
 
 
+def touch_file(path):
+	"""frappe:frappe/utils/__init__.py:714-717."""
+	return _core.utils_touch_file(path)
+
+
+def get_hook_method(hook_name, fallback=None):
+	"""frappe:frappe/utils/__init__.py:729-735."""
+	return _core.utils_get_hook_method(hook_name, fallback)
+
+
+def call_hook_method(hook, *args, **kwargs):
+	"""frappe:frappe/utils/__init__.py:738-743."""
+	return _core.utils_call_hook_method(hook, args, kwargs)
+
+
 def set_request(**kwargs):
 	"""frappe:frappe/utils/__init__.py:1052-1057."""
 	return _u.set_request(**kwargs)
@@ -129,6 +177,11 @@ def set_request(**kwargs):
 def get_build_version():
 	"""frappe:frappe/utils/__init__.py:1084-1090."""
 	return _u.get_build_version()
+
+
+def get_assets_json():
+	"""frappe:frappe/utils/__init__.py:1093-1111."""
+	return _core.utils_get_assets_json()
 
 
 def get_table_name(table_name, wrap_in_backticks=False):
@@ -141,6 +194,11 @@ def safe_json_loads(*args):
 	return _u.safe_json_loads(*args)
 
 
+def create_folder(path, with_init=False):
+	"""Create a folder, with an `__init__.py` in it if asked (frappe:frappe/utils/__init__.py:1315-1326)."""
+	_core.utils_create_folder(path, with_init)
+
+
 # `CallbackManager` (frappe:frappe/utils/__init__.py:1246-1300): Rust's, so `frappe.db.after_commit`
 # and the request's `after_response` queue are the same kind of object.
 CallbackManager = _core.CallbackManager
@@ -149,3 +207,12 @@ CallbackManager = _core.CallbackManager
 def get_html_format(print_path):
 	"""frappe:frappe/utils/__init__.py:784-798 (BOT-03 batch 5c)."""
 	return _core.utils_get_html_format(print_path)
+
+
+def __getattr__(name):
+	if name == "get_html_for_route":
+		raise NotImplementedError(
+			"frappe.utils.get_html_for_route (frappe:frappe/utils/__init__.py:1060-1071) needs the website's router, "
+			"which is not implemented in RFrappe yet"
+		)
+	raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -1,6 +1,7 @@
 //! `frappe.delete_doc` and the link checks (frappe:frappe/model/delete_doc.py, M5).
 
 use crate::doc::{kwargs, none, pybool, pystr, Doc};
+use crate::imports::Modules;
 use crate::is_db_error;
 use crate::site::Ctx;
 use pyo3::prelude::*;
@@ -349,7 +350,7 @@ fn add_to_deleted_document(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
             ("owner", pystr(py, &ctx.user()?)),
         ],
     )?;
-    let base = py.import("frappe.model.document")?.getattr("Document")?;
+    let base = py.module("frappe.model.document")?.getattr("Document")?;
     base.call1((data,))?.call_method0("db_insert")?;
     Ok(())
 }
@@ -379,7 +380,7 @@ fn insert_feed(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
     )?;
     values.set_item(
         "full_name",
-        py.import("frappe.utils")?
+        py.module("frappe.utils")?
             .getattr("get_fullname")?
             .call1((doc.get("owner")?,))?,
     )?;
@@ -451,7 +452,7 @@ pub(crate) fn raise_link_exists(
     row: &str,
 ) -> PyResult<()> {
     let py = ctx.py;
-    let link = py.import("frappe.utils")?.getattr("get_link_to_form")?;
+    let link = py.module("frappe.utils")?.getattr("get_link_to_form")?;
     let doctype = doc.doctype()?;
     let name = doc.name()?;
     let doc_link: String = link.call1((doctype.as_str(), &name, &name))?.extract()?;

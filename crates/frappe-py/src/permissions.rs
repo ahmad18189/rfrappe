@@ -12,6 +12,7 @@
 //!
 //! No lock is held across a Python call (ARC-04).
 
+use crate::imports::Modules;
 use crate::qb::RunQuery;
 use crate::site::{Ctx, Loaded};
 use crate::utils::{frappe, kw, s, tr_s};
@@ -100,7 +101,7 @@ fn session_user(ctx: &Ctx<'_>, user: Option<&str>) -> PyResult<String> {
 }
 
 fn frappe_dict<'py>(py: Python<'py>) -> R<'py> {
-    py.import("frappe.types.frappedict")?
+    py.module("frappe.types.frappedict")?
         .getattr("_dict")?
         .call0()
 }
@@ -189,7 +190,7 @@ impl<'py> EqObj<'py> for Bound<'py, PyAny> {
 /// cache and its `clear_cache` apply.
 fn custom_rights(py: Python<'_>, doctype: &str) -> PyResult<Vec<String>> {
     let map = py
-        .import("frappe.core.doctype.permission_type.permission_type")?
+        .module("frappe.core.doctype.permission_type.permission_type")?
         .getattr("get_doctype_ptype_map")?
         .call0()?;
     map.call_method1("get", (doctype, PyList::empty(py)))?
@@ -584,7 +585,7 @@ pub(crate) fn get_doc_permissions<'py>(
         return Ok(d.into_any());
     }
     let rp = role_permissions_py(ctx, &doctype, Some(&user), is_owner, debug)?;
-    let mut permissions = py.import("copy")?.getattr("deepcopy")?.call1((rp,))?;
+    let mut permissions = py.module("copy")?.getattr("deepcopy")?.call1((rp,))?;
     if !loaded.meta.is_submittable {
         permissions.set_item("submit", 0)?;
     }
@@ -631,7 +632,7 @@ fn has_controller_permissions(
             format!("[perm] rust:permissions::has_controller_permissions -> py:{method}({ptype:?})")
         });
         let result = if BUILT_PERMISSION_HANDLERS.contains(&method.as_str()) {
-            builtin_has_permission(ctx, method, doc, ptype, user)?
+            builtin_has_permission(ctx, method, doc, ptype, user, debug)?
         } else if frappe_core::hooks::is_frappe_handler(method) {
             return Err(not_built(
                 &format!("Frappe's has_permission handler {method}"),
@@ -685,8 +686,16 @@ fn builtin_has_permission(
     doc: &Bound<'_, PyAny>,
     ptype: Option<&str>,
     user: &str,
+    debug: bool,
 ) -> PyResult<bool> {
     match method {
+        // frappe:frappe/core/doctype/file/file.py:1129-1166 (`rust:files`).
+        "frappe.core.doctype.file.file.has_permission" => ctx
+            .py
+            .module("frappe._core")?
+            .getattr("file_has_permission")?
+            .call1((doc, ptype, user, debug))?
+            .is_truthy(),
         // frappe:frappe/core/doctype/user/user.py:1555-1559.
         "frappe.core.doctype.user.user.has_permission" => {
             let name = doc.getattr("name")?.str()?.to_string();
@@ -749,7 +758,7 @@ fn builtin_has_permission(
             );
             let seen = pyo3::types::PySet::new(py, [doc.getattr("name")?])?;
             let depth: usize = py
-                .import("frappe.core.doctype.comment.comment")?
+                .module("frappe.core.doctype.comment.comment")?
                 .getattr("MAX_COMMENT_CHAIN_DEPTH")?
                 .extract()?;
             for _ in 0..depth {
@@ -816,6 +825,7 @@ fn perm_builtin_has_permission(
         &doc,
         Some(ptype.as_deref().unwrap_or("read")),
         &user,
+        false,
     )
 }
 
@@ -1117,7 +1127,7 @@ pub(crate) fn get_user_permissions<'py>(py: Python<'py>, user: Option<&str>) -> 
         Err(e) => return Err(e),
     }
     let out = py
-        .import("frappe.types.frappedict")?
+        .module("frappe.types.frappedict")?
         .getattr("_dict")?
         .call1((out,))?;
     crate::cache::hset(py, "user_permissions", &user, &out)?;
@@ -1173,7 +1183,7 @@ fn tree_parent_allowed(
         return Ok(true);
     }
     let above = py
-        .import("frappe.utils.nestedset")?
+        .module("frappe.utils.nestedset")?
         .call_method1("get_ancestors_of", (doctype, parent))?;
     for d in above.try_iter()? {
         if covers(&d?)? {
@@ -1482,7 +1492,7 @@ pub(crate) fn doctypes_with_read(ctx: &Ctx<'_>, user: Option<&str>) -> PyResult<
             continue;
         }
         let parent = py
-            .import("frappe.utils.data")?
+            .module("frappe.utils.data")?
             .getattr("cstr")?
             .call1((parent,))?
             .extract::<String>()?;
@@ -1868,7 +1878,7 @@ fn field_row<'py>(py: Python<'py>, loaded: &Loaded, df: &DocField) -> R<'py> {
         None => PyDict::new(py).into_any(),
     };
     let out = py
-        .import("frappe.types.frappedict")?
+        .module("frappe.types.frappedict")?
         .getattr("_dict")?
         .call1((d,))?;
     out.set_item("mask_readonly", 1)?;
@@ -2113,7 +2123,7 @@ pub(crate) fn builtin_query_conditions<'py>(
             }
             let roles = PyList::new(py, get_roles(ctx, &user)?)?;
             let qb = ctx.frappe.getattr("qb")?;
-            let doctype = py.import("frappe.query_builder")?.getattr("DocType")?;
+            let doctype = py.module("frappe.query_builder")?.getattr("DocType")?;
             let wa = doctype.call1(("Workflow Action",))?;
             let wapr = doctype.call1(("Workflow Action Permitted Role",))?;
             let sql = qb
@@ -2470,10 +2480,10 @@ fn perm_get_permitted_documents<'py>(py: Python<'py>, doctype: Bound<'py, PyAny>
     let ups = get_user_permissions(py, None)?;
     let list = ups.call_method1("get", (doctype, PyList::empty(py)))?;
     let key = py
-        .import("operator")?
+        .module("operator")?
         .getattr("methodcaller")?
         .call1(("get", "is_default"))?;
-    let sorted = py.import("builtins")?.getattr("sorted")?.call(
+    let sorted = py.module("builtins")?.getattr("sorted")?.call(
         (list,),
         Some(&kw(
             py,
@@ -2665,7 +2675,7 @@ fn mask_pluck_results_py<'py>(
 /// An `Engine` after `get_query(doctype, user=, db_query_compat=True)`, as reportview builds it.
 fn match_engine<'py>(py: Python<'py>, doctype: &str, user: Option<Bound<'py, PyAny>>) -> R<'py> {
     let engine = py
-        .import("frappe.database.query")?
+        .module("frappe.database.query")?
         .getattr("Engine")?
         .call0()?;
     let user = user.unwrap_or_else(|| py.None().into_bound(py));

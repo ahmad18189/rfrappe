@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""Lists the public attributes of stock's classes, from stock's source:
+
+    tools/stock-attributes --stock /path/to/frappe/frappe [--write]
+
+The list is crates/frappe-py/src/stock_attributes.txt. When a script, an expression or a template asks an
+object for a name that stock's class has and RFrappe's lacks, the guards answer NotImplementedError with
+the name, never an empty value (decision 0008). `--write` renews the file; without it the program prints
+what differs. python/tests/test_bot03_batch1c.py runs the comparison too.
+
+One line a class, separated by tabs: its path, its base classes, its methods, its other attributes. Only
+the names the class itself adds; a reader follows the base classes. It holds the classes that RFrappe has
+under the same path, those in ALIASES and NOT_BUILT, and their base classes.
+"""
+
+import argparse
+import ast
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+LIST = ROOT / "crates" / "frappe-py" / "src" / "stock_attributes.txt"
+
+# RFrappe's classes under another path than stock's, and what else stands for something of stock's.
+ALIASES = {
+	"frappe._core.CallbackManager": "frappe.utils.CallbackManager",
+	"frappe._core.CommitAfterResponseManager": "frappe.database.utils.CommitAfterResponseManager",
+	"frappe._core.CookieManager": "frappe.auth.CookieManager",
+	"frappe._core.Database": "frappe.database.mariadb.mysqlclient.MariaDBDatabase",
+	"frappe._core.DatabaseQuery": "frappe.model.db_query.DatabaseQuery",
+	"frappe._core.Engine": "frappe.database.query.Engine",
+	"frappe._core.LoginManager": "frappe.auth.LoginManager",
+	"frappe._core.Session": "frappe.sessions.Session",
+	# a row of Meta: by its DocType
+	"frappe.model.meta.MetaRow:Custom DocPerm": "frappe.core.doctype.custom_docperm.custom_docperm.CustomDocPerm",
+	"frappe.model.meta.MetaRow:DocField": "frappe.core.doctype.docfield.docfield.DocField",
+	"frappe.model.meta.MetaRow:DocPerm": "frappe.core.doctype.docperm.docperm.DocPerm",
+	"frappe.model.meta.MetaRow:DocType Action": "frappe.core.doctype.doctype_action.doctype_action.DocTypeAction",
+	"frappe.model.meta.MetaRow:DocType Link": "frappe.core.doctype.doctype_link.doctype_link.DocTypeLink",
+	"frappe.model.meta.MetaRow:DocType State": "frappe.core.doctype.doctype_state.doctype_state.DocTypeState",
+}
+# Attributes that stock puts on a function: `simple_singledispatch` (frappe:frappe/utils/__init__.py).
+FUNCTIONS = {"frappe.get_doc": ("register", "")}
+# A class in a script's namespace whose module RFrappe lacks (python/frappe/utils/safe_exec.py).
+NOT_BUILT = ("frappe.frappeclient.FrappeClient",)
+PROPERTIES = ("property", "cached_property", "functools.cached_property")
+
+
+class Module:
+	def __init__(self, path, name, package):
+		self.imports, self.classes, self.added = {}, {}, {}
+		self.look(ast.parse(path.read_text()).body, name, name if package else name.rpartition(".")[0])
+
+	def look(self, body, at, package):
+		for node in body:
+			if isinstance(node, ast.ImportFrom):
+				up = package.split(".")[: len(package.split(".")) - node.level + 1] if node.level else []
+				module = ".".join([*up, *([node.module] if node.module else [])])
+				for a in node.names:
+					self.imports.setdefault(a.asname or a.name, f"{module}.{a.name}")
+			elif isinstance(node, ast.Import):
+				for a in node.names:
+					self.imports.setdefault(a.asname or a.name.split(".")[0], a.asname and a.name or a.name.split(".")[0])
+			elif isinstance(node, ast.ClassDef):
+				self.classes[f"{at}.{node.name}"] = node
+				self.look([n for n in node.body if isinstance(n, ast.ClassDef)], f"{at}.{node.name}", package)
+			elif isinstance(node, ast.Assign) and ast.unparse(node.targets[0]).count(".") == 1:
+				# `DocStatus.DRAFT = ...` below the class
+				class_, _, name = ast.unparse(node.targets[0]).partition(".")
+				self.added.setdefault(f"{at}.{class_}", []).append(name)
+			elif isinstance(node, (ast.If, ast.Try, ast.With)):
+				for part in ("body", "orelse", "finalbody"):
+					self.look(getattr(node, part, []), at, package)
+
+
+def names_of(target):
+	if isinstance(target, ast.Name):
+		yield target.id
+	elif isinstance(target, (ast.Tuple, ast.List)):
+		for item in target.elts:
+			yield from names_of(item)
+
+
+def own(node):
+	"""(methods, other attributes) that the class body and `__init__` make."""
+	kinds = {}
+
+	def look(body):
+		for n in body:
+			if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+				marks = [ast.unparse(d) for d in n.decorator_list]
+				kinds[n.name] = not any(m in PROPERTIES or m.endswith((".setter", ".deleter")) for m in marks)
+				if n.name in ("__init__", "init_from_dict"):  # Document's `__init__` calls the other
+					for inner in ast.walk(n):
+						targets = inner.targets if isinstance(inner, ast.Assign) else [getattr(inner, "target", None)]
+						for t in targets:
+							if isinstance(t, ast.Attribute) and isinstance(t.ctx, ast.Store) and ast.unparse(t.value) == "self":
+								kinds.setdefault(t.attr, False)
+			elif isinstance(n, ast.ClassDef):
+				kinds[n.name] = True
+			elif isinstance(n, ast.Assign):
+				for name in (name for t in n.targets for name in names_of(t)):
+					kinds[name] = isinstance(n.value, ast.Name) and kinds.get(n.value.id, False)
+			elif isinstance(n, ast.AnnAssign) and n.value is not None:
+				kinds.update(dict.fromkeys(names_of(n.target), False))
+			elif isinstance(n, (ast.Import, ast.ImportFrom)):
+				kinds.update({a.asname or a.name.split(".")[0]: False for a in n.names})
+			elif isinstance(n, ast.If) and "TYPE_CHECKING" in ast.unparse(n.test):
+				look(n.orelse)
+			elif isinstance(n, (ast.If, ast.Try, ast.With)):
+				for part in ("body", "orelse", "finalbody"):
+					look(getattr(n, part, []))
+
+	look(node.body)
+	public = sorted(n for n in kinds if not n.startswith("_"))
+	return [n for n in public if kinds[n]], [n for n in public if not kinds[n]]
+
+
+def modules(package):
+	out = {}
+	for path in sorted(package.rglob("*.py")):
+		parts = path.relative_to(package).with_suffix("").parts
+		if "node_modules" in parts or "tests" in parts or parts[-1].startswith("test_"):
+			continue
+		is_package = parts[-1] == "__init__"
+		name = ".".join(("frappe", *(parts[:-1] if is_package else parts)))
+		out[name] = Module(path, name, is_package)
+	return out
+
+
+def class_path(found, module, text, depth=0):
+	"""The path of the class that `text` names in the module, or None for one from elsewhere."""
+	if depth > 8 or module not in found:
+		return None
+	first, _, rest = text.partition(".")
+	if f"{module}.{text}" in found[module].classes:
+		return f"{module}.{text}"
+	if first not in found[module].imports:
+		return None
+	full = ".".join(filter(None, (found[module].imports[first], rest)))
+	home, _, name = full.rpartition(".")
+	return class_path(found, home, name, depth + 1)
+
+
+def listing(stock, ours):
+	found, here = modules(stock), modules(ours)
+	classes = {path: (module, node) for module, m in found.items() for path, node in m.classes.items()}
+	wanted = [path for m in here.values() for path in m.classes if path in classes]
+	lines, queue = {}, wanted + sorted({*ALIASES.values(), *NOT_BUILT})
+	while queue:
+		path = queue.pop()
+		if path in lines:
+			continue
+		module, node = classes[path]
+		bases = [class_path(found, module, ast.unparse(b)) for b in node.bases]
+		bases = [b for b in bases if b]
+		queue += bases
+		methods, values = own(node)
+		added = {n for n in found[module].added.get(path, []) if not n.startswith("_")}
+		lines[path] = (bases, methods, sorted({*values, *added}))
+
+	# an exception and the like: nothing of its own, all the way up
+	def empty(path):
+		bases, methods, values = lines[path]
+		return not methods and not values and all(map(empty, bases))
+
+	lines = {
+		path: ([b for b in bases if not empty(b)], *rest) for path, (bases, *rest) in lines.items() if not empty(path)
+	}
+	for name, path in ALIASES.items():
+		assert name not in lines
+		lines[name] = ([path], [], [])
+	for name, (methods, values) in FUNCTIONS.items():
+		lines[name] = ([], methods.split(), values.split())
+	return "".join(f"{path}\t" + "\t".join(" ".join(part) for part in lines[path]) + "\n" for path in sorted(lines))
+
+
+def main():
+	args = argparse.ArgumentParser(description=__doc__.partition("\n")[0])
+	args.add_argument("--stock", type=Path, required=True)
+	args.add_argument("--write", action="store_true")
+	args = args.parse_args()
+	new, old = listing(args.stock, ROOT / "python" / "frappe"), LIST.read_text() if LIST.exists() else ""
+	if args.write:
+		LIST.write_text(new)
+	for line in sorted(set(new.splitlines()) ^ set(old.splitlines())):
+		print("+" if line in new.splitlines() else "-", line)
+	return 0 if args.write else int(new != old)
+
+
+if __name__ == "__main__":
+	sys.exit(main())

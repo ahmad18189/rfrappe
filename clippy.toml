@@ -1,0 +1,5 @@
+# crates/frappe-py/src/imports.rs says why: `import` fails under the frame of a server script or an expression.
+disallowed-methods = [
+    { path = "pyo3::marker::Python::import", reason = "use `py.module(name)` (crate::imports::Modules)" },
+    { path = "pyo3::types::PyModule::import", reason = "use `py.module(name)` (crate::imports::Modules)" },
+]

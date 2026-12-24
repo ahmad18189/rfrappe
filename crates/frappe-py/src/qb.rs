@@ -7,9 +7,11 @@
 //! `super()`, the bound base method, so the MRO stays Python's.
 
 use crate::db::{frappe, not_built};
+use crate::imports::Modules;
 use pyo3::exceptions::{PyException, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PySlice, PyString, PyTuple};
+use std::cell::RefCell;
 
 type R<'py> = PyResult<Bound<'py, PyAny>>;
 
@@ -25,7 +27,7 @@ fn format_alias_sql<'py>(
     alias: &Bound<'py, PyAny>,
     kwargs: &Bound<'py, PyDict>,
 ) -> R<'py> {
-    py.import("pypika.utils")?
+    py.module("pypika.utils")?
         .getattr("format_alias_sql")?
         .call((sql, alias), Some(kwargs))
 }
@@ -128,7 +130,7 @@ impl ImportMapper {
     ) -> R<'py> {
         let conf_type = frappe(py)?.getattr("conf")?.getattr("db_type")?;
         let db = py
-            .import("frappe.query_builder.utils")?
+            .module("frappe.query_builder.utils")?
             .getattr("db_type_is")?
             .call1((&conf_type,))?;
         let map = self.func_map.bind(py);
@@ -145,7 +147,7 @@ impl ImportMapper {
 /// `_flatten(module)` (builder.py:20-29).
 #[pyfunction]
 fn qb_flatten<'py>(py: Python<'py>, module: Bound<'py, PyAny>) -> R<'py> {
-    let inspect = py.import("inspect")?;
+    let inspect = py.module("inspect")?;
     let out = frappe(py)?.getattr("types")?.getattr("_dict")?.call0()?;
     for item in inspect
         .getattr("getmembers")?
@@ -167,7 +169,7 @@ fn qb_flatten<'py>(py: Python<'py>, module: Bound<'py, PyAny>) -> R<'py> {
 /// `Base.validate_doctype` (builder.py:69-73, TABLE_NAME_PATTERN :17).
 #[pyfunction]
 fn qb_validate_doctype(py: Python<'_>, doctype: Bound<'_, PyAny>) -> PyResult<()> {
-    let re = py.import("re")?;
+    let re = py.module("re")?;
     let m = re
         .getattr("match")?
         .call1((r"^[\w -]*$", &doctype, re.getattr("ASCII")?))?;
@@ -191,12 +193,12 @@ fn qb_doctype<'py>(
 ) -> R<'py> {
     qb_validate_doctype(py, table_name.clone())?;
     let name = py
-        .import("frappe.utils")?
+        .module("frappe.utils")?
         .getattr("get_table_name")?
         .call1((&table_name,))?;
     let mut all = vec![name];
     all.extend(args.iter());
-    py.import("pypika.queries")?
+    py.module("pypika.queries")?
         .getattr("Table")?
         .call(PyTuple::new(py, all)?, Some(&kwargs))
 }
@@ -225,7 +227,7 @@ fn qb_with_table<'py>(
 /// `get_query_builder(type_of_db)` (utils.py:65-71). Only MariaDB is built.
 #[pyfunction]
 fn qb_get_query_builder<'py>(py: Python<'py>, type_of_db: Bound<'py, PyAny>) -> R<'py> {
-    let utils = py.import("frappe.query_builder.utils")?;
+    let utils = py.module("frappe.query_builder.utils")?;
     let db = utils.getattr("db_type_is")?.call1((&type_of_db,))?;
     match utils.getattr("DB_TYPE_MAP")?.call_method1("get", (&db,))? {
         b if b.is_none() => Err(not_built(&format!(
@@ -239,7 +241,7 @@ fn qb_get_query_builder<'py>(py: Python<'py>, type_of_db: Bound<'py, PyAny>) -> 
 /// `format_timedelta(o)` (frappe:frappe/utils/data.py:2862-2879), with Python's float
 /// arithmetic and formatting.
 fn format_timedelta<'py>(py: Python<'py>, o: &Bound<'py, PyAny>) -> R<'py> {
-    let b = py.import("builtins")?;
+    let b = py.module("builtins")?;
     let total = o.call_method0("total_seconds")?;
     let hm = b.getattr("divmod")?.call1((total, 3600))?;
     let (hours, rem) = (hm.get_item(0)?, hm.get_item(1)?);
@@ -279,12 +281,12 @@ fn qb_value_wrapper_sql<'py>(
         kw.set_item("param_value", value_sql)?;
         param_wrapper.call_method("get_sql", (), Some(&kw))?
     } else {
-        let dt = py.import("datetime")?;
+        let dt = py.module("datetime")?;
         if value.is_instance(&dt.getattr("timedelta")?)? {
             slf.setattr("value", format_timedelta(py, &value)?)?;
         } else if value.is_instance(&dt.getattr("time")?)? {
             let formatted = py
-                .import("frappe.utils.data")?
+                .module("frappe.utils.data")?
                 .getattr("format_time")?
                 .call1((&value,))?;
             slf.setattr("value", formatted)?;
@@ -383,7 +385,7 @@ fn qb_subquery_sql<'py>(slf: Bound<'py, PyAny>, kwg: Bound<'py, PyDict>) -> R<'p
 fn renders_for_sqlite(py: Python<'_>, dialect: Option<Bound<'_, PyAny>>) -> PyResult<bool> {
     if let Some(d) = dialect.filter(|d| d.is_truthy().unwrap_or(false)) {
         let sqlite = py
-            .import("pypika.enums")?
+            .module("pypika.enums")?
             .getattr("Dialects")?
             .getattr("SQLLITE")?;
         return d.eq(sqlite);
@@ -420,7 +422,7 @@ fn qb_like<'py>(
     expr: Bound<'py, PyAny>,
     negate: bool,
 ) -> R<'py> {
-    let matching = py.import("pypika.enums")?.getattr("Matching")?;
+    let matching = py.module("pypika.enums")?.getattr("Matching")?;
     let kind = matching.getattr(if negate { "not_like" } else { "like" })?;
     let right = term.call_method1("wrap_constant", (expr,))?;
     cls.call1((kind, &term, right))
@@ -456,11 +458,15 @@ pub(crate) fn render_criterion<'py>(py: Python<'py>, criterion: &Bound<'py, PyAn
 }
 
 /// `check_safe_sql_query(query, throw)` (frappe:frappe/utils/safe_exec.py:872-901).
-fn check_safe_sql_query(py: Python<'_>, query: &Bound<'_, PyAny>, throw: bool) -> PyResult<bool> {
+pub(crate) fn check_safe_sql_query(
+    py: Python<'_>,
+    query: &Bound<'_, PyAny>,
+    throw: bool,
+) -> PyResult<bool> {
     let q = query.call_method0("strip")?.call_method0("lower")?;
     let text: String = q.extract()?;
     let into_file = !py
-        .import("re")?
+        .module("re")?
         .getattr("search")?
         .call1((r"\binto\s+(outfile|dumpfile)\b", &q))?
         .is_none();
@@ -493,14 +499,12 @@ pub(crate) enum Caller {
     /// Python called `run` or `walk`: the index of that frame in `inspect.stack()`. Stock's stack has
     /// `prepare_query` and `execute_query` above it, RFrappe's only the Python wrapper.
     Frame(usize),
-    /// Frappe's own code did. In stock that is a Python frame of the framework; in Rust there is no
-    /// frame, and the nearest Python one may be the script that called `frappe.db.set_value`.
+    /// Frappe's own code did. In stock that is a Python frame of the framework; in Rust there is none.
     Framework,
 }
 
 /// Stock's checks on what the query builder sends (utils.py:232-254), for a query it built and for a
 /// statement RFrappe writes as text where stock's builder sends it (`Ctx::builder_sql`): decision 0008.
-/// In a server script a write is refused if the script itself sends it; while a template renders, always.
 pub(crate) fn check_builder_sql(
     py: Python<'_>,
     text: &Bound<'_, PyAny>,
@@ -527,12 +531,49 @@ pub(crate) fn check_builder_sql(
     Ok(())
 }
 
+thread_local! {
+    /// The Python frames from which a server script is running callbacks (`call_back`), innermost last.
+    static CALLING_BACK: RefCell<Vec<Py<PyAny>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Calls a function a CallbackManager holds. In stock its caller is the Python frame of
+/// `CallbackManager.run`; in RFrappe that is Rust, and the nearest Python frame is the one that asked for
+/// the commit or the rollback. `script_frame` is told here that this is a callback's call.
+pub(crate) fn call_back<'py>(py: Python<'py>, function: &Bound<'py, PyAny>) -> R<'py> {
+    let in_script = match crate::utils::local_opt(py, "flags")? {
+        Some(flags) => flags.call_method1("get", ("in_safe_exec",))?.is_truthy()?,
+        None => false,
+    };
+    if !in_script {
+        return function.call0();
+    }
+    struct Left;
+    impl Drop for Left {
+        fn drop(&mut self) {
+            CALLING_BACK.with_borrow_mut(|frames| frames.pop());
+        }
+    }
+    let frame = py.module("sys")?.call_method0("_getframe")?;
+    CALLING_BACK.with_borrow_mut(|frames| frames.push(frame.unbind()));
+    let _left = Left;
+    function.call0()
+}
+
 /// Whether frame `index` of the Python stack is a server script's (`SERVER_SCRIPT_FILE_PREFIX`,
-/// frappe:frappe/utils/safe_exec.py:52).
+/// frappe:frappe/utils/safe_exec.py:52). Where a callback is being run, stock has two frames of its own
+/// above the script's, `CallbackManager.run` and the Database method, so `index` is one of them.
 fn script_frame(py: Python<'_>, index: usize) -> PyResult<bool> {
-    let stack = py.import("inspect")?.call_method0("stack")?;
+    let stack = py.module("inspect")?.call_method0("stack")?;
     if stack.len()? <= index {
         return Ok(false);
+    }
+    let waiting = CALLING_BACK.with_borrow(|frames| frames.last().map(|f| f.clone_ref(py)));
+    if let Some(waiting) = waiting {
+        for at in 0..=index {
+            if stack.get_item(at)?.getattr("frame")?.is(&waiting) {
+                return Ok(false);
+            }
+        }
     }
     let filename: String = stack.get_item(index)?.getattr("filename")?.extract()?;
     Ok(filename.contains("<serverscript>"))
@@ -599,7 +640,7 @@ fn dict_get<'py>(d: &Bound<'py, PyAny>, key: &str) -> PyResult<Option<Bound<'py,
 
 /// `CORE_DOCTYPES` of frappe:frappe/database/query.py:37-48, which the masking skips.
 fn query_core_doctype(py: Python<'_>, doctype: &str) -> PyResult<bool> {
-    py.import("frappe.database.query")?
+    py.module("frappe.database.query")?
         .getattr("CORE_DOCTYPES")?
         .contains(doctype)
 }
@@ -817,7 +858,7 @@ fn qb_aggregate<'py>(
     kwargs: Bound<'py, PyDict>,
 ) -> R<'py> {
     let pseudo = py
-        .import("pypika.terms")?
+        .module("pypika.terms")?
         .getattr("PseudoColumn")?
         .call1((fieldname,))?;
     let fields = PyList::new(py, [function.call1((pseudo,))?])?;
@@ -953,7 +994,7 @@ fn qb_constant_column_sql<'py>(
     };
     let value = slf.getattr("value")?;
     let quoted = py
-        .import("pypika.utils")?
+        .module("pypika.utils")?
         .getattr("format_quotes")?
         .call1((&value, secondary))?;
     let alias = slf.getattr("alias")?;
@@ -1050,7 +1091,7 @@ fn qb_json_contains_init(
     candidate: Bound<'_, PyAny>,
     kwargs: Bound<'_, PyDict>,
 ) -> PyResult<()> {
-    let terms = py.import("pypika.terms")?;
+    let terms = py.module("pypika.terms")?;
     let candidate = if candidate.is_instance(&terms.getattr("Term")?)? {
         candidate
     } else {
@@ -1182,7 +1223,7 @@ fn func_regex<'py>(key: Bound<'py, PyAny>, value: Bound<'py, PyAny>) -> R<'py> {
 #[pyfunction]
 fn func_between<'py>(py: Python<'py>, key: Bound<'py, PyAny>, value: Bound<'py, PyAny>) -> R<'py> {
     let args = PyTuple::new(py, value.try_iter()?.collect::<PyResult<Vec<_>>>()?)?;
-    let slice = py.import("builtins")?.getattr("slice")?.call1(args)?;
+    let slice = py.module("builtins")?.getattr("slice")?.call1(args)?;
     key.get_item(slice)
 }
 
@@ -1219,7 +1260,7 @@ fn func_is<'py>(
         }
     }
     let text: String = py
-        .import("frappe.utils.data")?
+        .module("frappe.utils.data")?
         .getattr("cstr")?
         .call1((value,))?
         .call_method0("lower")?
@@ -1241,7 +1282,7 @@ fn func_is<'py>(
 #[pyfunction]
 fn func_timespan<'py>(py: Python<'py>, key: Bound<'py, PyAny>, value: Bound<'py, PyAny>) -> R<'py> {
     let range = py
-        .import("frappe.utils.data")?
+        .module("frappe.utils.data")?
         .getattr("get_timespan_date_range")?
         .call1((value,))?;
     func_between(py, key, range)

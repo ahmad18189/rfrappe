@@ -219,18 +219,13 @@ pub const NOT_BUILT: &[&str] = &[
     "expose_discovery_source",
     "extend_bootinfo",
     "global_search_doctypes",
-    "has_website_permission",
-    "jinja",
     "on_login",
     "on_logout",
     "on_session_creation",
     "otp_methods",
     "page_js",
     "page_renderer",
-    "pdf_body_html",
-    "pdf_footer_html",
     "pdf_generator",
-    "pdf_header_html",
     "require_type_annotated_api_methods",
     "scheduler_events",
     "setup_wizard_exception",
@@ -243,7 +238,6 @@ pub const NOT_BUILT: &[&str] = &[
     "web_include_js",
     "website_redirects",
     "website_route_rules",
-    "write_file_keys",
 ];
 
 /// Frappe's own `override_whitelisted_methods` (`frappe:frappe/hooks.py:478-498`), in stock's
@@ -443,7 +437,8 @@ const FRAPPE_PERMISSION_QUERY_CONDITIONS: &[(&str, &str)] = &[
 /// frappe:frappe/contacts/address_and_contact.py:92-139; batch 5b: Notification Log,
 /// Notification Settings, Document Follow and Tag Link, frappe:frappe/hooks.py:145-194; batch 5c:
 /// Kanban Board, frappe:frappe/desk/doctype/kanban_board/kanban_board.py:255-272, and Comment,
-/// frappe:frappe/core/doctype/comment/comment.py:127-184).
+/// frappe:frappe/core/doctype/comment/comment.py:127-184; batch 1c: File's `has_permission`,
+/// frappe:frappe/core/doctype/file/file.py:1129-1166).
 pub const BUILT_PERMISSION_HANDLERS: &[&str] = &[
     "frappe.core.doctype.user.user.get_permission_query_conditions",
     "frappe.core.doctype.user.user.has_permission",
@@ -466,6 +461,7 @@ pub const BUILT_PERMISSION_HANDLERS: &[&str] = &[
     "frappe.desk.doctype.kanban_board.kanban_board.has_permission",
     "frappe.core.doctype.comment.comment.get_permission_query_conditions",
     "frappe.core.doctype.comment.comment.has_permission",
+    "frappe.core.doctype.file.file.has_permission",
 ];
 
 /// `has_permission` doctypes of `frappe:frappe/hooks.py:174-204`.
@@ -665,6 +661,45 @@ pub fn frappe_hooks(version: &str) -> Vec<(String, HookValue)> {
             "ignore_links_on_delete".into(),
             list(IGNORE_LINKS_ON_DELETE),
         ),
+        // frappe:frappe/hooks.py:208-215: what Frappe gives to every template (rust:templates, BOT-03
+        // batch 1c).
+        (
+            "jinja".into(),
+            dict(vec![
+                ("methods", H::str("frappe.utils.jinja_globals")),
+                (
+                    "filters",
+                    list(&[
+                        "frappe.utils.data.global_date_format",
+                        "frappe.utils.markdown",
+                        "frappe.website.utils.abs_url",
+                    ]),
+                ),
+            ]),
+        ),
+        // frappe:frappe/hooks.py:206, read by `frappe.has_website_permission` (rust:doc_print, batch 1c).
+        (
+            "has_website_permission".into(),
+            dict(vec![(
+                "Address",
+                H::str("frappe.contacts.doctype.address.address.has_website_permission"),
+            )]),
+        ),
+        // frappe:frappe/hooks.py:129-131, read by frappe.utils.pdf (rust:pdf, batch 1c).
+        (
+            "pdf_header_html".into(),
+            H::str("frappe.utils.pdf.pdf_header_html"),
+        ),
+        (
+            "pdf_body_html".into(),
+            H::str("frappe.utils.pdf.pdf_body_html"),
+        ),
+        (
+            "pdf_footer_html".into(),
+            H::str("frappe.utils.pdf.pdf_footer_html"),
+        ),
+        // frappe:frappe/hooks.py:98, read by frappe.utils.file_manager (rust:files, batch 1c).
+        ("write_file_keys".into(), list(&["file_url", "file_name"])),
         // frappe:frappe/hooks.py:100, read by rust:notifications.
         (
             "notification_config".into(),

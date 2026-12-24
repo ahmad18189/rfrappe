@@ -14,9 +14,10 @@
 
 use crate::desk_assign::{b, db, is_exc, mattr, none, throw, tr};
 use crate::engine::Truth;
+use crate::imports::Modules;
 use crate::shared_value::refused_type;
-use crate::utils::{frappe, kw, s, R};
-use pyo3::exceptions::{PyImportError, PyNotImplementedError, PyValueError};
+use crate::utils::{frappe, kw, s, unpack2, R};
+use pyo3::exceptions::{PyImportError, PyNotImplementedError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PyModule, PySet, PyTuple};
 
@@ -60,7 +61,7 @@ fn new_dict<'py>(py: Python<'py>, from: Option<&Bound<'py, PyAny>>) -> R<'py> {
 }
 
 fn os_path<'py>(py: Python<'py>, function: &str, args: impl pyo3::call::PyCallArgs<'py>) -> R<'py> {
-    py.import("os")?
+    py.module("os")?
         .getattr("path")?
         .call_method1(function, args)
 }
@@ -70,14 +71,14 @@ fn os_path<'py>(py: Python<'py>, function: &str, args: impl pyo3::call::PyCallAr
 /// `isinstance(value, str | int | float | datetime)`.
 fn serializable(v: &Bound<'_, PyAny>) -> PyResult<bool> {
     let py = v.py();
-    let builtins = py.import("builtins")?;
+    let builtins = py.module("builtins")?;
     let types = PyTuple::new(
         py,
         [
             builtins.getattr("str")?,
             builtins.getattr("int")?,
             builtins.getattr("float")?,
-            py.import("datetime")?.getattr("datetime")?,
+            py.module("datetime")?.getattr("datetime")?,
         ],
     )?;
     v.is_instance(&types)
@@ -156,7 +157,7 @@ fn meta_get_parent_dt<'py>(py: Python<'py>, dt: Bound<'py, PyAny>) -> R<'py> {
     let filters = PyDict::new(py);
     filters.set_item(
         "fieldtype",
-        ("in", py.import("frappe.model")?.getattr("table_fields")?),
+        ("in", py.module("frappe.model")?.getattr("table_fields")?),
     )?;
     filters.set_item("options", dt)?;
     let parent = db(py)?.call_method1("get_value", ("DocField", filters, "parent"))?;
@@ -318,7 +319,7 @@ fn read<'py>(py: Python<'py>, path: &Bound<'py, PyAny>, encoding: Option<&str>) 
         kwargs.set_item("encoding", e)?;
     }
     let file = py
-        .import("builtins")?
+        .module("builtins")?
         .getattr("open")?
         .call((path,), Some(&kwargs))?;
     let text = file.call_method0("read");
@@ -336,7 +337,7 @@ fn utils_get_html_format<'py>(py: Python<'py>, print_path: Bound<'py, PyAny>) ->
     let f = frappe(py)?;
     let mut html = read(py, &print_path, None)?;
     let found = py
-        .import("re")?
+        .module("re")?
         .call_method1("findall", (r#"({% include ['"]([^'"]*)['"] %})"#, &html))?;
     for pair in found.try_iter()? {
         let pair = pair?;
@@ -360,7 +361,7 @@ fn utils_get_html_format<'py>(py: Python<'py>, print_path: Bound<'py, PyAny>) ->
 /// `scrub_html_template(content)` (bundler.py:566-574); its last `replace` changes nothing.
 #[pyfunction]
 fn bundler_scrub_html_template<'py>(py: Python<'py>, content: Bound<'py, PyAny>) -> R<'py> {
-    let re = py.import("re")?;
+    let re = py.module("re")?;
     let content = re.call_method1("sub", (r"\s+", " ", content))?;
     re.call_method1("sub", (r"(<!--.*?-->)", "", content))
 }
@@ -387,7 +388,7 @@ fn bundler_html_to_js_template<'py>(
 #[pyfunction]
 fn model_utils_render_include<'py>(py: Python<'py>, content: Bound<'py, PyAny>) -> R<'py> {
     let f = frappe(py)?;
-    let re = py.import("re")?;
+    let re = py.module("re")?;
     let mut content = crate::utils::cstr_obj(py, &content)?;
     for _ in 0..5 {
         if !content.contains("{% include")? {
@@ -401,13 +402,7 @@ fn model_utils_render_include<'py>(py: Python<'py>, content: Bound<'py, PyAny>) 
         }
         for path in paths.try_iter()? {
             let path = path?;
-            let parts = path.call_method1("split", ("/", 1))?;
-            if parts.len()? != 2 {
-                return Err(PyValueError::new_err(
-                    "not enough values to unpack (expected 2, got 1)",
-                ));
-            }
-            let (app, app_path) = (parts.get_item(0)?, parts.get_item(1)?);
+            let (app, app_path) = unpack2(&path.call_method1("split", ("/", 1))?)?;
             let app_file = f.getattr("get_app_path")?.call1((&app, app_path))?;
             let resolved = os_path(py, "realpath", (app_file,))?;
             let root = os_path(
@@ -639,7 +634,7 @@ fn form_meta_add_html_templates(
     let scrub_html = mattr(py, "frappe.bundler", "scrub_html_template")?;
     let templates = PyDict::new(py);
     for fname in py
-        .import("os")?
+        .module("os")?
         .call_method1("listdir", (&path,))?
         .try_iter()?
     {

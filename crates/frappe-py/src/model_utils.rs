@@ -6,8 +6,9 @@
 //! `{doctype}::{user}`, value the settings as a JSON string, pickled (protocol 5): RFrappe reads
 //! and writes it as stock does (decision 0005, amendment of 2026-12-21, batch 4b).
 
+use crate::imports::Modules;
 use crate::links::{db, R};
-use crate::utils::{frappe, kw, local};
+use crate::utils::{frappe, kw, local, unpack2};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PySet, PyString, PyTuple};
 
@@ -168,7 +169,7 @@ fn update_user_settings<'py>(
     user_settings: Bound<'py, PyAny>,
     for_update: Option<Bound<'py, PyAny>>,
 ) -> PyResult<()> {
-    let json = py.import("json")?;
+    let json = py.module("json")?;
     let for_update = match for_update {
         Some(f) => f.is_truthy()?,
         None => false,
@@ -211,18 +212,7 @@ pub(crate) fn sync_user_settings(py: Python<'_>) -> PyResult<()> {
         let key = safe_decode.call1((item.get_item(0)?,))?;
         let data = item.get_item(1)?;
         // doctype, user = key.split("::")
-        let parts = key.call_method1("split", ("::",))?;
-        let (doctype, user) = match parts.len()? {
-            2 => (parts.get_item(0)?, parts.get_item(1)?),
-            n => {
-                let msg = if n < 2 {
-                    format!("not enough values to unpack (expected 2, got {n})")
-                } else {
-                    format!("too many values to unpack (expected 2, got {n})")
-                };
-                return Err(pyo3::exceptions::PyValueError::new_err(msg));
-            }
-        };
+        let (doctype, user) = unpack2(&key.call_method1("split", ("::",))?)?;
         db(py)?.call_method(
             "multisql",
             (
@@ -261,7 +251,7 @@ pub(crate) fn update_user_settings_data<'py>(
     if !data.is_truthy()? {
         return Ok(());
     }
-    let json = py.import("json")?;
+    let json = py.module("json")?;
     let data = json.call_method1("loads", (data,))?;
     let mut update = false;
     let field_ix = index(fieldname)?;

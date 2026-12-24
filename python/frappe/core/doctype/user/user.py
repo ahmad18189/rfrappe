@@ -9,6 +9,7 @@ from functools import cached_property
 from typing import Any
 
 import frappe
+import frappe.sessions  # noqa: F401  (stock's controller loads it with frappe.twofactor: user.py:13)
 from frappe import _core
 from frappe.model.document import Document
 

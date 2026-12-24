@@ -159,7 +159,7 @@ def sorted_search(response):
 	return response
 
 
-def request(port, host, method, path, body, auth, step, trace=None, timeout=120, form=None):
+def request(port, host, method, path, body, auth, step, trace=None, timeout=120, form=None, raw=None, quoted=False):
 	conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
 	headers = {"Host": host, "Accept": "application/json", "X-QA-Step": step, "Connection": "close"}
 	if auth:
@@ -167,8 +167,8 @@ def request(port, host, method, path, body, auth, step, trace=None, timeout=120,
 	if trace:
 		headers["X-QA-Trace"] = trace
 	data = None
-	if body is not None:
-		data = json.dumps(body)
+	if body is not None or raw is not None:
+		data = json.dumps(body) if raw is None else raw
 		headers["Content-Type"] = "application/json"
 	elif form is not None:
 		# As frappe's desk sends a call (frappe.call / xcall): application/x-www-form-urlencoded.
@@ -179,7 +179,7 @@ def request(port, host, method, path, body, auth, step, trace=None, timeout=120,
 	from urllib.parse import quote
 
 	try:
-		conn.request(method, quote(path, safe="/?=&"), body=data, headers=headers)
+		conn.request(method, path if quoted else quote(path, safe="/?=&"), body=data, headers=headers)
 		r = conn.getresponse()
 		raw = r.read()
 	except TimeoutError:
@@ -500,6 +500,36 @@ def key_order(body):
 			[list(d) for d in body.get("docs") or [] if isinstance(d, dict)] if isinstance(body.get("docs"), list) else None]
 
 
+def clean1c(cur, db, cache_url):
+	"""Take back seed1c's grant, with the cached copies of the DocType. Returns the Custom DocPerm rows
+	left on the DocType: none, or checks() fails."""
+	import redis
+
+	cur.execute(f"delete from `{db}`.`tabCustom DocPerm` where name like 'p3-1c-%%' and parent=%s", (p3_scenario.GUEST_SELECT,))
+	cur.execute(f"select name from `{db}`.`tabCustom DocPerm` where parent=%s", (p3_scenario.GUEST_SELECT,))
+	left = [r[0] for r in cur.fetchall()]
+	cur.connection.commit()
+	r = redis.from_url(cache_url)
+	for key in ("doctype_meta", "doctype_form_meta"):
+		r.unlink(f"{db}|{key}::{p3_scenario.GUEST_SELECT}")
+	return left
+
+
+def seed1c(cur, db):
+	"""Guest may `select`, and not `read`, p3_scenario.GUEST_SELECT: the rows Frappe writes for it
+	(frappe:frappe/permissions.py setup_custom_perms and add_permission). Custom rows replace the
+	DocType's own, so those are copied. clean1c takes them back."""
+	doctype = p3_scenario.GUEST_SELECT
+	ts = "'2026-01-02 00:00:00'"
+	flags = "if_owner, permlevel, `select`, `read`, `write`, `create`, `delete`, submit, cancel, amend, mask, report, export, `import`, share, print, email"
+	cur.execute(f"insert into `{db}`.`tabCustom DocPerm` (name, creation, modified, modified_by, owner, docstatus, idx, parent, role, {flags})"
+				f" select concat('p3-1c-', idx), {ts}, {ts}, 'Administrator', 'Administrator', 0, idx, parent, role, {flags}"
+				f" from `{db}`.tabDocPerm where parent=%s", (doctype,))
+	cur.execute(f"insert into `{db}`.`tabCustom DocPerm` (name, creation, modified, modified_by, owner, docstatus, idx, parent, role, permlevel, `select`, `read`)"
+				f" values ('p3-1c-guest', {ts}, {ts}, 'Administrator', 'Administrator', 0, 9, %s, 'Guest', 0, 1, 0)", (doctype,))
+	cur.connection.commit()
+
+
 QUEUES = ("default", "short", "long")
 
 
@@ -612,8 +642,15 @@ def general_log(root, on):
 		cur.execute("set global general_log = 1")
 
 
-def statements_by_marker(root, harness):
-	"""Every connection's statements, attributed to the step whose qa-p3 marker it carries.
+def last_thread(cur):
+	"""The id of the newest connection in the general log."""
+	cur.execute("select coalesce(max(thread_id), 0) from mysql.general_log where command_type='Connect'")
+	return int(cur.fetchone()[0])
+
+
+def statements_by_marker(root, harness, early=None):
+	"""Every connection's statements, attributed to the step whose qa-p3 marker it carries, or whose
+	`before_hooks` call it was opened for (`early`: thread id -> step).
 	Returns (steps, thread ids per marker, unmarked): `unmarked` lists the connections other than
 	the harness's own that ran queries without any marker (ARC-03: none may exist)."""
 	cur = root.cursor()
@@ -629,6 +666,8 @@ def statements_by_marker(root, harness):
 	steps, tids, unmarked = {}, {}, []
 	for tid, sqls in sorted(threads.items()):
 		marks = [m.group(1) for s in sqls for m in [re.search(r"qa-p3:([A-Za-z0-9_.~-]+)", s)] if m]
+		if not marks and users.get(tid) in SITE_DB_USERS and tid in (early or {}):
+			marks = [early[tid]]
 		if not marks:
 			# Only the sites' own database users count: root is the harness, and MariaDB's
 			# container healthcheck connects on its own.
@@ -766,6 +805,7 @@ def run_http(side, python, bench, env, root, out, auths, common):
 	for db in dbs.values():
 		clean(cur, db)
 		clean5b(cur, db, common["redis_cache"])
+		clean1c(cur, db, common["redis_cache"])
 	seed5b(cur, dbs["X"])
 	site5c(python, bench, env, cfg["X"], "seed")
 	site5c(python, bench, env, cfg["Y"], "clean")
@@ -793,7 +833,11 @@ def run_http(side, python, bench, env, root, out, auths, common):
 	pre_crash = set(first_workers)
 	redis, live, conn_delta, coverage_done, rounds = {}, set(), None, False, 0
 	coverage_probes, live_after = [], set()
+	early = {}
+	grants_left = {}
 	try:
+		seed1c(cur, dbs["X"])
+		_redis.from_url(common["redis_cache"]).unlink(f"{dbs['X']}|doctype_meta::{p3_scenario.GUEST_SELECT}")
 		for call in p3_scenario.ALL_CALLS:
 			tenant = call["site"]
 			other_tenant = "Y" if tenant == "X" else "X"
@@ -812,6 +856,7 @@ def run_http(side, python, bench, env, root, out, auths, common):
 			before_keys = redis_keys(common["redis_cache"])
 			workers_before = workers_of(server.proc.pid)
 			marker, attempts = call["step"], 1
+			first_thread = last_thread(cur) if call.get("before_hooks") else None
 			drain_events(events)
 			jobs_before = set(queue_jobs(common["redis_queue"], bench_id)) if call["step"] in steps5b | steps1b else set()
 			if call["step"] in steps5c:
@@ -839,7 +884,7 @@ def run_http(side, python, bench, env, root, out, auths, common):
 							cfg["port"], site, "GET", "/api/method/qa_m5.p3.probe?hold=1", None, None, h["marker"])))
 						hold["thread"].start()
 						time.sleep(0.3)
-				r = request(cfg["port"], site, call["method"], call["path"], body, auth, marker, trace, call.get("timeout", 120), call.get("form"))
+				r = request(cfg["port"], site, call["method"], call["path"], body, auth, marker, trace, call.get("timeout", 120), call.get("form"), call.get("raw"), call.get("quoted", False))
 				served.append((r.get("_pid"), tenant, marker))
 				if hold:
 					hold["thread"].join()
@@ -856,6 +901,8 @@ def run_http(side, python, bench, env, root, out, auths, common):
 						break
 					time.sleep(0.1)
 				r["worker_replaced"] = len(now) == 2 and len(now & workers_before) == 1
+			if call.get("deep"):
+				r["workers_kept"] = workers_of(server.proc.pid) == workers_before
 			# ARC-03: the call's connection is closed (after the response, by frappe.destroy).
 			# Read the after-response writes (session update) only once it is.
 			settled = settle(cur, baseline)
@@ -867,6 +914,10 @@ def run_http(side, python, bench, env, root, out, auths, common):
 						break
 					time.sleep(0.1)
 				pre_crash |= workers_before - workers_of(server.proc.pid)
+			if first_thread is not None:
+				# Refused while the request was being read, before the before_request hook that writes
+				# the marker (frappe:frappe/app.py:189-226): its connections are the ones opened since.
+				early |= {tid: marker for tid in range(first_thread + 1, last_thread(cur) + 1)}
 			after_active = last_active(cur, db)
 			new_keys = redis_keys(common["redis_cache"]) - before_keys
 			other = dbs[other_tenant]
@@ -1024,9 +1075,10 @@ def run_http(side, python, bench, env, root, out, auths, common):
 		server.stop()
 		general_log(root, False)
 		events.close()
-		for db in dbs.values():
+		for t, db in dbs.items():
 			clean5b(cur, db, common["redis_cache"])
-	sql, tids, unmarked = statements_by_marker(root, harness_threads(root))
+			grants_left[t] = clean1c(cur, db, common["redis_cache"])
+	sql, tids, unmarked = statements_by_marker(root, harness_threads(root), early)
 	outside = outside_connections(root, harness_threads(root))
 	for entry in results:
 		entry["statements"] = sql.get(entry["_marker"], [])
@@ -1036,7 +1088,7 @@ def run_http(side, python, bench, env, root, out, auths, common):
 	for c in coverage_probes:
 		c["outside"] = outside(c["marker"])
 	return {"calls": results, "forwarded": forwarded, "forwarded5c": forwarded5c, "served": served, "first_workers": sorted(first_workers), "live_workers": sorted(live), "unmarked": unmarked,
-			"redis_clients": redis, "baseline": baseline, "names": names, "connections": conn_delta,
+			"grants_left": grants_left, "redis_clients": redis, "baseline": baseline, "names": names, "connections": conn_delta,
 			"coverage": {"done": coverage_done, "rounds": rounds, "probes": coverage_probes,
 						 "live_before": sorted(live), "live_after": sorted(live_after)}}
 
@@ -1327,6 +1379,8 @@ def checks(side, http, jobs, default):
 			problems.append(f"{e['step']}: status {e['unexpected_status']}")
 		if e["response"].get("error") and e["step"] != "die":
 			problems.append(f"{e['step']}: {e['response']['error']}")
+		if e["response"].get("workers_kept") is False:
+			problems.append(f"{e['step']}: the call cost a worker")
 		if e["redis_keys_under_other_tenant"]:
 			problems.append(f"{e['step']}: ARC-03 Redis keys under the other tenant: {e['redis_keys_under_other_tenant']}")
 		if not e["threads_back_at_baseline"]:
@@ -1412,6 +1466,8 @@ def checks(side, http, jobs, default):
 			problems.append(f"ARC-03 worker {pid} did not serve X then a checked Y probe: X={c['X']} Y={c['Y']}")
 	if not cov["done"]:
 		problems.append(f"ARC-03 coverage not reached in {COVERAGE_SECONDS} s ({cov['rounds']} rounds)")
+	if any(http["grants_left"].values()):
+		problems.append(f"the permissions given for the 1c calls are still there: {http['grants_left']}")
 	if http["unmarked"]:
 		problems.append(f"ARC-03 connections ran queries without a marker: {http['unmarked'][:3]}")
 	for unm in (jobs["_unmarked"], default["_unmarked"]):

@@ -20,23 +20,30 @@ def _not_built(method):
 
 
 class DocumentNamingSettings(Document):
+	@frappe.whitelist()
 	def get_transactions_and_prefixes(self):
 		_not_built("get_transactions_and_prefixes")
 
+	@frappe.whitelist()
 	def update_series(self):
 		_not_built("update_series")
 
-	def get_options(self, doctype=None):
+	@frappe.whitelist()
+	def get_options(self, doctype: str | None = None):
 		_not_built("get_options")
 
+	@frappe.whitelist()
 	def get_current(self):
 		_not_built("get_current")
 
+	@frappe.whitelist()
 	def update_amendment_rule(self):
 		_not_built("update_amendment_rule")
 
+	@frappe.whitelist()
 	def update_series_start(self):
 		_not_built("update_series_start")
 
-	def preview_series(self):
+	@frappe.whitelist()
+	def preview_series(self) -> str:
 		_not_built("preview_series")

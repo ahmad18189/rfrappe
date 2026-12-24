@@ -12,10 +12,9 @@
 //! condition need more, and step over the window. So `room` keeps a reserve of its own, large enough
 //! for what this crate does between two checks, and raises above it wherever the stack pointer is.
 //!
-//! The one place where a function asks for the `frappe` module, and `Ctx::new`, call `room` too. Nearly
-//! every function of this crate goes through one of them, so a recursion that goes through Python code
-//! and back (a document that saves itself in `on_update`, a permission hook that asks for permission)
-//! is stopped the same way.
+//! `Modules::module` calls `room` too. Nearly every function of this crate asks for a module, so a
+//! recursion that goes through Python code and back (a document that saves itself in `on_update`, a
+//! permission hook that asks for permission) is stopped the same way.
 //!
 //! This is the crate's only `unsafe` code.
 

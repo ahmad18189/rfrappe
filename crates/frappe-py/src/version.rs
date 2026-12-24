@@ -10,6 +10,7 @@
 //! Markdown, Table MultiSelect) fails visibly.
 
 use crate::desk_assign::{b, db, none};
+use crate::imports::Modules;
 use crate::utils::{frappe, kw, not_built, s, R};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PyTuple};
@@ -68,7 +69,7 @@ fn get_formatted<'py>(py: Python<'py>, doc: &Bound<'py, PyAny>, df: &Bound<'py, 
         }
         "Text" | "Small Text" | "Long Text" => {
             let block = py
-                .import("re")?
+                .module("re")?
                 .call_method1("search", (r"(<br|<div|<p)", &value))?;
             if !block.is_truthy()? {
                 return f
@@ -379,7 +380,7 @@ fn version_update_version_info(
     old: Bound<'_, PyAny>,
     new: Bound<'_, PyAny>,
 ) -> PyResult<bool> {
-    let module = py.import("frappe.core.doctype.version.version")?;
+    let module = py.module("frappe.core.doctype.version.version")?;
     if !old.is_truthy()? {
         let updater_reference = new.getattr("flags")?.getattr("updater_reference")?;
         if !updater_reference.is_truthy()? {

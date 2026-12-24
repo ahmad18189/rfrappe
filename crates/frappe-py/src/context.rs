@@ -5,6 +5,7 @@
 //! Python produces (a `json` or `OSError` message), Rust raises `FileReadError` and the Python
 //! layer repeats stock's operation on that file to raise stock's exception.
 
+use crate::imports::Modules;
 use frappe_core::context::{
     self as ctx, CommandSites, ConfigError, FileError, SiteBinding, SiteCache,
 };
@@ -80,7 +81,7 @@ fn to_py<'py>(py: Python<'py>, value: &Value) -> PyResult<Bound<'py, PyAny>> {
 }
 
 fn to_frappe_dict<'py>(py: Python<'py>, map: &Map<String, Value>) -> PyResult<Bound<'py, PyAny>> {
-    let dict = py.import("frappe")?.getattr("_dict")?.call0()?;
+    let dict = py.module("frappe")?.getattr("_dict")?.call0()?;
     for (k, v) in map {
         dict.set_item(k, to_py(py, v)?)?;
     }
@@ -106,7 +107,7 @@ fn config_error(py: Python<'_>, err: ConfigError, listing: &Path) -> PyErr {
         ConfigError::Site(e) => file_error("site", e),
         ConfigError::NotFound(message) => {
             match py
-                .import("frappe.exceptions")
+                .module("frappe.exceptions")
                 .and_then(|m| m.getattr("IncorrectSitePath"))
                 .and_then(|class| class.call1((message,)))
             {
@@ -118,7 +119,7 @@ fn config_error(py: Python<'_>, err: ConfigError, listing: &Path) -> PyErr {
         ConfigError::MissingKey(key) => PyKeyError::new_err(key),
         ConfigError::Port(value) => {
             let converted =
-                to_py(py, &value).and_then(|v| py.import("builtins")?.getattr("int")?.call1((v,)));
+                to_py(py, &value).and_then(|v| py.module("builtins")?.getattr("int")?.call1((v,)));
             match converted {
                 Err(err) => err,
                 Ok(_) => PyNotImplementedError::new_err(format!(
@@ -136,7 +137,7 @@ fn config_error(py: Python<'_>, err: ConfigError, listing: &Path) -> PyErr {
 
 /// `os.environ.get`, read through Python so changes made from Python are seen.
 fn python_env(py: Python<'_>) -> PyResult<impl Fn(&str) -> Option<String> + '_> {
-    let environ = py.import("os")?.getattr("environ")?;
+    let environ = py.module("os")?.getattr("environ")?;
     Ok(move |name: &str| {
         environ
             .call_method1("get", (name,))

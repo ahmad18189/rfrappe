@@ -136,3 +136,4 @@ x86-64 under WSL2; the run as a whole: batch-5c.txt):
 Of the findings left open at the end of batch-1b-deviations.txt, two are closed by the merge: Document.is_locked
 is built (batch 5c), and Banker's Rounding raises OverflowError where stock does at a precision of 310 or -310
 and NotImplementedError, as for every integer past 128 bits, for -2**127, where it ended in a panic.
+Batch 1c gives stock's number there.

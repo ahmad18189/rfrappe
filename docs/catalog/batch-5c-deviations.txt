@@ -197,6 +197,10 @@ Earlier tools and fixtures changed:
        the corpus ("qa5c C11 nothing left"), and neither the fixture nor p3-serve runs in between. It
        looks at the number of rows, `modified_by` and `modified`, and `wipe5c` puts M5 Form Doc's
        `modified` back before: a value changed by SQL alone is seen in the case's statements only.
+    d. The folder of the source. With RFrappe directly under `/`, as in `/rfrappe`, `get_bench_path()` is
+       `/`, and the line that shortens a traceback (frappe:frappe/utils/__init__.py:412-413) also takes
+       every `//` out of it, so an Error Log says "http:site" ("qa5c B4 cancel blocked by a link"). The
+       line is stock's, and no stock bench lies at `/`: the corpora run from a deeper folder.
 
 Earlier batches:
 29. batch-5b-deviations.txt 27 (Comment's permission handlers) is closed: "qa5c D8 comment type

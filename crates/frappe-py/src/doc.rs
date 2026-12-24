@@ -10,6 +10,7 @@
 //!
 //! Stock sources are cited per kernel, `frappe:frappe/model/document.py` unless named.
 
+use crate::imports::Modules;
 use crate::pyval::{json_to_py, to_val};
 use crate::site::{self, Ctx};
 use crate::{is_db_error, quote_identifier};
@@ -225,12 +226,12 @@ fn doc_meta(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<std::sync::Arc<site::Loade
 
 /// `frappe.utils.now()` through the Python layer (system time zone).
 fn now<'py>(ctx: &Ctx<'py>) -> PyResult<Bound<'py, PyAny>> {
-    ctx.py.import("frappe.utils")?.getattr("now")?.call0()
+    ctx.py.module("frappe.utils")?.getattr("now")?.call0()
 }
 
 fn get_datetime<'py>(ctx: &Ctx<'py>, v: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
     ctx.py
-        .import("frappe.utils")?
+        .module("frappe.utils")?
         .getattr("get_datetime")?
         .call1((v,))
 }
@@ -502,7 +503,7 @@ fn run_method<'py>(
     add_to_return_value(&doc, &result)?;
 
     let accepts = py
-        .import("frappe.model.document")?
+        .module("frappe.model.document")?
         .getattr("_accepts_method_argument")?;
     for handler in ctx.doc_event_handlers(&doctype, method)? {
         if hooks::is_frappe_handler(&handler) {
@@ -844,7 +845,7 @@ fn kernel<'py>(
             // frappe:frappe/model/document.py:1813-1822.
             if meta.meta.track_seen && !meta.meta.issingle && !doc.is_new()? {
                 let seen = py
-                    .import("json")?
+                    .module("json")?
                     .call_method1("dumps", (PyList::new(py, [ctx.user()?])?,))?;
                 ctx.frappe.getattr("db")?.call_method(
                     "set_value",
@@ -1091,7 +1092,7 @@ fn kernel<'py>(
         }
         "_submit" | "_cancel" => {
             let ds = if name == "_submit" { 1 } else { 2 };
-            let cls = py.import("frappe.model.docstatus")?.getattr("DocStatus")?;
+            let cls = py.module("frappe.model.docstatus")?.getattr("DocStatus")?;
             doc.set("docstatus", cls.call1((ds,))?)?;
             doc.call0("save")
         }
@@ -1226,7 +1227,7 @@ fn init_valid_columns(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
     if d.get_item("docstatus")?.is_none_or(|v| v.is_none()) {
         let cls = ctx
             .py
-            .import("frappe.model.docstatus")?
+            .module("frappe.model.docstatus")?
             .getattr("DocStatus")?;
         d.set_item("docstatus", cls.call1((0,))?)?;
     }
@@ -1256,7 +1257,7 @@ fn get_valid_dict<'py>(
     let fields = doc.dict()?;
     let meta = doc_meta(ctx, doc)?;
     let masked = doc.flag_value("masked_fieldnames")?;
-    let datetime = py.import("datetime")?;
+    let datetime = py.module("datetime")?;
     let dt_types = PyTuple::new(
         py,
         [
@@ -1305,7 +1306,7 @@ fn get_valid_dict<'py>(
                     &[("separators", PyTuple::new(py, [",", ":"])?.into_any())],
                 )?;
                 value = py
-                    .import("json")?
+                    .module("json")?
                     .getattr("dumps")?
                     .call((&value,), Some(&kw))?;
             } else if FLOAT_LIKE.contains(&ft) && !value.is_instance_of::<PyFloat>() {
@@ -1485,11 +1486,11 @@ pub(crate) fn new_doc_template<'py>(
         templates.set_item(doctype, template)?;
     }
     let doc = py
-        .import("copy")?
+        .module("copy")?
         .getattr("deepcopy")?
         .call1((templates.get_item(doctype)?,))?;
     let meta = ctx.meta(doctype)?;
-    let utils = py.import("frappe.utils")?;
+    let utils = py.module("frappe.utils")?;
     for df in &meta.meta.fields {
         let Some(default) = &df.default else { continue };
         if default.starts_with(':') {
@@ -1583,7 +1584,7 @@ fn make_new_doc<'py>(ctx: &Ctx<'py>, doctype: &str) -> PyResult<Bound<'py, PyAny
         let value = match &df.default {
             Some(d) if d == "__user" => Some(pystr(py, &user)),
             Some(d) if d == "Today" => {
-                Some(py.import("frappe.utils")?.getattr("nowdate")?.call0()?)
+                Some(py.module("frappe.utils")?.getattr("nowdate")?.call0()?)
             }
             Some(d) if d.starts_with(':') => None,
             Some(d) => {
@@ -2120,7 +2121,7 @@ fn get_invalid_links<'py>(
                     ));
                 };
                 if source_type == "Text Editor" && value.is_truthy()? {
-                    let utils = py.import("frappe.utils")?;
+                    let utils = py.module("frappe.utils")?;
                     value = utils
                         .getattr("unescape_html")?
                         .call1((utils.getattr("strip_html")?.call1((&value,))?,))?;
@@ -2241,7 +2242,7 @@ fn validate_mandatory(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
 fn validate_data_fields(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
     let py = ctx.py;
     let meta = doc_meta(ctx, doc)?;
-    let utils = py.import("frappe.utils")?;
+    let utils = py.module("frappe.utils")?;
     for df in meta.meta.fields_of_type("Phone") {
         if doc.truthy(&df.fieldname)? {
             return Err(ctx.not_built("Phone field validation", &meta.meta.name));
@@ -2412,7 +2413,7 @@ fn sanitize_content(
         if has_html_tags(&value) {
             let linkify = df.map(|d| d.fieldtype == "Text Editor");
             let sanitized = py
-                .import("frappe.utils.html_utils")?
+                .module("frappe.utils.html_utils")?
                 .getattr("sanitize_html")?
                 .call(
                     (value.as_str(),),
@@ -2903,14 +2904,14 @@ fn update_global_search(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
         return Ok(());
     }
     let py = ctx.py;
-    let re = py.import("re")?;
+    let re = py.module("re")?;
     // `get_formatted_value(value, field)` (global_search.py:358-370).
     let formatted =
         |value: &Bound<'_, PyAny>, fieldtype: &str, label: &Bound<'_, PyAny>| -> PyResult<String> {
             let mut value = value.clone();
             if fieldtype == "Text" || fieldtype == "Text Editor" {
                 let decoded = ctx.frappe.getattr("safe_decode")?.call1((&value,))?;
-                let unescaped = py.import("html")?.call_method1("unescape", (decoded,))?;
+                let unescaped = py.module("html")?.call_method1("unescape", (decoded,))?;
                 let stripped = re
                     .call_method1(
                         "subn",
@@ -2989,7 +2990,7 @@ fn update_global_search(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
         value.set_item("published", 0)?;
         value.set_item("title", title)?;
         value.set_item("route", doc.get("route")?)?;
-        let dumped = py.import("json")?.call_method1("dumps", (value,))?;
+        let dumped = py.module("json")?.call_method1("dumps", (value,))?;
         // `sync_value_in_queue` (:444-451): the shared `global_search_queue` list (decision
         // 0005, batch 5b amendment).
         crate::cache::lpush(py, "global_search_queue", &dumped).map_err(|e| {
@@ -3029,7 +3030,7 @@ fn check_if_locked(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
     let signature = format!("{}:{}", doc.doctype()?, doc.name()?.str()?);
     let digest: String = ctx
         .py
-        .import("hashlib")?
+        .module("hashlib")?
         .getattr("sha224")?
         .call1((signature.into_bytes(),))?
         .call_method0("hexdigest")?
@@ -3060,14 +3061,14 @@ fn doc_has_value_changed(doc: &Bound<'_, PyAny>, fieldname: &Bound<'_, PyAny>) -
     }
     let old = before.call_method1("get", (fieldname,))?;
     let mut now = doc.call_method1("get", (fieldname,))?;
-    let datetime = py.import("datetime")?;
+    let datetime = py.module("datetime")?;
     for (class, cast) in [
         ("datetime", "get_datetime"),
         ("date", "getdate"),
         ("timedelta", "get_timedelta"),
     ] {
         if old.is_instance(&datetime.getattr(class)?)? {
-            now = py.import("frappe.utils")?.getattr(cast)?.call1((now,))?;
+            now = py.module("frappe.utils")?.getattr(cast)?.call1((now,))?;
             break;
         }
     }
@@ -3176,7 +3177,7 @@ fn set_amended_name(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
     {
         let (prefix, last) = frappe_core::model::amended_name_parts(&amended_from);
         am_id = py
-            .import("frappe.utils")?
+            .module("frappe.utils")?
             .call_method1("cint", (last,))?
             .extract::<i64>()?
             + 1;
@@ -3197,7 +3198,7 @@ fn validate_amended_from(ctx: &Ctx<'_>, doc: &Doc<'_>, doctype: &str) -> PyResul
         .call_method1("get_value", (doctype, &amended_from, "docstatus"))?;
     if !crate::links::py_eq(&status, &pyint(py, 2))? {
         let link = py
-            .import("frappe.utils")?
+            .module("frappe.utils")?
             .call_method1("get_link_to_form", (doctype, &amended_from))?;
         let message = crate::utils::tr(
             py,

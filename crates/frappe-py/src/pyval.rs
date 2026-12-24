@@ -1,5 +1,6 @@
 //! Conversions between Python values and the plain data the `frappe_core` kernels take.
 
+use crate::imports::Modules;
 use frappe_core::hooks::HookValue;
 use frappe_core::value::Val;
 use pyo3::exceptions::PyNotImplementedError;
@@ -104,7 +105,7 @@ pub fn json_to_py<'py>(py: Python<'py>, value: &Value) -> PyResult<Bound<'py, Py
 
 /// A `frappe._dict` from a JSON object.
 pub fn frappe_dict<'py>(py: Python<'py>, map: &Map<String, Value>) -> PyResult<Bound<'py, PyAny>> {
-    let dict = py.import("frappe")?.getattr("_dict")?.call0()?;
+    let dict = py.module("frappe")?.getattr("_dict")?.call0()?;
     for (k, v) in map {
         dict.set_item(k, json_to_py(py, v)?)?;
     }
@@ -181,7 +182,7 @@ pub fn hook_to_py<'py>(py: Python<'py>, value: &HookValue) -> PyResult<Bound<'py
             PyTuple::new(py, items)?.into_any()
         }
         HookValue::Dict(items) => {
-            let dict = py.import("frappe")?.getattr("_dict")?.call0()?;
+            let dict = py.module("frappe")?.getattr("_dict")?.call0()?;
             for (k, v) in items {
                 dict.set_item(hook_to_py(py, k)?, hook_to_py(py, v)?)?;
             }

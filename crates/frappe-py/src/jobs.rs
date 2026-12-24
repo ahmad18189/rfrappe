@@ -5,6 +5,7 @@
 //! job id, queue name, kwargs, timeouts and ttls, so either implementation's worker runs the
 //! other's payload (rq:rq/job.py:161,569-570).
 
+use crate::imports::Modules;
 use crate::queues::sibling;
 use crate::serve::{not_built, run_hook, CallbackManager};
 use crate::site::Ctx;
@@ -13,8 +14,7 @@ use pyo3::prelude::*;
 use pyo3::types::{IntoPyDict, PyCFunction, PyDict, PyTuple};
 
 fn frappe(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
-    crate::recursion::room()?;
-    py.import("frappe")
+    py.module("frappe")
 }
 
 fn conf<'py>(py: Python<'py>, key: &str) -> PyResult<Bound<'py, PyAny>> {
@@ -78,7 +78,7 @@ fn enqueue<'py>(
     let site: String = f.getattr("local")?.getattr("site")?.extract()?;
     let job_id = sibling(py, "create_job_id")?.call1((job_id,))?;
     let warn = py
-        .import("frappe.deprecation_dumpster")?
+        .module("frappe.deprecation_dumpster")?
         .getattr("deprecation_warning")?;
     if job_name.as_ref().is_some_and(|n| !n.is_empty()) {
         warn.call1((
@@ -101,14 +101,14 @@ fn enqueue<'py>(
         Err(e)
             if e.is_instance(
                 py,
-                &py.import("redis.exceptions")?.getattr("ConnectionError")?,
+                &py.module("redis.exceptions")?.getattr("ConnectionError")?,
             ) && Ctx::new(py)?.flag_on("in_migrate")? =>
         {
             let line = format!(
                 "Redis queue is unreachable: Executing {} synchronously",
                 method.str()?
             );
-            py.import("builtins")?.call_method1("print", (line,))?;
+            py.module("builtins")?.call_method1("print", (line,))?;
             return f.getattr("call")?.call((method,), Some(&kwargs));
         }
         other => other?,
@@ -156,11 +156,11 @@ fn enqueue<'py>(
     }
     args.set_item("is_async", is_async)?;
     args.set_item("kwargs", &kwargs)?;
-    let callback = py.import("rq")?.getattr("Callback")?;
+    let callback = py.module("rq")?.getattr("Callback")?;
     let on_failure = match on_failure {
         Some(f) => f,
         None => py
-            .import("frappe.utils.background_jobs")?
+            .module("frappe.utils.background_jobs")?
             .getattr("truncate_failed_registry")?,
     };
     // QUEUE_STARVATION_THRESHOLD (background_jobs.py:50).
@@ -394,6 +394,9 @@ fn run_job<'py>(
             });
             crate::current_db(py)?.get().commit(py, true).map(|()| v)
         }
+        // Both of stock's handlers are for Exception (:342-385): SystemExit and KeyboardInterrupt pass, with
+        // no rollback, Error Log or commit.
+        Err(e) if !e.is_instance_of::<pyo3::exceptions::PyException>(py) => Err(e),
         Err(e) => {
             let db = crate::current_db(py)?;
             let (caught, retried) = lost_race(py, &e)?;
@@ -404,7 +407,7 @@ fn run_job<'py>(
                 if is_async {
                     f.getattr("destroy")?.call0()?;
                 }
-                py.import("time")?.call_method1("sleep", (sleep,))?;
+                py.module("time")?.call_method1("sleep", (sleep,))?;
                 let again = execute_job(
                     py,
                     site,
@@ -466,7 +469,7 @@ fn run_job<'py>(
 /// `get_traceback()` without context (frappe:frappe/utils/__init__.py:393-413, developer_mode 0).
 pub(crate) fn traceback_text(py: Python<'_>, err: &PyErr) -> PyResult<String> {
     let lines = py
-        .import("traceback")?
+        .module("traceback")?
         .call_method1("format_exception", (err.value(py),))?;
     let text: String = pyo3::types::PyString::new(py, "")
         .call_method1("join", (lines,))?
@@ -476,48 +479,73 @@ pub(crate) fn traceback_text(py: Python<'_>, err: &PyErr) -> PyResult<String> {
 
 /// `frappe.log_error(title=...)` for an exception being handled (frappe:frappe/utils/error.py:39-100).
 pub(crate) fn log_error_for(py: Python<'_>, title: &str, err: &PyErr) -> PyResult<()> {
-    let traceback = traceback_text(py, err)?;
-    insert_error_log(py, Some(title), &traceback, err)
+    let none = py.None().into_bound(py);
+    let title = pyo3::types::PyString::new(py, title).into_any();
+    write_error_log(py, title, &none, &none, &none, Some(err)).map(drop)
 }
 
-fn insert_error_log(
-    py: Python<'_>,
-    title: Option<&str>,
-    traceback: &str,
-    err: &PyErr,
-) -> PyResult<()> {
+/// `log_error` (frappe:frappe/utils/error.py:39-100). `err` is the exception being handled, if one is.
+fn write_error_log<'py>(
+    py: Python<'py>,
+    mut title: Bound<'py, PyAny>,
+    message: &Bound<'py, PyAny>,
+    reference_doctype: &Bound<'py, PyAny>,
+    reference_name: &Bound<'py, PyAny>,
+    err: Option<&PyErr>,
+) -> PyResult<Bound<'py, PyAny>> {
     let f = frappe(py)?;
-    let title = match title {
-        Some(t) => t.to_string(),
-        None => traceback
-            .lines()
-            .last()
-            .map(|l| l.chars().take(140).collect())
-            .unwrap_or_else(|| "Error".into()),
-    };
-    if crate::current_db_opt(py)?.is_none() {
-        println!("Failed to log error in db: {title}");
-        return Ok(());
+    // The caller may have swapped the two: a title of several lines is the traceback (:50-60).
+    let mut traceback = None;
+    if message.is_truthy()? {
+        if title.contains("\n")? {
+            traceback = Some(std::mem::replace(&mut title, message.clone()));
+        } else {
+            traceback = Some(message.clone());
+        }
     }
-    if Ctx::new(py)?.flag_on("read_only")? {
-        return Err(not_built("deferred Error Log inserts (read-only)"));
+    let traceback = match (traceback, err) {
+        (Some(text), _) if text.is_truthy()? => text,
+        (_, Some(err)) => traceback_text(py, err)?.into_pyobject(py)?.into_any(),
+        (_, None) => pyo3::types::PyString::new(py, "").into_any(),
+    };
+    let traceback = f.getattr("as_unicode")?.call1((traceback,))?;
+    if !title.is_truthy()? {
+        title = if traceback.is_truthy()? {
+            traceback
+                .call_method0("splitlines")?
+                .get_item(-1)?
+                .get_item(pyo3::types::PySlice::new(py, 0, 140, 1))?
+        } else {
+            pyo3::types::PyString::new(py, "Error").into_any()
+        };
+    }
+    if crate::current_db_opt(py)?.is_none() {
+        println!("Failed to log error in db: {}", title.str()?);
+        return Ok(py.None().into_bound(py));
     }
     let doc = PyDict::new(py);
     doc.set_item("doctype", "Error Log")?;
     doc.set_item("error", traceback)?;
-    doc.set_item("method", &title)?;
-    doc.set_item("reference_doctype", py.None())?;
-    doc.set_item("reference_name", py.None())?;
+    doc.set_item("method", title)?;
+    doc.set_item("reference_doctype", reference_doctype)?;
+    doc.set_item("reference_name", reference_name)?;
+    // `get_trace_id()` is the request monitor's, which is not built.
     doc.set_item("trace_id", py.None())?;
     doc.set_item("metadata", error_metadata(py)?)?;
-    doc.set_item("fingerprint", fingerprint(py, err)?)?;
+    doc.set_item(
+        "fingerprint",
+        err.map(|e| fingerprint(py, e)).transpose()?.flatten(),
+    )?;
     let log = f.getattr("get_doc")?.call1((doc,))?;
+    if Ctx::new(py)?.flag_on("read_only")? {
+        return Err(not_built("deferred Error Log inserts (read-only)"));
+    }
     log.call_method(
         "insert",
         (),
         Some(&[("ignore_permissions", true)].into_py_dict(py)?),
     )?;
-    Ok(())
+    Ok(log)
 }
 
 /// `get_error_metadata` (frappe:frappe/utils/error.py:130-160).
@@ -525,7 +553,7 @@ fn error_metadata<'py>(py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
     let meta = PyDict::new(py);
     let f = frappe(py)?;
     let gathered = (|| -> PyResult<()> {
-        let job = py.import("rq")?.call_method0("get_current_job")?;
+        let job = py.module("rq")?.call_method0("get_current_job")?;
         if !job.is_none() {
             meta.set_item("type", "background_job")?;
             meta.set_item("job_id", job.getattr("id")?)?;
@@ -587,7 +615,7 @@ fn sanitized<'py>(py: Python<'py>, value: &Bound<'py, PyAny>) -> PyResult<Bound<
     if !value.is_instance_of::<PyDict>() {
         return Ok(value.clone());
     }
-    let copy = py.import("copy")?.call_method1("deepcopy", (value,))?;
+    let copy = py.module("copy")?.call_method1("deepcopy", (value,))?;
     let keys: Vec<Bound<'py, PyAny>> = copy
         .call_method0("keys")?
         .try_iter()?
@@ -609,7 +637,7 @@ fn fingerprint(py: Python<'_>, err: &PyErr) -> PyResult<Option<String>> {
     let bench = format!("{}/", bench_path(py)?);
     let mut parts = vec![err.get_type(py).name()?.to_string()];
     let walk = py
-        .import("traceback")?
+        .module("traceback")?
         .call_method1("walk_tb", (err.value(py).getattr("__traceback__")?,))?;
     for item in walk.try_iter()? {
         let (frame, lineno): (Bound<'_, PyAny>, i64) = item?.extract()?;
@@ -618,7 +646,7 @@ fn fingerprint(py: Python<'_>, err: &PyErr) -> PyResult<Option<String>> {
         let name: String = code.getattr("co_name")?.extract()?;
         parts.push(format!("{}:{lineno}:{name}", file.replace(&bench, "")));
     }
-    let hashlib = py.import("hashlib")?;
+    let hashlib = py.module("hashlib")?;
     let kw = [("usedforsecurity", false)].into_py_dict(py)?;
     let h = hashlib
         .getattr("sha1")?
@@ -626,44 +654,31 @@ fn fingerprint(py: Python<'_>, err: &PyErr) -> PyResult<Option<String>> {
     Ok(Some(h.call_method0("hexdigest")?.extract()?))
 }
 
-/// `frappe.log_error` called by app code (error.py:39-100), inside an `except` block.
+/// `frappe.log_error` (error.py:39-100). The title and the message may be anything; `validate` of the
+/// Error Log makes text of them.
 #[pyfunction]
-#[pyo3(signature = (title=None, message=None, reference_doctype=None, reference_name=None, *, defer_insert=false))]
-fn log_error(
-    py: Python<'_>,
-    title: Option<String>,
-    message: Option<String>,
-    reference_doctype: Option<String>,
-    reference_name: Option<String>,
-    defer_insert: bool,
-) -> PyResult<()> {
-    if defer_insert {
+#[pyo3(signature = (title, message, reference_doctype, reference_name, *, defer_insert))]
+fn log_error<'py>(
+    py: Python<'py>,
+    title: Bound<'py, PyAny>,
+    message: Bound<'py, PyAny>,
+    reference_doctype: Bound<'py, PyAny>,
+    reference_name: Bound<'py, PyAny>,
+    defer_insert: Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    if defer_insert.is_truthy()? {
         return Err(not_built("frappe.log_error(defer_insert=True)"));
     }
-    if reference_doctype.is_some() || reference_name.is_some() {
-        return Err(not_built("frappe.log_error with a reference document"));
-    }
-    let exc = py.import("sys")?.call_method0("exception")?;
-    let err = if exc.is_none() {
-        None
-    } else {
-        Some(PyErr::from_value(exc))
-    };
-    let (title, traceback) = match (title, message) {
-        (Some(t), Some(m)) if t.contains('\n') => (Some(m), t),
-        (t, Some(m)) => (t, m),
-        (t, None) => (
-            t,
-            match &err {
-                Some(e) => traceback_text(py, e)?,
-                None => String::new(),
-            },
-        ),
-    };
-    match &err {
-        Some(e) => insert_error_log(py, title.as_deref(), &traceback, e),
-        None => Err(not_built("frappe.log_error outside an exception handler")),
-    }
+    let exc = py.module("sys")?.call_method0("exception")?;
+    let err = (!exc.is_none()).then(|| PyErr::from_value(exc));
+    write_error_log(
+        py,
+        title,
+        &message,
+        &reference_doctype,
+        &reference_name,
+        err.as_ref(),
+    )
 }
 
 /// `start_worker` (background_jobs.py:409-450): a plain `rq.Worker` that forks a work-horse
@@ -695,12 +710,12 @@ fn start_worker(py: Python<'_>, queue: Option<String>, quiet: bool, burst: bool)
             .call1((nice,))?
             .extract()?
     };
-    py.import("os")?.call_method1("nice", (inc,))?;
+    py.module("os")?.call_method1("nice", (inc,))?;
     // json_logging (frappe:frappe/utils/logger.py:16).
     if std::env::var("FRAPPE_LOG_FORMAT").is_ok_and(|v| v == "json") {
         return Err(not_built("JSON logging of RQ"));
     }
-    let rq = py.import("rq")?;
+    let rq = py.module("rq")?;
     let worker = rq
         .getattr("Worker")?
         .call((names,), Some(&[("connection", conn)].into_py_dict(py)?))?;
@@ -711,7 +726,7 @@ fn start_worker(py: Python<'_>, queue: Option<String>, quiet: bool, burst: bool)
     kw.set_item("log_format", "%(asctime)s,%(msecs)03d %(message)s")?;
     kw.set_item(
         "dequeue_strategy",
-        py.import("rq.worker")?
+        py.module("rq.worker")?
             .getattr("DequeueStrategy")?
             .getattr("DEFAULT")?,
     )?;
@@ -753,7 +768,7 @@ fn truncate_failed_registry(
     } else {
         1000
     } - 1;
-    let job_class = py.import("rq.job")?.getattr("Job")?;
+    let job_class = py.module("rq.job")?.getattr("Job")?;
     let queues = sibling(py, "get_queues")?
         .call((), Some(&[("connection", &connection)].into_py_dict(py)?))?;
     for q in queues.try_iter()? {
@@ -762,7 +777,7 @@ fn truncate_failed_registry(
         let ids = registry.call_method0("get_job_ids")?;
         let over = ids.get_item(pyo3::types::PySlice::new(py, limit as isize, isize::MAX, 1))?;
         let batches = py
-            .import("frappe.utils")?
+            .module("frappe.utils")?
             .getattr("create_batch")?
             .call1((over, 100))?;
         for ids in batches.try_iter()? {

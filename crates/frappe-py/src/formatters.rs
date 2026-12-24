@@ -4,6 +4,7 @@
 //! on the Python module.
 
 use crate::desk_assign::{db, mattr, none, o};
+use crate::imports::Modules;
 use crate::model::{get_field_currency, get_field_precision};
 use crate::utils::{cstr_obj, frappe, kw, pystr, s, tr, R};
 use pyo3::exceptions::PyStopIteration;
@@ -280,7 +281,7 @@ fn data_format_timedelta<'py>(py: Python<'py>, value: Bound<'py, PyAny>) -> R<'p
     let hours_rest = total.divmod(3600)?;
     let minutes_seconds = hours_rest.get_item(1)?.divmod(60)?;
     let seconds = minutes_seconds.get_item(1)?;
-    let builtins = py.import("builtins")?;
+    let builtins = py.module("builtins")?;
     let int = builtins.getattr("int")?;
     let rounded = builtins.getattr("round")?.call1((&seconds, 6))?;
     let whole = int.call1((&seconds,))?;
@@ -340,6 +341,25 @@ fn locale_setting<'py>(py: Python<'py>, key: &str, language: Bound<'py, PyAny>) 
     Ok(value)
 }
 
+/// The date, time and number formats of the user's language, as `locale_setting` gives each
+/// (frappe:frappe/locale.py:5-30). A namespace for scripts needs the three together; asked one by one,
+/// each would read the site's defaults from Redis again, because RFrappe keeps no local copy (decision
+/// 0005).
+#[pyfunction]
+fn locale_formats<'py>(py: Python<'py>) -> PyResult<[Bound<'py, PyAny>; 3]> {
+    let [date, time, number] = crate::utils::locale_values(
+        py,
+        [
+            ("date_format", "yyyy-mm-dd"),
+            ("time_format", "HH:mm:ss"),
+            ("number_format", "#,###.##"),
+        ],
+    )?;
+    let number =
+        mattr(py, "frappe.locale", "NumberFormat")?.call_method1("from_string", (number,))?;
+    Ok([date, time, number])
+}
+
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(formatters_format_value, m)?)?;
     m.add_function(wrap_pyfunction!(data_encode, m)?)?;
@@ -347,5 +367,6 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(data_format_timedelta, m)?)?;
     m.add_function(wrap_pyfunction!(locale_get_locale_value, m)?)?;
     m.add_function(wrap_pyfunction!(locale_setting, m)?)?;
+    m.add_function(wrap_pyfunction!(locale_formats, m)?)?;
     Ok(())
 }

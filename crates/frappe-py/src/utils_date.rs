@@ -4,6 +4,7 @@
 //! with `strftime`, and dateutil, babel and `zoneinfo` are called where stock calls them.
 //! "Now" is read through `datetime.datetime.now` at each call, as stock reads it.
 
+use crate::imports::Modules;
 use crate::utils::{
     attr, builtin, cint_impl, cstr_obj, flt_impl, frappe, kw, local, locale_value, pystr, s,
     sbool_impl, system_setting, throw, tr, tr_s, truthy_or, R,
@@ -21,7 +22,7 @@ const TIME_FORMAT: &str = "%H:%M:%S.%f";
 const DATETIME_FORMAT: &str = "%Y-%m-%d %H:%M:%S.%f";
 
 fn dtm(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
-    py.import("datetime")
+    py.module("datetime")
 }
 
 fn none(py: Python<'_>) -> Bound<'_, PyAny> {
@@ -44,6 +45,13 @@ fn ymd(o: &Bound<'_, PyAny>) -> PyResult<Ymd> {
     ))
 }
 
+/// `ymd` of what `getdate` answered, which is None for "0001-01-01": Python's error then names the
+/// attribute stock asks for first.
+fn ymd_from(date: &Bound<'_, PyAny>, first: &str) -> PyResult<Ymd> {
+    date.getattr(first)?;
+    ymd(date)
+}
+
 /// `datetime.date(y, m, d)`; out of range, Python's own constructor raises its error.
 fn make_date(py: Python<'_>, (y, m, d): Ymd) -> R<'_> {
     if !(cal::MINYEAR..=cal::MAXYEAR).contains(&y) {
@@ -59,8 +67,8 @@ fn shift_days(py: Python<'_>, d: Ymd, days: i64) -> R<'_> {
     }
 }
 
-fn strftime<'py>(o: &Bound<'py, PyAny>, fmt: &str) -> R<'py> {
-    o.call_method1("strftime", (fmt,))
+pub(crate) fn strftime<'py>(o: &Bound<'py, PyAny>, fmt: &str) -> R<'py> {
+    crate::imports::in_frame(&o.getattr("strftime")?, &[s(o.py(), fmt)])
 }
 
 fn as_str_or<'py>(d: Bound<'py, PyAny>, as_str: bool) -> R<'py> {
@@ -144,7 +152,7 @@ fn convert_utc_to_system_timezone<'py>(
     utc_timestamp: Bound<'py, PyAny>,
 ) -> R<'py> {
     let tz = system_timezone(py)?;
-    let zoneinfo = py.import("zoneinfo")?;
+    let zoneinfo = py.module("zoneinfo")?;
     let mut ts = utc_timestamp;
     if ts.getattr("tzinfo")?.is_none() {
         let utc = zoneinfo.getattr("ZoneInfo")?.call1(("UTC",))?;
@@ -369,6 +377,7 @@ fn wants_timedelta(py: Python<'_>, e: &PyErr) -> PyResult<bool> {
 }
 
 /// `get_timedelta` (frappe:frappe/utils/data.py:188-218).
+#[pyfunction]
 fn get_timedelta<'py>(py: Python<'py>, time: &Bound<'py, PyAny>) -> R<'py> {
     if time.is_instance_of::<PyDelta>() {
         return Ok(time.clone());
@@ -684,6 +693,7 @@ fn first_day_impl<'py>(
     d_months: &Bound<'py, PyAny>,
 ) -> R<'py> {
     let date = getdate_impl(py, Some(dt), false)?;
+    let from = ymd_from(&date, "month")?;
     let ints = (
         d_years.is_instance_of::<PyInt>(),
         d_months.is_instance_of::<PyInt>(),
@@ -694,7 +704,7 @@ fn first_day_impl<'py>(
         d_years.extract::<i64>(),
         d_months.extract::<i64>(),
     ) {
-        if let Some((y, m)) = cal::first_day(ymd(&date)?, dy, dm) {
+        if let Some((y, m)) = cal::first_day(from, dy, dm) {
             return make_date(py, (y, m, 1));
         }
     }
@@ -752,7 +762,7 @@ fn get_quarter_start<'py>(
 ) -> R<'py> {
     let date = getdate_impl(py, dt.as_ref(), false)?;
     as_str_or(
-        make_date(py, cal::quarter_start(ymd(&date)?))?,
+        make_date(py, cal::quarter_start(ymd_from(&date, "month")?))?,
         truthy_or(&as_str, false)?,
     )
 }
@@ -834,7 +844,7 @@ fn start_of_week_index(py: Python<'_>) -> PyResult<i64> {
 
 /// `get_first_day_of_week` (frappe:frappe/utils/data.py:518-525).
 fn first_day_of_week_impl<'py>(py: Python<'py>, dt: &Bound<'py, PyAny>) -> R<'py> {
-    let d = ymd(&getdate_impl(py, Some(dt), false)?)?;
+    let d = ymd_from(&getdate_impl(py, Some(dt), false)?, "weekday")?;
     let offset = cal::week_start_offset_days(d, start_of_week_index(py)?);
     shift_days(py, d, -offset)
 }
@@ -1139,7 +1149,7 @@ fn guess_date_format<'py>(
     let strptime = dtm(py)?.getattr("datetime")?.getattr("strptime")?;
     let first = |text: &Bound<'py, PyAny>, formats: &[&str]| -> PyResult<Option<String>> {
         for f in formats {
-            match strptime.call1((text, *f)) {
+            match crate::imports::in_frame(&strptime, &[text.clone(), s(py, f)]) {
                 Ok(_) => return Ok(Some(f.to_string())),
                 Err(e) if e.is_instance_of::<PyValueError>(py) => continue,
                 Err(e) => return Err(e),
@@ -1184,10 +1194,8 @@ fn user_to_str<'py>(
     let Some((_, pattern)) = cal::USER_DATE_FORMATS.iter().find(|(k, _)| *k == fmt) else {
         return Err(PyKeyError::new_err(fmt));
     };
-    match dtm(py)?
-        .getattr("datetime")?
-        .call_method1("strptime", (date, *pattern))
-    {
+    let strptime = dtm(py)?.getattr("datetime")?.getattr("strptime")?;
+    match crate::imports::in_frame(&strptime, &[date.clone(), s(py, pattern)]) {
         Ok(d) => strftime(&d, "%Y-%m-%d"),
         Err(e) if e.is_instance_of::<PyValueError>(py) => Err(PyValueError::new_err(format!(
             "Date {} must be in format {fmt}",
@@ -1353,7 +1361,7 @@ fn cast_fieldtype<'py>(
 ) -> R<'py> {
     if show_warning.is_truthy()? {
         let message = "Function `frappe.utils.data.cast_fieldtype` has been deprecated in favour of `frappe.utils.data.cast`. Use the newer util for safer type casting.";
-        py.import("click")?
+        py.module("click")?
             .getattr("secho")?
             .call((message,), Some(&kw(py, &[("fg", s(py, "yellow"))])?))?;
     }
@@ -1388,6 +1396,7 @@ pub(crate) fn register_dates(m: &Bound<'_, PyModule>) -> PyResult<()> {
         get_datetime,
         to_timedelta,
         get_time,
+        get_timedelta,
         get_datetime_str,
         get_date_str,
         add_to_date,

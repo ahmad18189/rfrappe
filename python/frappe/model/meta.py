@@ -9,9 +9,12 @@ from functools import cached_property
 
 import frappe
 from frappe import _core
+from frappe.model.docstatus import DocStatus
 from frappe.modules import load_doctype_module  # noqa: F401
 
 TABLE_FIELDTYPES = ("Table", "Table MultiSelect")
+# frappe:frappe/model/document.py:81-89: the tables of a DocType, in stock's order
+TABLES = ("fields", "permissions", "actions", "links", "states")
 DEFAULT_FIELD_LABELS = {
 	"name": "ID",
 	"creation": "Created On",
@@ -24,6 +27,42 @@ DEFAULT_FIELD_LABELS = {
 	"_liked_by": "Liked By",
 	"_assign": "Assigned To",
 }
+
+
+class MetaRow(frappe._dict):
+	"""A row of one of Meta's tables: a DocField, DocPerm, DocType Link, Action or State. Stock's rows are
+	documents, RFrappe's are dicts. The class tells the guards of a script, an expression and a template
+	which dicts these are, so that they refuse there what a document does not have
+	(`safe_is_dict_only` in crates/frappe-py/src/safe_exec.rs)."""
+
+	__slots__ = ()
+
+	def get(self, key, filters=None, limit=None, default=None):
+		"""frappe:frappe/model/document.py:2428-2444; a row has no rows of its own."""
+		return _get(super().get, (), key, filters, limit, default)
+
+	def update(self, d):
+		"""frappe:frappe/model/document.py:2381-2408."""
+		from frappe.model.document import RESERVED_KEYWORDS
+
+		return super().update({key: value for key, value in d.items() if key not in RESERVED_KEYWORDS})
+
+
+def _get(read, rows, key, filters, limit, default):
+	"""`Document.get` of stock (frappe:frappe/model/document.py:2428-2444) for Meta and its rows: `read` looks a key up,
+	`rows` are the rows of every table."""
+	if isinstance(key, dict):
+		filters = key
+	elif filters and isinstance(filters, dict):
+		rows = read(key, [])
+	else:
+		value = read(key, filters or default)
+		if limit and isinstance(value, list | tuple) and len(value) > limit:
+			value = value[:limit]
+		return value
+	from frappe.model.document import _filter
+
+	return _filter(rows, filters, limit=limit)
 
 
 class Meta:
@@ -40,12 +79,24 @@ class Meta:
 	def __getattr__(self, name):
 		raise AttributeError(f"Meta of {self.__dict__.get('name')!r} has no attribute {name!r}")
 
-	def get(self, key, filters=None, limit=None, default=None):
-		if filters is None:
-			return self.__dict__.get(key, default)
-		from frappe.model.document import _filter
+	@property
+	def docstatus(self):
+		"""frappe:frappe/model/document.py:2744-2752, which Meta inherits in stock."""
+		return DocStatus(self.__dict__.get("docstatus") or 0)
 
-		return _filter(self.__dict__.get(key, []), filters, limit=limit)
+	def __str__(self):
+		"""frappe:frappe/model/document.py:2335-2344, which Meta inherits in stock."""
+		return f"{self.doctype} ({self.name or 'unsaved'})"
+
+	def __repr__(self):
+		return f"<{self.__class__.__name__}: doctype={self.doctype} {self.name or 'unsaved'}>"
+
+	def get(self, key, filters=None, limit=None, default=None):
+		"""frappe:frappe/model/document.py:2428-2444, which Meta inherits in stock."""
+		rows = ()
+		if isinstance(key, dict):
+			rows = [row for table in TABLES for row in self.__dict__.get(table) or ()]
+		return _get(self.__dict__.get, rows, key, filters, limit, default)
 
 	@cached_property
 	def _fields(self):
@@ -190,9 +241,6 @@ class Meta:
 
 		return get_workflow_name(self.name)
 
-	def is_submittable_doctype(self):
-		return bool(self.__dict__.get("is_submittable"))
-
 
 # frappe:frappe/model/meta.py:1066: what `as_dict` leaves out, with the two lists Rust gives.
 CACHE_PROPERTIES = frozenset(
@@ -222,6 +270,11 @@ def get_meta(doctype, cached=True):
 	if not isinstance(doctype, str):
 		return Meta(_core.meta_doctype_of(doctype), cached=False)
 	return Meta(doctype, cached)
+
+
+def get_default_df(fieldname):
+	"""frappe:frappe/model/meta.py:970-981."""
+	return _core.model_get_default_df(fieldname)
 
 
 def get_field_precision(df, doc=None, currency=None):

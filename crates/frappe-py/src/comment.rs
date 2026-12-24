@@ -6,6 +6,7 @@
 //! methods is one call into these kernels. Mentions (`notify_mentions` with a `.mention` element
 //! in the content) are not built and fail visibly.
 
+use crate::imports::Modules;
 use crate::links::{db, py_eq, R};
 use crate::utils::{frappe, kw, local, s};
 use pyo3::prelude::*;
@@ -59,7 +60,7 @@ fn comment_validate(py: Python<'_>, doc: Bound<'_, PyAny>) -> PyResult<()> {
             local(py)?.getattr("session")?.getattr("user")?,
         )?;
     }
-    let sanitized = py.import("frappe.utils")?.getattr("sanitize_html")?.call(
+    let sanitized = py.module("frappe.utils")?.getattr("sanitize_html")?.call(
         (doc.getattr("content")?,),
         Some(&kw(
             py,
@@ -85,7 +86,7 @@ fn notify_mentions(doc: &Bound<'_, PyAny>, previous: Option<&Bound<'_, PyAny>>) 
     if let Some(previous) = previous {
         kwargs.set_item("previous_content", previous.getattr("content")?)?;
     }
-    py.import("frappe.core.doctype.comment.comment")?
+    py.module("frappe.core.doctype.comment.comment")?
         .getattr("notify_mentions")?
         .call(
             (
@@ -243,7 +244,7 @@ fn get_comments_from_parent<'py>(py: Python<'py>, doc: &Bound<'py, PyAny>) -> R<
             }
         }
     };
-    match py.import("json")?.call_method1("loads", (raw,)) {
+    match py.module("json")?.call_method1("loads", (raw,)) {
         Ok(v) => Ok(v),
         Err(e) if e.is_instance_of::<pyo3::exceptions::PyValueError>(py) => {
             Ok(PyList::empty(py).into_any())
@@ -280,7 +281,7 @@ fn update_comments_in_parent(
             kept.append(d)?;
         }
     }
-    let dumped = py.import("json")?.call_method1("dumps", (kept,))?;
+    let dumped = py.module("json")?.call_method1("dumps", (kept,))?;
     let set = db(py)?.call_method(
         "set_value",
         (reference_doctype, reference_name, "_comments", dumped),
@@ -307,7 +308,7 @@ fn update_comments_in_parent(
             .is_truthy()?
         {
             return Err(PyErr::from_value(
-                py.import("frappe.exceptions")?
+                py.module("frappe.exceptions")?
                     .getattr("DataTooLongException")?
                     .call0()?,
             ));

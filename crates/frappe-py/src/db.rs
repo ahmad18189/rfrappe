@@ -11,6 +11,7 @@
 //! Python's `re` and `str` methods are used where stock uses them, so case folding and
 //! whitespace follow Python's rules, not Rust's.
 
+use crate::imports::Modules;
 use crate::qb::RunQuery;
 use crate::{frappe_exception, Database};
 use frappe_core::txn;
@@ -33,8 +34,7 @@ pub(crate) fn not_built(what: &str) -> PyErr {
 }
 
 pub(crate) fn frappe(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
-    crate::recursion::room()?;
-    py.import("frappe")
+    py.module("frappe")
 }
 
 fn local(py: Python<'_>) -> R<'_> {
@@ -55,14 +55,14 @@ fn flag<'py>(py: Python<'py>, key: &str) -> PyResult<bool> {
 /// `frappe.log(msg)` (frappe:frappe/__init__.py:373-378): stderr, and `frappe.local.debug_log`.
 #[pyfunction]
 pub(crate) fn frappe_log(py: Python<'_>, msg: Bound<'_, PyAny>) -> PyResult<()> {
-    let sys = py.import("sys")?;
+    let sys = py.module("sys")?;
     let kwargs = PyDict::new(py);
     kwargs.set_item("file", sys.getattr("stderr")?)?;
-    py.import("builtins")?
+    py.module("builtins")?
         .getattr("print")?
         .call((&msg,), Some(&kwargs))?;
     let text = py
-        .import("frappe.utils.data")?
+        .module("frappe.utils.data")?
         .getattr("as_unicode")?
         .call1((&msg,))?;
     if let Some(log) = local(py)?.getattr_opt("debug_log")? {
@@ -172,7 +172,7 @@ impl<'py> Opts<'py> {
 pub(crate) fn empty_query_values(py: Python<'_>) -> R<'_> {
     static EMPTY: pyo3::sync::PyOnceLock<Py<PyAny>> = pyo3::sync::PyOnceLock::new();
     let v = EMPTY.get_or_try_init(py, || -> PyResult<Py<PyAny>> {
-        Ok(py.import("builtins")?.getattr("object")?.call0()?.unbind())
+        Ok(py.module("builtins")?.getattr("object")?.call0()?.unbind())
     })?;
     Ok(v.bind(py).clone())
 }
@@ -194,7 +194,7 @@ fn re_sub<'py>(
     s: &Bound<'py, PyAny>,
     ignorecase: bool,
 ) -> R<'py> {
-    let re = py.import("re")?;
+    let re = py.module("re")?;
     let kwargs = PyDict::new(py);
     if ignorecase {
         kwargs.set_item("flags", re.getattr("IGNORECASE")?)?;
@@ -247,7 +247,7 @@ fn code_is(py: Python<'_>, err: &PyErr, codes: &[i64]) -> bool {
 /// Credentials masked before a statement is logged (frappe:frappe/database/utils.py:31-44,
 /// 96-100), with stock's patterns through Python's `re`.
 fn redact_credentials<'py>(py: Python<'py>, query: &Bound<'py, PyAny>) -> R<'py> {
-    let re = py.import("re")?;
+    let re = py.module("re")?;
     let ic = re.getattr("IGNORECASE")?;
     let statement = re.getattr("compile")?.call1((
         r"\s*(?:(?:CREATE|ALTER)\s+(?:USER|ROLE)|SET\s+PASSWORD|GRANT)\b",
@@ -272,7 +272,7 @@ fn log_touched_tables(py: Python<'_>, query: &Bound<'_, PyAny>, query_type: &str
     if !QUERY_TYPES_FOR_LOG_TOUCHED_TABLES.contains(&query_type) {
         return Ok(());
     }
-    let re = py.import("re")?;
+    let re = py.module("re")?;
     let tables = PyList::empty(py);
     for pattern in [
         r#"([`"]?)(tab([A-Z]\w+))\1"#,
@@ -285,7 +285,7 @@ fn log_touched_tables(py: Python<'_>, query: &Bound<'_, PyAny>, query_type: &str
     let flags = local(py)?.getattr("flags")?;
     let mut touched = flags.getattr("touched_tables")?;
     if touched.is_none() {
-        touched = py.import("builtins")?.getattr("set")?.call0()?;
+        touched = py.module("builtins")?.getattr("set")?.call0()?;
         flags.setattr("touched_tables", &touched)?;
     }
     touched.call_method1("update", (tables,))?;
@@ -322,7 +322,7 @@ fn log_query<'py>(
     };
     if conf.call_method1("get", ("allow_tests",))?.is_truthy()? && print_sql_flag(py)? {
         let q = text(&mut redacted)?;
-        py.import("builtins")?.getattr("print")?.call1((q,))?;
+        py.module("builtins")?.getattr("print")?.call1((q,))?;
     }
     if debug {
         let q = text(&mut redacted)?;
@@ -352,7 +352,7 @@ fn log_query<'py>(
 /// bytes, 20 files), formatted `%(asctime)s %(levelname)s database %(message)s`, level WARNING.
 /// The JSON format (`FRAPPE_LOG_FORMAT=json`) is not built and fails visibly.
 fn database_logger(py: Python<'_>) -> R<'_> {
-    let os = py.import("os")?;
+    let os = py.module("os")?;
     let environ = os.getattr("environ")?;
     if environ
         .call_method1("get", ("FRAPPE_LOG_FORMAT",))?
@@ -362,7 +362,7 @@ fn database_logger(py: Python<'_>) -> R<'_> {
             "JSON log lines of frappe.utils.logger (FRAPPE_LOG_FORMAT=json)",
         ));
     }
-    let logging = py.import("logging")?;
+    let logging = py.module("logging")?;
     let site = local(py)?
         .getattr_opt("site")?
         .filter(|s| s.is_truthy().unwrap_or(false));
@@ -387,7 +387,7 @@ fn database_logger(py: Python<'_>) -> R<'_> {
     };
     let join = os.getattr("path")?.getattr("join")?;
     let rotating = py
-        .import("logging.handlers")?
+        .module("logging.handlers")?
         .getattr("RotatingFileHandler")?;
     let file_handler = |path: Bound<'_, PyAny>| -> PyResult<()> {
         let kw = PyDict::new(py);
@@ -457,7 +457,7 @@ fn make_dict<'py>(
     row: &Bound<'py, PyAny>,
     update: Option<&Bound<'py, PyAny>>,
 ) -> R<'py> {
-    let zipped = py.import("builtins")?.getattr("zip")?.call1((names, row))?;
+    let zipped = py.module("builtins")?.getattr("zip")?.call1((names, row))?;
     let d = frappe(py)?.getattr("_dict")?.call1((zipped,))?;
     if let Some(u) = update {
         d.call_method1("update", (u,))?;
@@ -474,7 +474,7 @@ pub(crate) fn sql<'py>(
     query: &Bound<'py, PyAny>,
     o: Opts<'py>,
 ) -> R<'py> {
-    if query.is_instance(&py.import("pypika.queries")?.getattr("QueryBuilder")?)? {
+    if query.is_instance(&py.module("pypika.queries")?.getattr("QueryBuilder")?)? {
         log_str(
             py,
             "Use run method to execute SQL queries generated by Query Builder",
@@ -676,7 +676,7 @@ fn handle_error<'py>(
         return Err(e);
     } else if db.is_programming_error(py, &e) {
         if conf_get(py, "developer_mode")?.is_truthy()? {
-            py.import("traceback")?.call_method0("print_stack")?;
+            py.module("traceback")?.call_method0("print_stack")?;
             let pair = PyTuple::new(
                 py,
                 [
@@ -725,7 +725,7 @@ fn explain_query<'py>(
             let kwargs = PyDict::new(py);
             kwargs.set_item("indent", 1)?;
             let dumped = py
-                .import("json")?
+                .module("json")?
                 .getattr("dumps")?
                 .call((results,), Some(&kwargs))?;
             frappe_log(py, dumped)?;
@@ -824,7 +824,7 @@ impl UnbufferedCursor {
         } else {
             "pymysql.cursors"
         };
-        let class = py.import(cursors)?.getattr("SSCursor")?;
+        let class = py.module(cursors)?.getattr("SSCursor")?;
         db.begin_unbuffered(class.unbind());
         Ok(())
     }
@@ -851,11 +851,11 @@ pub(crate) fn escape_mysqlclient<'py>(
 ) -> PyResult<String> {
     let mut out = if s.is_truthy()? {
         let raw = py
-            .import("MySQLdb._mysql")?
+            .module("MySQLdb._mysql")?
             .getattr("escape_string")?
             .call1((s,))?;
         let text: String = py
-            .import("frappe.utils.data")?
+            .module("frappe.utils.data")?
             .getattr("as_unicode")?
             .call1((raw,))?
             .extract()?;
@@ -877,9 +877,9 @@ pub(crate) fn escape_pymysql(
     s: Bound<'_, PyAny>,
     percent: bool,
 ) -> PyResult<String> {
-    let as_unicode = py.import("frappe.utils.data")?.getattr("as_unicode")?;
+    let as_unicode = py.module("frappe.utils.data")?.getattr("as_unicode")?;
     let raw = py
-        .import("pymysql.converters")?
+        .module("pymysql.converters")?
         .getattr("escape_string")?
         .call1((as_unicode.call1((&s,))?,))?;
     let mut out: String = as_unicode.call1((raw, "utf-8"))?.extract()?;
@@ -901,7 +901,7 @@ pub(crate) fn escape_frozenset<'py>(
     let _ = mapping;
     let db = crate::current_db(py)?;
     let link = db.get().link(py)?;
-    let t = py.import("builtins")?.getattr("tuple")?.call1((obj,))?;
+    let t = py.module("builtins")?.getattr("tuple")?.call1((obj,))?;
     link.handle.bind(py).call_method1("literal", (t,))
 }
 
@@ -963,7 +963,7 @@ fn eq<'py>(a: &Bound<'py, PyAny>, b: impl IntoPyObject<'py>) -> R<'py> {
 
 /// `get_table_name(doctype)` (frappe:frappe/utils/__init__.py).
 fn table_name(py: Python<'_>, doctype: &Bound<'_, PyAny>) -> PyResult<String> {
-    py.import("frappe.utils")?
+    py.module("frappe.utils")?
         .getattr("get_table_name")?
         .call1((doctype,))?
         .extract()
@@ -1046,7 +1046,7 @@ pub(crate) fn get_index_name<'py>(py: Python<'py>, fields: &Bound<'py, PyAny>) -
 
 /// `quote_index_columns(fields)` of the PyMySQL database (frappe:frappe/database/mariadb/database.py:14-15).
 fn quote_index_columns<'py>(py: Python<'py>, fields: &Bound<'py, PyAny>) -> PyResult<String> {
-    let re = py.import("re")?;
+    let re = py.module("re")?;
     let mut out = Vec::new();
     for f in fields.try_iter()? {
         let stripped = f?.call_method0("strip")?;
@@ -1133,7 +1133,7 @@ pub(crate) fn update_dict<'py>(
     if update_modified {
         let modified = match modified.filter(|m| m.is_truthy().unwrap_or(false)) {
             Some(m) => m,
-            None => py.import("frappe.utils")?.getattr("now")?.call0()?,
+            None => py.module("frappe.utils")?.getattr("now")?.call0()?,
         };
         let modified_by = match modified_by.filter(|m| m.is_truthy().unwrap_or(false)) {
             Some(m) => m,
@@ -1208,7 +1208,7 @@ fn build_and_run_bulk_update<'py>(
     let qb = qb(py)?;
     let dt = qb.getattr("DocType")?.call1((doctype,))?;
     let mut update_query = qb.call_method1("update", (&dt,))?;
-    let case = py.import("frappe.query_builder")?.getattr("Case")?;
+    let case = py.module("frappe.query_builder")?.getattr("Case")?;
     let conditions = PyDict::new(py);
     let docnames = PyList::empty(py);
     for (docname, _) in doc_updates.iter() {
@@ -1273,7 +1273,7 @@ pub(crate) fn estimate_count<'py>(
     .into_any();
     let rows = sql(db, None, py, &q, o)?;
     let count = if rows.is_truthy()? {
-        py.import("frappe.utils.data")?
+        py.module("frappe.utils.data")?
             .getattr("cint")?
             .call1((rows.get_item(0)?.get_item(0)?,))?
     } else {
@@ -1292,7 +1292,7 @@ pub(crate) fn defaults_for<'py>(py: Python<'py>, parent: &str) -> R<'py> {
     }
     let qb = qb(py)?;
     let table = py
-        .import("frappe.query_builder")?
+        .module("frappe.query_builder")?
         .getattr("DocType")?
         .call1(("DefaultValue",))?;
     let res = qb
@@ -1378,7 +1378,7 @@ pub(crate) fn get_definition<'py>(
     if d.is_none() || !d.is_truthy()? {
         return Ok(py.None().into_bound(py));
     }
-    let cint = py.import("frappe.utils.data")?.getattr("cint")?;
+    let cint = py.module("frappe.utils.data")?.getattr("cint")?;
     let length_v = length.clone().unwrap_or_else(|| py.None().into_bound(py));
     if fieldtype.eq("Int")? && length_v.is_truthy()? && length_v.gt(11)? {
         d = type_map.call_method1("get", ("Long Int",))?;
@@ -1444,10 +1444,10 @@ pub(crate) fn get_definition<'py>(
 /// `validate_column_name(n)` (frappe:frappe/database/schema.py:398-407).
 #[pyfunction]
 pub(crate) fn db_validate_column_name<'py>(py: Python<'py>, n: Bound<'py, PyAny>) -> R<'py> {
-    let found = py.import("re")?.getattr("findall")?.call1((
+    let found = py.module("re")?.getattr("findall")?.call1((
         r"[\W]",
         &n,
-        py.import("re")?.getattr("UNICODE")?,
+        py.module("re")?.getattr("UNICODE")?,
     ))?;
     if found.is_truthy()? {
         let quoted: Vec<String> = found
@@ -1455,7 +1455,7 @@ pub(crate) fn db_validate_column_name<'py>(py: Python<'py>, n: Bound<'py, PyAny>
             .map(|c| Ok(format!("\"{}\"", c?.str()?.to_cow()?)))
             .collect::<PyResult<_>>()?;
         let f = frappe(py)?;
-        let cstr = py.import("frappe.utils.data")?.getattr("cstr")?;
+        let cstr = py.module("frappe.utils.data")?.getattr("cstr")?;
         let msg = f
             .getattr("_")?
             .call1(("Fieldname {0} cannot have special characters like {1}",))?
@@ -1517,7 +1517,7 @@ fn db_query_type(query: &str) -> String {
 fn db_drop_index_if_exists(py: Python<'_>, table: &str, index: &str) -> PyResult<()> {
     let f = frappe(py)?;
     let db = f.getattr("db")?;
-    let click = py.import("click")?;
+    let click = py.module("click")?;
     if !db.call_method1("has_index", (table, index))?.is_truthy()? {
         click.call_method1(
             "echo",

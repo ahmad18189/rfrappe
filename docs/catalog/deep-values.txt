@@ -12,15 +12,17 @@ enter, at every level (RecursionError at sys.getrecursionlimit() levels, or when
   pyval.rs    to_json (with dict_to_json), json_to_py, to_hook, hook_to_py
   context.rs  to_py
   desk.rs     reportview_delete_bulk
-room, only the check on the stack, where Rust asks for the `frappe` module or reads the site, so that a
-recursion through Python code and back ends too (a document saved in its own on_update, a permission
-handler that asks for permission):
-  frappe() in db.rs, jobs.rs, serve.rs, translate.rs, utils.rs; Ctx::new in site.rs
+  templates.rs resolve
+room, only the check on the stack, where Rust asks for any Python module (Modules::module in
+imports.rs), so that a recursion through Python code and back ends too (a document saved in its own
+on_update, a permission handler that asks for permission).
 A loop instead of a recursion: refused in shared_value.rs.
 RecursionError passes through current_db in lib.rs, which took any error for a missing connection.
 
 A new function that calls itself over a value from a request, JSON, a filter, Redis, a document or a
-script takes `let _level = crate::recursion::enter(py)?;` as its first statement.
+script takes `let _level = crate::recursion::enter(py)?;` as its first statement. tools/recursion-check
+reads the calls from a debug build and lists every function that can call itself without that and
+without a stated reason.
 
 Bounded, and not guarded: parent_language with from_apps (3 calls: a language has at most two parents);
 has_child_permission (a child table as parent is refused); frappe_has_permission with
@@ -51,8 +53,8 @@ Difference from stock:
    at 256 kB. The usual 8 MB (main thread and gunicorn's threads): 499 in both. Nothing in Frappe or
    here sets a smaller one.
 Not of this change, found by the same cases:
-3. frappe.log_error takes a text only: a list or dict as title or message is a TypeError, at any depth.
-   Stock writes it as text.
+3. Closed by batch 1c: frappe.log_error took a text only, so a list or dict as title or message was a
+   TypeError, at any depth. It is written as text now, as in stock.
 
 Compared by: deep-values = tools/deep-values: requests to `gunicorn --preload` with sync and with gthread
 workers, 3 to 20000 levels, sent as a JSON body, as text inside one and as a form, by a user and by Guest
@@ -113,18 +115,29 @@ Result on the merged tree of batches 5c and 1b (evidence/bot03-5c, 2026-12-24, d
   oversized integers: 13,031 requests. Of 3,611 answers beside stock 2,547 are the same and 677 a 500 on both,
     where RFrappe's page names no class; the rest are mostly endpoints that are not built and other data on
     the two sites, and a to e below.
-  Guest sweep: 49,670 requests with `select` and 49,670 with `read` permission. A sample of the
-    answers with status 200 was compared: 3,564 of 3,564 the same in status, error class, number of rows and
-    field names.
+  Guest sweep: 49,670 requests with `select` and 49,670 with `read` permission. The answers of the `read` set
+    were all compared with stock: 47,215 have the same status and error class, 2,005 are not built in RFrappe,
+    43 have another status and 407 another error class. In no case does a Guest get an answer that stock
+    refuses. Of the `select` set only a sample was compared. The sample (answers with status 200, 3,564 of
+    3,564 the same) was compared by number of rows and field names too.
   functions called in process with odd values: 1,123, no process killed, one panic (g below).
   tools/deep-values itself was not run on a release build of this tree (it was on the tree of the fix alone,
-  the result further up).
+  the result further up, and on the tree with batch 1c, the next one).
+
+Result on the tree with batch 1c (evidence/bot03-1c, 2026-12-24, x86-64 under WSL2), debug and release build alike:
+- deep-values: 1162 cases, 1140 the same, 22 differ (all of 1), no worker and no process lost. The two of 3 are the
+  same now. In both runs the servers' own memory maps were read: each had loaded the build it was meant to test.
+- tools/recursion-check: 14 functions hold a guard, and no other can call itself without a stated reason.
+- Of the security review's requests (above) the endpoint sweep, signed in, was repeated on a release build of this tree and
+  compared with stock: 11,160 requests, 10,703 with the same status, none answered that stock refuses, no worker lost.
+  The Guest sweep and the oversized integers were not repeated.
 
 Found by the review of this change and left for a later batch; none ends a worker:
-a. Insert or update with a docstatus of 2**63 or more, or below -2**63: RFrappe 500 (OverflowError), stock 417
-   ValidationError.
-b. naming_series given as a JSON number: RFrappe creates the document by its ordinary series (200), stock 500
-   TypeError. An answer without an error where stock has one.
+a. Insert or update with a docstatus beyond 64 bits (2**63 or more, or below -2**63), as a number or as text
+   ("9223372036854775808"): RFrappe 500 OverflowError, stock 417 ValidationError. A text that is no number
+   gives ValueError on both sides.
+b. naming_series given as a JSON number, -1 too, or as true: RFrappe creates the document by its ordinary
+   series (200), stock 500 TypeError. An answer without an error where stock has one.
 c. A text field given the float 1.7e308 or 5e-324: RFrappe writes it out in full and refuses it as too long (417
    CharacterLengthExceededError), stock stores "1.7e+308".
 d. owner given as a number in an update: RFrappe 417 CannotChangeConstantError, stock 500 AttributeError.

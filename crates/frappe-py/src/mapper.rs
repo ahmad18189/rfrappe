@@ -5,6 +5,7 @@
 //! so a controller's `before_mapping` / `after_mapping` and overrides still run. No Rust lock is
 //! held across any of those calls (ARC-04).
 
+use crate::imports::Modules;
 use crate::links::{py_eq, R};
 use crate::utils::{frappe, kw, local};
 use pyo3::exceptions::PyNotImplementedError;
@@ -60,7 +61,7 @@ fn get_mapped_doc<'py>(
         .call1(("apply_strict_user_permissions",))?
         .is_truthy()?;
     let ignore_permissions = ignore_permissions.is_truthy()?;
-    let json = py.import("json")?;
+    let json = py.module("json")?;
 
     // main
     let target_doc = target_doc.filter(|t| t.is_truthy().unwrap_or(true));
@@ -302,7 +303,7 @@ fn map_fields<'py>(
     table_map: &Bound<'py, PyAny>,
     source_parent: Option<&Bound<'py, PyAny>>,
 ) -> PyResult<()> {
-    let model = py.import("frappe.model")?;
+    let model = py.module("frappe.model")?;
     let table_fields = model.getattr("table_fields")?;
     let source_meta = source_doc.getattr("meta")?;
     let target_meta = target_doc.getattr("meta")?;
@@ -498,7 +499,7 @@ fn map_docs<'py>(
     args: Option<Bound<'py, PyAny>>,
 ) -> R<'py> {
     let method = resolve_method(py, method)?;
-    let json = py.import("json")?;
+    let json = py.module("json")?;
     let mut target_doc = target_doc;
     let args = args.filter(|a| a.is_truthy().unwrap_or(false));
     for src in json.call_method1("loads", (source_names,))?.try_iter()? {
@@ -522,7 +523,7 @@ fn make_mapped_doc<'py>(
     args: Option<Bound<'py, PyAny>>,
 ) -> R<'py> {
     let method = resolve_method(py, method)?;
-    let json = py.import("json")?;
+    let json = py.module("json")?;
     let flags = local(py)?.getattr("flags")?;
     let mut selected = selected_children.unwrap_or_else(|| py.None().into_bound(py));
     if selected.is_truthy()? {

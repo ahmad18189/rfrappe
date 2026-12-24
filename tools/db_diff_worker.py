@@ -193,6 +193,23 @@ class TestFaults:
 		return self.seen
 
 
+def placeholders():
+	"""The names of a script's or a template's namespace that RFrappe has not built and the case reached
+	(decision 0008), whatever became of the error: a template can catch it, and a render reports it as its
+	own. Stock has none."""
+	core = getattr(frappe, "_core", None)
+	return core.safe_not_built_reached(clear=True) if core else []
+
+
+def after_case(scope):
+	"""The end of a case, outside the compared window: roll back, then the corpus's own cleaning, for what a
+	rollback does not undo."""
+	frappe.db.rollback()
+	if getattr(C, "AFTER_CASE", None):
+		exec(C.AFTER_CASE, scope)
+		frappe.db.rollback()
+
+
 def reset():
 	frappe.local.flags.in_safe_exec = False
 	frappe.local.flags.in_render_safe_exec = False
@@ -235,11 +252,12 @@ def main():
 				faults.stop()
 				rec["harness_error"] = f"SETUP failed: {harness_error(e) or f'{type(e).__name__}: {e}'}"
 				rec["messages"] = []
-				frappe.db.rollback()
+				after_case(scope)
 				records.append(rec)
 				continue
 		for key in C.FORGET.get(label, ()):
 			forget(key)
+		placeholders()
 		marker(f"db-diff-case:{n}")
 		sys.stderr = io.StringIO()
 		try:
@@ -260,6 +278,8 @@ def main():
 				rec["traceback"] = traceback.format_exc()[-2000:]
 		finally:
 			sys.stderr = stderr
+		if (names := placeholders()) and rec.get("error", {}).get("class") != "builtins.NotImplementedError":
+			rec["error"] = {"class": "builtins.NotImplementedError", "args": enc([f"reached while the case ran: {', '.join(names)}"])}
 		if (seen := faults.stop()) and "harness_error" not in rec:
 			rec["harness_error"] = "; ".join(seen)
 		rec["messages"] = [EXC_ID.sub("'__frappe_exc_id': '<id>'", ADDRESS.sub("", str(m))) for m in (frappe.local.message_log or [])]
@@ -269,7 +289,7 @@ def main():
 		except Exception as e:
 			rec["marker_error"] = error(e)
 		try:
-			frappe.db.rollback()
+			after_case(scope)
 		except Exception as e:
 			rec["cleanup_error"] = error(e)
 		records.append(rec)

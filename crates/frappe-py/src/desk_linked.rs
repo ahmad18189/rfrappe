@@ -10,6 +10,7 @@
 //! keep their iteration order.
 
 use crate::desk_assign::{b, db, is_exc, mattr, none, session_user, throw, tr};
+use crate::imports::Modules;
 use crate::qb::RunQuery;
 use crate::utils::{builtin, frappe, kw, local, s, R};
 use pyo3::basic::CompareOp;
@@ -61,14 +62,14 @@ fn or_empty_list<'py>(py: Python<'py>, v: Bound<'py, PyAny>) -> R<'py> {
 
 /// `collections.defaultdict(list)`.
 fn default_dict(py: Python<'_>) -> R<'_> {
-    py.import("collections")?
+    py.module("collections")?
         .getattr("defaultdict")?
         .call1((builtin(py, "list")?,))
 }
 
 /// `a += b`.
 fn iadd<'py>(py: Python<'py>, a: &Bound<'py, PyAny>, b: &Bound<'py, PyAny>) -> R<'py> {
-    py.import("operator")?.getattr("iadd")?.call1((a, b))
+    py.module("operator")?.getattr("iadd")?.call1((a, b))
 }
 
 /// `d.items()` as pairs.
@@ -98,7 +99,7 @@ fn strs<'py>(py: Python<'py>, items: &[&str]) -> R<'py> {
 }
 
 fn table_fields(py: Python<'_>) -> R<'_> {
-    py.import("frappe.model")?.getattr("table_fields")
+    py.module("frappe.model")?.getattr("table_fields")
 }
 
 fn overflow(py: Python<'_>, e: &PyErr) -> PyResult<bool> {
@@ -1118,7 +1119,7 @@ fn linked_with_enqueue_linked_docs_processing<'py>(
             .into_bound_py_any(py)?
             .str()?;
         let digest: String = py
-            .import("hashlib")?
+            .module("hashlib")?
             .call_method1("sha256", (identity.call_method0("encode")?,))?
             .call_method0("hexdigest")?
             .extract()?;
@@ -1488,7 +1489,7 @@ fn linked_with_get_linked_docs<'py>(
 ) -> R<'py> {
     let f = frappe(py)?;
     let linkinfo = if linkinfo.is_instance_of::<pyo3::types::PyString>() {
-        py.import("json")?.call_method1("loads", (linkinfo,))?
+        py.module("json")?.call_method1("loads", (linkinfo,))?
     } else {
         linkinfo
     };
@@ -2073,7 +2074,7 @@ fn modules_get_doc_path<'py>(
     doctype: Bound<'py, PyAny>,
     name: Bound<'py, PyAny>,
 ) -> R<'py> {
-    let path_class = py.import("pathlib")?.getattr("Path")?;
+    let path_class = py.module("pathlib")?.getattr("Path")?;
     let module_path =
         path_class.call1((mattr(py, MODULES, "get_module_path")?.call1((&module,))?,))?;
     let parts = mattr(py, MODULES, "scrub_dt_dn")?.call1((doctype, name))?;

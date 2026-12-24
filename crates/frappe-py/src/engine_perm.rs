@@ -3,6 +3,7 @@
 //! documents, and `build_match_conditions`. They return real PyPika criteria, which callers
 //! combine with `&` and `|` (decision 0006).
 
+use crate::imports::Modules;
 use crate::permissions::{self, get_shared, get_user_permissions};
 use crate::site::Ctx;
 use crate::utils::{frappe, kw, s};
@@ -114,7 +115,7 @@ impl<'py> Scope<'_, 'py> {
                 conditions.push(field.call_method1("isin", (docs,))?);
             } else {
                 let ifnull = py
-                    .import("frappe.query_builder.functions")?
+                    .module("frappe.query_builder.functions")?
                     .getattr("IfNull")?
                     .call1((&field, ""))?;
                 let empty = ifnull.rich_compare("", pyo3::basic::CompareOp::Eq)?;
@@ -159,7 +160,7 @@ impl<'py> Scope<'_, 'py> {
         if conditions.is_empty() {
             return Ok(None);
         }
-        let criterion = py.import("pypika.terms")?.getattr("Criterion")?;
+        let criterion = py.module("pypika.terms")?.getattr("Criterion")?;
         let mut where_condition = criterion.call_method1("all", (PyList::new(py, conditions)?,))?;
         let shared = get_shared(self.ctx, doctype, Some(self.user), None, None, None)?;
         if shared.is_truthy()? {
@@ -181,8 +182,8 @@ impl<'py> Scope<'_, 'py> {
                 tables.append(j?.getattr("item")?.call_method0("get_sql")?)?;
             }
         }
-        let set = py.import("builtins")?.getattr("set")?.call1((tables,))?;
-        py.import("builtins")?.getattr("list")?.call1((set,))
+        let set = py.module("builtins")?.getattr("set")?.call1((tables,))?;
+        py.module("builtins")?.getattr("list")?.call1((set,))
     }
 
     /// `get_permission_query_conditions(doctype, table)` (query.py:1768-1803).
@@ -203,7 +204,7 @@ impl<'py> Scope<'_, 'py> {
             }
         }
         let raw = py
-            .import("frappe.database.query")?
+            .module("frappe.database.query")?
             .getattr("RawCriterion")?;
         for method in &methods {
             self.ctx.note(|| {
@@ -249,7 +250,7 @@ impl<'py> Scope<'_, 'py> {
             let base = frappe(py)?
                 .getattr("qb")?
                 .call_method1("DocType", (doctype,))?;
-            let criterion = py.import("pypika.terms")?.getattr("Criterion")?;
+            let criterion = py.module("pypika.terms")?.getattr("Criterion")?;
             let permitted = frappe(py)?
                 .getattr("qb")?
                 .call_method1("from_", (&base,))?
@@ -342,14 +343,15 @@ pub(crate) fn raise_permission_error(py: Python<'_>, doctype: &str) -> PyErr {
     crate::utils::throw(py, &msg, Some("PermissionError"), Some(&title))
 }
 
-/// The Permission Query Server Script of a DocType, from stock's shared `server_script_map`
-/// (frappe:frappe/core/doctype/server_script/server_script_utils.py:52-88; decision 0005).
-fn permission_query_script(ctx: &Ctx<'_>, doctype: &str) -> PyResult<Option<String>> {
+/// `get_server_script_map` (frappe:frappe/core/doctype/server_script/server_script_utils.py:52-88):
+/// the names of the enabled Server Scripts by what starts them, in stock's shared key
+/// `server_script_map` (decision 0005).
+pub(crate) fn server_script_map<'py>(ctx: &Ctx<'py>) -> PyResult<Bound<'py, PyAny>> {
     let py = ctx.py;
     if ctx.flag_on("in_patch")? && !ctx.table_exists("tabServer Script")? {
-        return Ok(None);
+        return Ok(PyDict::new(py).into_any());
     }
-    let map = match crate::cache::get_shared(py, "server_script_map")? {
+    Ok(match crate::cache::get_shared(py, "server_script_map")? {
         Some(m) if !m.is_none() => m,
         _ => {
             let map = PyDict::new(py);
@@ -398,7 +400,13 @@ fn permission_query_script(ctx: &Ctx<'_>, doctype: &str) -> PyResult<Option<Stri
             crate::cache::set_shared(py, "server_script_map", map.as_any())?;
             map.into_any()
         }
-    };
+    })
+}
+
+/// The Permission Query Server Script of a DocType.
+fn permission_query_script(ctx: &Ctx<'_>, doctype: &str) -> PyResult<Option<String>> {
+    let py = ctx.py;
+    let map = server_script_map(ctx)?;
     let pq = map.call_method1("get", ("permission_query", PyDict::new(py)))?;
     let script = pq.call_method1("get", (doctype,))?;
     if script.is_truthy()? {

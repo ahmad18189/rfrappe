@@ -4,6 +4,7 @@
 //! Caches are keyed by site and hold plain Rust data behind a `Mutex` that is released before any
 //! Python call (ARC-04).
 
+use crate::imports::Modules;
 use crate::pyval::{dict_to_json, hook_to_py, json_to_py, to_hook};
 use crate::{current_db, frappe_exception, Database};
 use frappe_core::hooks::{self, HookValue};
@@ -87,9 +88,8 @@ impl<'py> Ctx<'py> {
     /// hook that re-enters sees the same one (ARC-04). An unset or empty site is refused: stock
     /// has no document lifecycle without a site's database (frappe:frappe/__init__.py:229-262).
     pub fn new(py: Python<'py>) -> PyResult<Self> {
-        crate::recursion::room()?;
         current_db(py)?;
-        let frappe = py.import("frappe")?;
+        let frappe = py.module("frappe")?;
         let site: Option<String> = frappe.getattr("local")?.getattr("site")?.extract()?;
         let site = site.filter(|s| !s.is_empty()).ok_or_else(|| {
             pyo3::exceptions::PyRuntimeError::new_err(
@@ -117,8 +117,8 @@ impl<'py> Ctx<'py> {
             .into_bound(self.py))
     }
 
-    /// A statement that stock's query builder sends and RFrappe writes as text: under stock's check on
-    /// the builder (decision 0008), which `sql` does not apply, as stock's `frappe.db.sql` does not.
+    /// A statement that stock's query builder sends and RFrappe writes as text. The check for statements
+    /// of the builder is applied here (decision 0008).
     pub fn builder_sql(
         &self,
         query: &str,
@@ -209,7 +209,7 @@ impl<'py> Ctx<'py> {
     }
 
     pub fn exc_class(&self, exc: &str) -> PyResult<Bound<'py, PyAny>> {
-        self.py.import("frappe.exceptions")?.getattr(exc)
+        self.py.module("frappe.exceptions")?.getattr(exc)
     }
 
     pub fn msgprint(&self, msg: &str) -> PyResult<()> {
@@ -495,7 +495,7 @@ impl<'py> Ctx<'py> {
         if !found.is_truthy()? {
             return Ok(());
         }
-        let cast = self.py.import("frappe.utils.data")?.getattr("cast")?;
+        let cast = self.py.module("frappe.utils.data")?.getattr("cast")?;
         for ps in found.try_iter()? {
             let ps = ps?;
             let text = |key: &str| -> PyResult<Option<String>> {
@@ -627,7 +627,7 @@ impl<'py> Ctx<'py> {
                     Ok(names) => names,
                     // Not JSON: `json.loads` raises what stock raises.
                     Err(_) => {
-                        self.py.import("json")?.call_method1("loads", (order,))?;
+                        self.py.module("json")?.call_method1("loads", (order,))?;
                         Vec::new()
                     }
                 };
@@ -672,10 +672,10 @@ impl<'py> Ctx<'py> {
         }
         let made = self
             .py
-            .import("frappe.utils.data")?
+            .module("frappe.utils.data")?
             .getattr("get_datetime")?
             .call1((recent.get_item(0)?.get_item(0)?,))?;
-        let datetime = self.py.import("datetime")?;
+        let datetime = self.py.module("datetime")?;
         let limit = datetime
             .getattr("datetime")?
             .call_method0("now")?
@@ -1002,14 +1002,17 @@ fn get_roles(py: Python<'_>, user: Option<String>) -> PyResult<Vec<String>> {
     ctx.roles(&user)
 }
 
-/// A row of a DocType's metadata for Python: `creation` and `modified` are datetimes, as the
-/// driver gives them to stock's Meta (frappe:frappe/model/meta.py:46, 1090).
-fn meta_row_to_py<'py>(py: Python<'py>, row: &Row) -> PyResult<Bound<'py, PyAny>> {
-    let out = json_to_py(py, &Value::Object(row.clone()))?;
+/// A row of a DocType's metadata for Python, put into the empty dict `out`: `creation` and `modified` are
+/// datetimes, as the driver gives them to stock's Meta (frappe:frappe/model/meta.py:46, 1090).
+fn meta_row_into<'py>(out: Bound<'py, PyAny>, row: &Row) -> PyResult<Bound<'py, PyAny>> {
+    let py = out.py();
+    for (key, value) in row {
+        out.set_item(key, json_to_py(py, value)?)?;
+    }
     for key in ["creation", "modified"] {
         if let Some(text) = row.get(key).and_then(|v| v.as_str()) {
             let when = py
-                .import("datetime")?
+                .module("datetime")?
                 .getattr("datetime")?
                 .call_method1("fromisoformat", (text,))?;
             out.set_item(key, when)?;
@@ -1020,7 +1023,7 @@ fn meta_row_to_py<'py>(py: Python<'py>, row: &Row) -> PyResult<Bound<'py, PyAny>
 
 /// `frappe.get_meta(doctype, cached)` as a dict for the Python `Meta`: the attributes of stock's
 /// Meta in its order (the DocType row, its child tables, what Property Setters added,
-/// `is_large_table`), and what the Python class derives from.
+/// `is_large_table`), and what the Python class derives from. The rows of the tables are `MetaRow`s.
 #[pyfunction]
 #[pyo3(signature = (doctype, cached=true))]
 fn get_meta<'py>(py: Python<'py>, doctype: &str, cached: bool) -> PyResult<Bound<'py, PyDict>> {
@@ -1032,7 +1035,8 @@ fn get_meta<'py>(py: Python<'py>, doctype: &str, cached: bool) -> PyResult<Bound
     };
     let attributes = PyDict::new(py);
     attributes.set_item("doctype", "DocType")?;
-    let row = meta_row_to_py(py, &loaded.meta.row)?;
+    let row = meta_row_into(PyDict::new(py).into_any(), &loaded.meta.row)?;
+    let meta_row = py.module("frappe.model.meta")?.getattr("MetaRow")?;
     let columns: Vec<&String> = loaded.meta.row.keys().collect();
     for key in &columns[..loaded.row_columns] {
         attributes.set_item(key.as_str(), row.get_item(key.as_str())?)?;
@@ -1049,7 +1053,7 @@ fn get_meta<'py>(py: Python<'py>, doctype: &str, cached: bool) -> PyResult<Bound
     {
         let table = PyList::empty(py);
         for r in rows {
-            table.append(meta_row_to_py(py, r)?)?;
+            table.append(meta_row_into(meta_row.call0()?, r)?)?;
         }
         attributes.set_item(parentfield, table)?;
     }
@@ -1118,7 +1122,7 @@ fn get_hooks<'py>(
 fn doctype_not_found(py: Python<'_>, name: &Bound<'_, PyAny>) -> PyErr {
     let raise = || -> PyResult<()> {
         let exc = py
-            .import("frappe.exceptions")?
+            .module("frappe.exceptions")?
             .getattr("DoesNotExistError")?;
         let kw = [("doctype", "DocType")].into_py_dict(py)?;
         if name.eq("Translation")? {
@@ -1127,7 +1131,7 @@ fn doctype_not_found(py: Python<'_>, name: &Bound<'_, PyAny>) -> PyErr {
         }
         let text = PyString::new(py, &crate::utils::tr_s(py, "{0} {1} not found")?)
             .call_method1("format", (crate::utils::tr_s(py, "DocType")?, name))?;
-        py.import("frappe")?
+        py.module("frappe")?
             .getattr("throw")?
             .call1((text, exc.call((), Some(&kw))?))
             .map(|_| ())
@@ -1145,7 +1149,7 @@ fn meta_doctype_of<'py>(
     py: Python<'py>,
     doctype: Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    if doctype.is_instance(&py.import("frappe.model.document")?.getattr("Document")?)? {
+    if doctype.is_instance(&py.module("frappe.model.document")?.getattr("Document")?)? {
         return Err(PyNotImplementedError::new_err(
             "get_meta of a DocType document is not implemented in RFrappe yet",
         ));
@@ -1157,7 +1161,7 @@ fn meta_doctype_of<'py>(
         ("for_update", py.None().into_bound(py)),
         ("as_dict", true.into_bound_py_any(py)?),
     ];
-    let row = py.import("frappe")?.getattr("db")?.call_method(
+    let row = py.module("frappe")?.getattr("db")?.call_method(
         "get_value",
         (),
         Some(&args.into_py_dict(py)?),
@@ -1181,7 +1185,7 @@ fn controller_spec<'py>(
     let ctx = Ctx::new(py)?;
     let (mut module, mut exists) = ("Core".to_string(), true);
     let own = py
-        .import("frappe.model.document")?
+        .module("frappe.model.document")?
         .getattr("DOCTYPES_FOR_DOCTYPE")?;
     if !own.contains(doctype)? {
         let row = ctx.frappe.getattr("db")?.call_method(

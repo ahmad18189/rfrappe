@@ -3,6 +3,7 @@
 //! per-user `notification_config` hash and `notification_count:{doctype}` keys (decision 0005,
 //! amendment of 2026-12-21, batch 4b, item 6).
 
+use crate::imports::Modules;
 use crate::utils::frappe;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
@@ -162,7 +163,7 @@ fn notifications_get_notification_info(py: Python<'_>) -> PyResult<Bound<'_, PyA
     let f = frappe(py)?;
     let config = get_notification_config(py)?;
     let out = py
-        .import("frappe.desk.notifications")?
+        .module("frappe.desk.notifications")?
         .getattr("get_notifications")?
         .call0()?;
     let can_read = f

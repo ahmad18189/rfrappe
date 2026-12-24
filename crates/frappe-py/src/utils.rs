@@ -8,11 +8,12 @@
 //! are called at the points where stock calls them, so their results and errors are stock's.
 //! Whatever is not built raises NotImplementedError naming the stock line.
 
+use crate::imports::Modules;
 use crate::site::Ctx;
 use frappe_core::utils::num::{Num, PyErrSpec};
 use frappe_core::utils::{allow, num, text};
 use pyo3::exceptions::{
-    PyKeyError, PyMemoryError, PyNotImplementedError, PyOverflowError, PyTypeError,
+    PyKeyError, PyMemoryError, PyNotImplementedError, PyOverflowError, PyTypeError, PyValueError,
 };
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyDict, PyFloat, PyInt, PyList, PyModule, PySet, PyString, PyTuple};
@@ -24,12 +25,11 @@ pub(crate) type R<'py> = PyResult<Bound<'py, PyAny>>;
 // ---- plumbing --------------------------------------------------------------------------------
 
 pub(crate) fn attr<'py>(py: Python<'py>, module: &str, name: &str) -> R<'py> {
-    py.import(module)?.getattr(name)
+    py.module(module)?.getattr(name)
 }
 
 pub(crate) fn frappe(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
-    crate::recursion::room()?;
-    py.import("frappe")
+    py.module("frappe")
 }
 
 pub(crate) fn local(py: Python<'_>) -> R<'_> {
@@ -47,6 +47,41 @@ pub(crate) fn builtin<'py>(py: Python<'py>, name: &str) -> R<'py> {
 
 pub(crate) fn not_built(what: &str, line: &str) -> PyErr {
     PyNotImplementedError::new_err(format!("{what} ({line}) is not built in RFrappe yet"))
+}
+
+/// `a, b = value`, with Python's own errors. Only an exact list, tuple or dict says how many values it
+/// has when there are too many (Python 3.14).
+pub(crate) fn unpack2<'py>(
+    value: &Bound<'py, PyAny>,
+) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
+    let class = value.get_type();
+    let mut items = value.try_iter().map_err(|e| {
+        let iterable = ["__iter__", "__getitem__"].map(|name| class.hasattr(name).unwrap_or(false));
+        match class.name() {
+            Ok(name) if iterable == [false, false] => {
+                PyTypeError::new_err(format!("cannot unpack non-iterable {name} object"))
+            }
+            _ => e,
+        }
+    })?;
+    let few =
+        |n| PyValueError::new_err(format!("not enough values to unpack (expected 2, got {n})"));
+    let first = items.next().ok_or_else(|| few(0))??;
+    let second = items.next().ok_or_else(|| few(1))??;
+    if items.next().transpose()?.is_some() {
+        let got = if value.is_exact_instance_of::<PyList>()
+            || value.is_exact_instance_of::<PyTuple>()
+            || value.is_exact_instance_of::<PyDict>()
+        {
+            format!(", got {}", value.len()?)
+        } else {
+            String::new()
+        };
+        return Err(PyValueError::new_err(format!(
+            "too many values to unpack (expected 2{got})"
+        )));
+    }
+    Ok((first, second))
 }
 
 /// A kernel's Python exception, raised as the builtin class it names.
@@ -185,7 +220,10 @@ pub(crate) fn defaults_for<'py>(py: Python<'py>, parent: &str) -> R<'py> {
 
 /// `frappe.db.get_default(key)` (frappe:frappe/database/database.py:1161-1186).
 pub(crate) fn db_default<'py>(py: Python<'py>, key: &str) -> R<'py> {
-    let defaults = defaults_for(py, "__default")?;
+    default_in(py, &defaults_for(py, "__default")?, key)
+}
+
+fn default_in<'py>(py: Python<'py>, defaults: &Bound<'py, PyAny>, key: &str) -> R<'py> {
     let d = if defaults.contains(key)? {
         defaults.get_item(key)?
     } else {
@@ -349,6 +387,37 @@ pub(crate) fn locale_value_for<'py>(
         return Ok(value);
     }
     db_default(py, key)
+}
+
+/// Several `get_locale_value(key) or default` with one read of the site's defaults, and none when the
+/// Language record has them all.
+pub(crate) fn locale_values<'py, const N: usize>(
+    py: Python<'py>,
+    keys: [(&str, &str); N],
+) -> PyResult<[Bound<'py, PyAny>; N]> {
+    let lang = local(py)?.getattr("lang")?;
+    if !lang.is_truthy()? {
+        // `value` is unbound in stock too (frappe:frappe/locale.py:48-52)
+        locale_value(py, keys[0].0)?;
+    }
+    let row = language_row(py, &lang)?;
+    let mut defaults = None;
+    let mut out = keys.map(|(_, default)| s(py, default));
+    for ((key, _), slot) in keys.iter().zip(&mut out) {
+        let mut value = row.call_method1("get", (key,))?;
+        if !value.is_truthy()? {
+            if defaults.is_none() {
+                defaults = Some(defaults_for(py, "__default")?);
+            }
+            if let Some(defaults) = &defaults {
+                value = default_in(py, defaults, key)?;
+            }
+        }
+        if value.is_truthy()? {
+            *slot = value;
+        }
+    }
+    Ok(out)
 }
 
 fn locale_str(py: Python<'_>, key: &str, default: &str) -> PyResult<String> {
@@ -1296,7 +1365,7 @@ fn has_html_tags(py: Python<'_>, html: &Bound<'_, PyAny>) -> PyResult<bool> {
     if let Some(text) = html.cast::<PyString>().ok().and_then(|s| s.to_str().ok()) {
         return Ok(frappe_core::value::has_html_tags(text));
     }
-    py.import("re")?
+    py.module("re")?
         .call_method1("search", (r"<[a-zA-Z][^>]*>", html))?
         .is_truthy()
 }
@@ -1382,12 +1451,12 @@ fn sanitize_html<'py>(
     attributes.set_item("svg", str_set(py, &allow::SVG_ATTRIBUTES)?)?;
     let styles = PySet::type_object(py)
         .call1((py
-            .import("bleach_allowlist.bleach_allowlist")?
+            .module("bleach_allowlist.bleach_allowlist")?
             .getattr("all_styles")?,))?
         .cast_into::<PySet>()?;
     styles.add("gap")?;
     styles.add("row-gap")?;
-    let nh3 = py.import("nh3")?;
+    let nh3 = py.module("nh3")?;
     let schemes = nh3
         .getattr("ALLOWED_URL_SCHEMES")?
         .call_method1("union", (str_set(py, &["cid"])?,))?;
@@ -1509,7 +1578,7 @@ fn markdown<'py>(
 /// `md_to_html` (frappe:frappe/utils/data.py:2619-2636), with markdown2 as stock.
 #[pyfunction]
 fn md_to_html<'py>(py: Python<'py>, markdown_text: Bound<'py, PyAny>) -> R<'py> {
-    let markdown2 = py.import("markdown2")?;
+    let markdown2 = py.module("markdown2")?;
     let extras = PyDict::new(py);
     for key in [
         "fenced-code-blocks",
@@ -2075,7 +2144,7 @@ fn get_formatted_email<'py>(
     let hooks = f.getattr("get_hooks")?.call1(("get_sender_details",))?;
     if hooks.is_truthy()? {
         let method = f.getattr("get_attr")?.call1((hooks.get_item(0)?,))?;
-        let (sender_name, m): (Bound<'py, PyAny>, Bound<'py, PyAny>) = method.call0()?.extract()?;
+        let (sender_name, m) = unpack2(&method.call0()?)?;
         mail = m;
         if sender_name.is_truthy()? {
             fullname = sender_name;
@@ -2102,7 +2171,7 @@ fn get_formatted_email<'py>(
     if !mail.is_truthy()? {
         return Ok(s(py, ""));
     }
-    let email = py.import("email")?;
+    let email = py.module("email")?;
     let header = email.getattr("header")?;
     let formatted = attr(py, "email.utils", "formataddr")?.call1(((fullname, mail),))?;
     let made = header
@@ -2135,7 +2204,7 @@ fn get_request_session<'py>(
     let adapter = match adapter.filter(|a| a.is_truthy().unwrap_or(false)) {
         Some(a) => a,
         None => {
-            let adapters = py.import("requests.adapters")?;
+            let adapters = py.module("requests.adapters")?;
             let retry = adapters.getattr("Retry")?.call(
                 (),
                 Some(&kw(
@@ -2253,7 +2322,7 @@ fn read_csv_content<'py>(
     for line in encoded.call_method1("splitlines", (true,))?.try_iter()? {
         lines.append(f.getattr("safe_decode")?.call1((line?,))?)?;
     }
-    let csv = py.import("csv")?;
+    let csv = py.module("csv")?;
     let mut dialect = csv.getattr("get_dialect")?.call1(("excel",))?;
     if let Some(d) = delimiter.filter(|d| d.is_truthy().unwrap_or(false)) {
         dialect = csv.getattr("excel")?.call0()?;

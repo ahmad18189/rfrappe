@@ -10,6 +10,7 @@
 //! row is dropped, not replaced (decision 0007, A).
 
 use crate::desk_assign::{b, db, is_exc, mattr, none, o, session_user, throw, tr};
+use crate::imports::Modules;
 use crate::utils::{builtin, frappe, kw, local, s, R};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PySet, PyString, PyTuple};
@@ -611,7 +612,7 @@ fn load_private_get_communications<'py>(
             )?;
             c.setattr(
                 "attachments",
-                py.import("json")?.call_method1("dumps", (files,))?,
+                py.module("json")?.call_method1("dumps", (files,))?,
             )?;
         }
     }

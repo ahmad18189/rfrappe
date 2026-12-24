@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Every function of the Rust extension that can call itself, directly or through others, must hold a
+`recursion::enter` (crates/frappe-py/src/recursion.rs) or be listed here with the reason why it ends.
+
+Usage (dev container): tools/recursion-check [--calls NAME] [/target/rfrappe/debug/lib_core.so]
+
+A value from Python, JSON, a filter or a template can be nested as deep as its sender likes, or contain
+itself. A function that follows it without a check runs off the stack, and the signal ends the worker.
+
+The call graph is read from the disassembly of a debug build (direct calls, calls through the library's
+own table of addresses, and functions whose address is taken). Functions that call `recursion::enter`
+and those of BOUNDED are taken out of it; what can still reach itself is printed. A call through a `dyn` object, or through
+Python, is not in the graph: Python counts its own frames there, and `Modules::module` checks the
+stack. --calls NAME also lists all cycles, guarded or not, with a function in them that calls NAME. Exit
+status 1 when a cycle is left, or when a BOUNDED entry is in none.
+"""
+
+import argparse
+import re
+import subprocess
+import sys
+from collections import defaultdict
+
+ENTER = "_core::recursion::enter"
+
+# function: why it cannot be entered again and again, whatever it is given
+BOUNDED: dict[str, str] = {
+	"<_core::engine::Run>::apply_filters": "calls itself for an item that is a dict or a Criterion, and both return without a further call",
+	"_core::permissions::has_child_permission": "one step: a parent that is a child table itself is refused",
+	"_core::model_utils::update_user_settings": "one step: get_user_settings calls it with for_update, and then it reads the row and not the settings",
+	"_core::jobs::execute_job": "retry_job allows five attempts",
+	"_core::doc::frappe_handler_check::holds": "walks a constant of this crate",
+	"_core::translate::from_apps": "one step: the parent of a language has no separator, so no parent",
+	"_core::safe_exec::remove_excluded": "stops at the third level",
+	"_core::version::version_get_diff": "one step: the rows of a child table are compared without their own tables",
+	"<_core::engine::Run>::permission_type": "one step: for the parent it is called without a parent",
+	"<_core::site::Ctx>::read_meta": "reads tabDocType and tabProperty Setter through the engine, which asks for no metadata of the DocTypes in CORE_DOCTYPES",
+	"_core::db::explain_query": "one step: the EXPLAIN itself is sent without `explain`",
+	"<_core::Database>::link": "a connection is there when it sends its first statement",
+	"<_core::Database>::commit": "the statements it sends are no writes, and only a write can make check_transaction_status commit",
+	"_core::permissions::get_roles": "one step: its query on tabHas Role is made without the engine, so it has no `_doctype` and is not masked",
+	"_core::permissions::decide": "one step: the second question has no document",
+	"_core::engine::is_table": "reads tabDocType without permission checks",
+	"_core::engine::is_single_doctype": "asks tabDocType or its metadata, and answers for DocType itself without asking",
+	"_core::engine::get_singles_dict": "reads tabSingles without permission checks",
+	"_core::engine::execute_child_queries": "a level needs a child table with a table field of its own, and each goes through Modules::module",
+	"<frappe_core::hooks::HookValue as core::cmp::PartialEq>::eq": "a HookValue is a constant or made by to_hook, which is guarded",
+	"<frappe_core::hooks::HookValue as core::clone::Clone>::clone": "as above",
+	"frappe_core::hooks::append_hook": "as above",
+	"_core::permissions::check_doctype_permission": "asks without a document, and only a check with one comes here",
+}
+
+
+def graph(library):
+	"""(names by address, addresses each function calls)"""
+	slots = {}
+	relocations = subprocess.run(["readelf", "-rW", library], capture_output=True, text=True, errors="replace")
+	for line in relocations.stdout.splitlines():
+		f = line.split()
+		if len(f) >= 4 and f[2] == "R_X86_64_RELATIVE":
+			slots[int(f[0], 16)] = int(f[3], 16)
+	start = re.compile(r"^([0-9a-f]+) <(.*)>:$")
+	call = re.compile(r"\b(?:call|j[a-z]+)\s+([0-9a-f]+) <")
+	slot = re.compile(r"\(%rip\).*# ([0-9a-f]+) <")
+	address = re.compile(r"\blea\b.*# ([0-9a-f]+) <(.*?)(\+0x[0-9a-f]+)?>\s*$")
+	names, edges, here = {}, defaultdict(set), None
+	dump = subprocess.Popen(
+		["objdump", "-d", "--no-show-raw-insn", "-C", library],
+		stdout=subprocess.PIPE, text=True, errors="replace",
+	)
+	for line in dump.stdout:
+		if m := start.match(line):
+			here = int(m.group(1), 16)
+			names[here] = m.group(2)
+		elif here is None:
+			continue
+		elif m := call.search(line):
+			edges[here].add(int(m.group(1), 16))
+		else:
+			if (m := slot.search(line)) and int(m.group(1), 16) in slots:
+				edges[here].add(slots[int(m.group(1), 16)])
+			if (m := address.search(line)) and not m.group(3):
+				edges[here].add(int(m.group(1), 16))
+	if dump.wait() or not names:
+		sys.exit(f"recursion-check: objdump gave nothing for {library}")
+	return names, edges
+
+
+def cycles(names, edges):
+	"""The strongly connected parts with more than one function, or one that calls itself (Tarjan)."""
+	index, low, on, stack, found = {}, {}, set(), [], []
+	for root in names:
+		if root in index:
+			continue
+		index[root] = low[root] = len(index)
+		stack.append(root)
+		on.add(root)
+		work = [(root, iter(edges.get(root, ())))]
+		while work:
+			node, rest = work[-1]
+			for to in rest:
+				if to not in names:
+					continue
+				if to not in index:
+					index[to] = low[to] = len(index)
+					stack.append(to)
+					on.add(to)
+					work.append((to, iter(edges.get(to, ()))))
+					break
+				if to in on:
+					low[node] = min(low[node], index[to])
+			else:
+				work.pop()
+				if work:
+					low[work[-1][0]] = min(low[work[-1][0]], low[node])
+				if low[node] == index[node]:
+					part = []
+					while not part or part[-1] != node:
+						part.append(stack.pop())
+						on.discard(part[-1])
+					if len(part) > 1 or node in edges.get(node, ()):
+						found.append(part)
+	return found
+
+
+def shortest(edges, part):
+	"""The shortest way from a function of this part back to itself."""
+	part, best = set(part), None
+	for root in part:
+		came, line = {root: None}, [root]
+		for node in line:
+			if root in edges.get(node, ()):
+				way = []
+				while node is not None:
+					way.append(node)
+					node = came[node]
+				if best is None or len(way) < len(best):
+					best = way[::-1]
+				break
+			for to in edges.get(node, set()) & part:
+				if to not in came:
+					came[to] = node
+					line.append(to)
+	return best
+
+
+def plain(name):
+	"""`_core::a::b::{{closure}}` is part of `_core::a::b`."""
+	return re.sub(r"(::\{\{closure\}\})+$", "", name)
+
+
+def ours(names, part):
+	own = re.compile(r"<?&?(_core|frappe_core)::")
+	return sorted({plain(names[at]) for at in part if own.match(names[at])})
+
+
+def main():
+	p = argparse.ArgumentParser()
+	p.add_argument("--calls")
+	p.add_argument("library", nargs="?", default="/target/rfrappe/debug/lib_core.so")
+	a = p.parse_args()
+	names, edges = graph(a.library)
+	enter = {at for at, name in names.items() if name == ENTER}
+	if not enter:
+		sys.exit(f"recursion-check: {ENTER} is not in {a.library}")
+	if a.calls:
+		wanted = {at for at, name in names.items() if a.calls in name}
+		for part in sorted(cycles(names, edges), key=len, reverse=True):
+			callers = ours(names, [at for at in part if edges.get(at, set()) & wanted])
+			if callers and ours(names, part):
+				print(f"  cycle of {len(part)} functions; these call {a.calls}: {'; '.join(callers)}")
+	guarded = {at for at, to in edges.items() if to & enter}
+	for at in guarded:
+		del edges[at]
+	print(f"{len(names)} functions, {len(guarded)} hold a guard")
+	for name in sorted({plain(names[at]) for at in guarded}):
+		print(f"  guarded  {name}")
+	seen = {name for part in cycles(names, edges) for name in ours(names, part)}
+	for name in sorted(BOUNDED):
+		print(f"  bounded  {name}: {BOUNDED[name]}" if name in seen else f"  NOT USED {name} is in BOUNDED and is in no cycle")
+	wrong = len(set(BOUNDED) - seen)
+	for at in [at for at in edges if plain(names.get(at, "")) in BOUNDED]:
+		del edges[at]
+	for part in sorted(cycles(names, edges), key=len, reverse=True):
+		if mine := ours(names, part):
+			wrong += 1
+			print(f"  OPEN     {len(part)} functions: {'; '.join(mine)}")
+			print(f"           for one: {' > '.join(names[at] for at in shortest(edges, part))}")
+	print("ok" if not wrong else f"{wrong} to look at")
+	return 1 if wrong else 0
+
+
+if __name__ == "__main__":
+	sys.exit(main())

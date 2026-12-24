@@ -1,0 +1,723 @@
+frappe.apps.get_apps	
+frappe.apps.get_incomplete_setup_route	
+frappe.apps.set_app_as_default	
+frappe.auth.get_logged_user	
+frappe.automation.doctype.assignment_rule.assignment_rule.bulk_apply	
+frappe.automation.doctype.auto_repeat.auto_repeat.AutoRepeat.fetch_linked_contacts	
+frappe.automation.doctype.auto_repeat.auto_repeat.AutoRepeat.get_auto_repeat_schedule	
+frappe.automation.doctype.auto_repeat.auto_repeat.generate_message_preview	methods=['POST']
+frappe.automation.doctype.auto_repeat.auto_repeat.get_auto_repeat_doctypes	
+frappe.automation.doctype.auto_repeat.auto_repeat.make_auto_repeat	
+frappe.automation.doctype.auto_repeat.auto_repeat.update_reference	
+frappe.automation.doctype.reminder.reminder.create_new_reminder	
+frappe.automation_engine.api.get_automation_capabilities	
+frappe.automation_engine.api.get_param_options	
+frappe.automation_engine.api.get_runs	
+frappe.automation_engine.api.run_manually	
+frappe.automation_engine.api.trial_run	
+frappe.automation_engine.api.validate_action_params	
+frappe.client.attach_file	methods=['POST', 'PUT']
+frappe.client.bulk_update	methods=['POST', 'PUT']
+frappe.client.cancel	methods=['POST', 'PUT']
+frappe.client.delete	methods=['DELETE', 'POST']
+frappe.client.get	
+frappe.client.get_count	
+frappe.client.get_doc_permissions	
+frappe.client.get_list	
+frappe.client.get_password	
+frappe.client.get_single_value	
+frappe.client.get_time_zone	allow_guest=True
+frappe.client.get_value	
+frappe.client.has_permission	
+frappe.client.insert	methods=['POST', 'PUT']
+frappe.client.insert_many	methods=['POST', 'PUT']
+frappe.client.is_document_amended	
+frappe.client.rename_doc	methods=['POST', 'PUT']
+frappe.client.save	methods=['POST', 'PUT']
+frappe.client.set_value	methods=['POST', 'PUT']
+frappe.client.submit	methods=['POST', 'PUT']
+frappe.client.validate_link_and_fetch	methods=['GET', 'QUERY']
+frappe.concurrency_limiter.get_stats	
+frappe.contacts.address_and_contact.filter_dynamic_link_doctypes	
+frappe.contacts.address_and_contact.remove_link	
+frappe.contacts.doctype.address.address.address_query	
+frappe.contacts.doctype.address.address.get_address_display	
+frappe.contacts.doctype.address.address.get_default_address	
+frappe.contacts.doctype.address_template.address_template.get_default_address_template	
+frappe.contacts.doctype.contact.contact.address_query	
+frappe.contacts.doctype.contact.contact.contact_query	
+frappe.contacts.doctype.contact.contact.download_vcard	
+frappe.contacts.doctype.contact.contact.download_vcards	
+frappe.contacts.doctype.contact.contact.get_contact_details	
+frappe.contacts.doctype.contact.contact.invite_user	
+frappe.core.api.file.create_new_folder	
+frappe.core.api.file.get_attached_images	
+frappe.core.api.file.get_files_by_search_text	
+frappe.core.api.file.get_files_in_folder	
+frappe.core.api.file.get_max_file_size	allow_guest=True
+frappe.core.api.file.move_file	
+frappe.core.api.file.unzip_file	methods=['POST']
+frappe.core.api.file.zip_files	
+frappe.core.api.user_invitation.accept_invitation	allow_guest=True, methods=['GET']
+frappe.core.api.user_invitation.cancel_invitation	methods=['PATCH', 'POST']
+frappe.core.api.user_invitation.get_pending_invitations	methods=['GET']
+frappe.core.api.user_invitation.invite_by_email	methods=['POST']
+frappe.core.api.user_invitation.resend_invitation	methods=['POST']
+frappe.core.doctype.access_log.access_log.make_access_log	
+frappe.core.doctype.attachment_queue.attachment_queue.AttachmentQueue.link_to_document	
+frappe.core.doctype.audit_trail.audit_trail.AuditTrail.compare_document	
+frappe.core.doctype.communication.email.make	
+frappe.core.doctype.communication.email.mark_email_as_seen	allow_guest=True, methods=('GET',)
+frappe.core.doctype.communication.email.undo_email_send	
+frappe.core.doctype.communication.scheduled_email.cancel_scheduled_email	methods=['POST']
+frappe.core.doctype.communication.scheduled_email.send_scheduled_email_now	methods=['POST']
+frappe.core.doctype.custom_icon.custom_icon.get_custom_icons	methods=['GET']
+frappe.core.doctype.data_export.exporter.export_data	
+frappe.core.doctype.data_import.data_import.DataImport.get_preview_from_template	
+frappe.core.doctype.data_import.data_import.download_errored_template	
+frappe.core.doctype.data_import.data_import.download_import_log	
+frappe.core.doctype.data_import.data_import.download_skipped_rows	
+frappe.core.doctype.data_import.data_import.download_template	
+frappe.core.doctype.data_import.data_import.form_start_import	
+frappe.core.doctype.data_import.data_import.get_export_count	
+frappe.core.doctype.data_import.data_import.get_import_fields	
+frappe.core.doctype.data_import.data_import.get_import_log_count	methods=['GET']
+frappe.core.doctype.data_import.data_import.get_import_logs	
+frappe.core.doctype.data_import.data_import.get_import_status	
+frappe.core.doctype.data_import.data_import.get_preview_from_template	
+frappe.core.doctype.data_import.data_import.stop_data_import	
+frappe.core.doctype.deleted_document.deleted_document.bulk_restore	
+frappe.core.doctype.deleted_document.deleted_document.restore	
+frappe.core.doctype.doctype.doctype.DocType.check_pending_migration	
+frappe.core.doctype.doctype.doctype.get_row_size_utilization	
+frappe.core.doctype.document_naming_settings.document_naming_settings.DocumentNamingSettings.get_current	
+frappe.core.doctype.document_naming_settings.document_naming_settings.DocumentNamingSettings.get_options	
+frappe.core.doctype.document_naming_settings.document_naming_settings.DocumentNamingSettings.get_transactions_and_prefixes	
+frappe.core.doctype.document_naming_settings.document_naming_settings.DocumentNamingSettings.preview_series	
+frappe.core.doctype.document_naming_settings.document_naming_settings.DocumentNamingSettings.update_amendment_rule	
+frappe.core.doctype.document_naming_settings.document_naming_settings.DocumentNamingSettings.update_series	
+frappe.core.doctype.document_naming_settings.document_naming_settings.DocumentNamingSettings.update_series_start	
+frappe.core.doctype.duckdb_sync.duckdb_sync.is_data_sync_pending	
+frappe.core.doctype.duckdb_sync.duckdb_sync.start_data_sync	
+frappe.core.doctype.error_log.error_log.clear_error_logs	
+frappe.core.doctype.error_log.error_log.get_fingerprint_stats	
+frappe.core.doctype.file.file.File.optimize_file	
+frappe.core.doctype.installed_applications.installed_applications.get_installed_app_order	
+frappe.core.doctype.installed_applications.installed_applications.update_installed_apps_order	
+frappe.core.doctype.log_settings.log_settings.get_log_doctypes	
+frappe.core.doctype.log_settings.log_settings.has_unseen_error_log	
+frappe.core.doctype.module_def.module_def.get_installed_apps	
+frappe.core.doctype.package.package.get_license_text	
+frappe.core.doctype.permission_inspector.permission_inspector.PermissionInspector.debug	
+frappe.core.doctype.prepared_report.prepared_report.delete_prepared_reports	
+frappe.core.doctype.prepared_report.prepared_report.download_attachment	
+frappe.core.doctype.prepared_report.prepared_report.enqueue_json_to_csv_conversion	
+frappe.core.doctype.prepared_report.prepared_report.get_reports_in_queued_state	
+frappe.core.doctype.prepared_report.prepared_report.make_prepared_report	
+frappe.core.doctype.prepared_report.prepared_report.stop_prepared_report	
+frappe.core.doctype.recorder.recorder.add_indexes	
+frappe.core.doctype.recorder.recorder.optimize	
+frappe.core.doctype.report.report.Report.set_doctype_roles	
+frappe.core.doctype.report.report.Report.set_print_defaults	
+frappe.core.doctype.report.report.Report.toggle_disable	
+frappe.core.doctype.role.role.Role.replicate_role	
+frappe.core.doctype.role.role.role_query	
+frappe.core.doctype.role_permission_for_page_and_report.role_permission_for_page_and_report.RolePermissionforPageandReport.reset_roles	
+frappe.core.doctype.role_permission_for_page_and_report.role_permission_for_page_and_report.RolePermissionforPageandReport.set_report_page_data	
+frappe.core.doctype.role_permission_for_page_and_report.role_permission_for_page_and_report.RolePermissionforPageandReport.update_report_page_data	
+frappe.core.doctype.rq_job.rq_job.get_custom_queues	
+frappe.core.doctype.rq_job.rq_job.remove_failed_jobs	
+frappe.core.doctype.rq_job.rq_job.stop_job	
+frappe.core.doctype.scheduled_job_type.scheduled_job_type.execute_event	
+frappe.core.doctype.scheduled_job_type.scheduled_job_type.skip_next_execution	
+frappe.core.doctype.server_script.server_script.enabled	
+frappe.core.doctype.server_script.server_script.get_autocompletion_items	
+frappe.core.doctype.session_default_settings.session_default_settings.get_session_default_values	
+frappe.core.doctype.session_default_settings.session_default_settings.set_session_default_values	
+frappe.core.doctype.sms_settings.sms_settings.get_contact_number	
+frappe.core.doctype.sms_settings.sms_settings.send_sms	
+frappe.core.doctype.submission_queue.submission_queue.SubmissionQueue.unlock_doc	
+frappe.core.doctype.submission_queue.submission_queue.get_latest_submissions	
+frappe.core.doctype.system_settings.system_settings.load	
+frappe.core.doctype.user.user.User.populate_role_profile_roles	
+frappe.core.doctype.user.user.bulk_add_roles	methods=['POST']
+frappe.core.doctype.user.user.bulk_remove_roles	methods=['POST']
+frappe.core.doctype.user.user.change_password	methods=['POST']
+frappe.core.doctype.user.user.clear_session	
+frappe.core.doctype.user.user.generate_keys	methods=['POST']
+frappe.core.doctype.user.user.get_all_roles	
+frappe.core.doctype.user.user.get_current_user_roles	
+frappe.core.doctype.user.user.get_email_awaiting	allow_guest=False
+frappe.core.doctype.user.user.get_module_profile	
+frappe.core.doctype.user.user.get_perm_info	
+frappe.core.doctype.user.user.get_timezones	
+frappe.core.doctype.user.user.has_email_account	
+frappe.core.doctype.user.user.impersonate	methods=['POST']
+frappe.core.doctype.user.user.reset_password	allow_guest=True, methods=['POST']
+frappe.core.doctype.user.user.set_first_password	methods=['POST']
+frappe.core.doctype.user.user.sign_up	allow_guest=True
+frappe.core.doctype.user.user.switch_theme	
+frappe.core.doctype.user.user.test_password_strength	allow_guest=True
+frappe.core.doctype.user.user.update_password	allow_guest=True, methods=['POST']
+frappe.core.doctype.user.user.user_query	
+frappe.core.doctype.user.user.verify_password	methods=['POST']
+frappe.core.doctype.user_invitation.user_invitation.UserInvitation.cancel_invite	
+frappe.core.doctype.user_invitation.user_invitation.UserInvitation.expire	
+frappe.core.doctype.user_permission.user_permission.add_user_permissions	
+frappe.core.doctype.user_permission.user_permission.check_applicable_doc_perm	
+frappe.core.doctype.user_permission.user_permission.clear_user_permissions	
+frappe.core.doctype.user_permission.user_permission.get_applicable_for_doctype_list	
+frappe.core.doctype.user_permission.user_permission.get_current_user_permissions	
+frappe.core.doctype.user_permission.user_permission.get_user_permission_list	
+frappe.core.doctype.user_type.user_type.get_user_id	
+frappe.core.doctype.user_type.user_type.get_user_linked_doctypes	
+frappe.core.page.permission_manager.permission_manager.add	
+frappe.core.page.permission_manager.permission_manager.get_permissions	
+frappe.core.page.permission_manager.permission_manager.get_roles_and_doctypes	
+frappe.core.page.permission_manager.permission_manager.get_standard_permissions	
+frappe.core.page.permission_manager.permission_manager.get_users_with_role	
+frappe.core.page.permission_manager.permission_manager.remove	
+frappe.core.page.permission_manager.permission_manager.reset	
+frappe.core.page.permission_manager.permission_manager.update	
+frappe.core.report.database_storage_usage_by_tables.database_storage_usage_by_tables.optimize_doctype	
+frappe.core.report.permitted_documents_for_user.permitted_documents_for_user.query_doctypes	
+frappe.custom.doctype.custom_field.custom_field.get_fields_label	
+frappe.custom.doctype.custom_field.custom_field.rename_fieldname	methods=['POST']
+frappe.custom.doctype.customize_form.customize_form.CustomizeForm.fetch_to_customize	
+frappe.custom.doctype.customize_form.customize_form.CustomizeForm.reset_layout	
+frappe.custom.doctype.customize_form.customize_form.CustomizeForm.reset_to_defaults	
+frappe.custom.doctype.customize_form.customize_form.CustomizeForm.save_customization	
+frappe.custom.doctype.customize_form.customize_form.CustomizeForm.trim_table	
+frappe.custom.doctype.customize_form.customize_form.get_link_filters_from_doc_without_customisations	
+frappe.custom.doctype.customize_form.customize_form.get_orphaned_columns	
+frappe.custom.doctype.doctype_layout.doctype_layout.DocTypeLayout.sync_fields	
+frappe.desk.calendar.get_events	
+frappe.desk.calendar.update_event	
+frappe.desk.desk_page.getpage	allow_guest=True
+frappe.desk.desktop.get_desktop_page	
+frappe.desk.desktop.get_installed_apps	
+frappe.desk.desktop.update_onboarding_step	
+frappe.desk.doc_preview.get_preview	methods=['GET']
+frappe.desk.doctype.bulk_update.bulk_update.BulkUpdate.bulk_update	
+frappe.desk.doctype.bulk_update.bulk_update.submit_cancel_or_update_docs	methods=['POST']
+frappe.desk.doctype.custom_html_block.custom_html_block.get_custom_blocks_for_user	
+frappe.desk.doctype.custom_sidebar.custom_sidebar.get_sidebar_layer	methods=['GET']
+frappe.desk.doctype.custom_sidebar.custom_sidebar.get_site_sidebar_layer	
+frappe.desk.doctype.custom_sidebar.custom_sidebar.get_user_sidebar_layer	
+frappe.desk.doctype.custom_sidebar.custom_sidebar.reset_site_sidebar	
+frappe.desk.doctype.custom_sidebar.custom_sidebar.reset_to_standard	
+frappe.desk.doctype.custom_sidebar.custom_sidebar.reset_user_sidebar	
+frappe.desk.doctype.custom_sidebar.custom_sidebar.save_sidebar_customization	
+frappe.desk.doctype.custom_sidebar.custom_sidebar.save_site_sidebar	
+frappe.desk.doctype.custom_workspace.custom_workspace.reset_workspace_customization	
+frappe.desk.doctype.dashboard.dashboard.get_permitted_cards	
+frappe.desk.doctype.dashboard.dashboard.get_permitted_charts	
+frappe.desk.doctype.dashboard.dashboard.submit_insights_dashboards_prompt	methods=['POST']
+frappe.desk.doctype.dashboard_chart.dashboard_chart.add_chart_to_dashboard	
+frappe.desk.doctype.dashboard_chart.dashboard_chart.create_dashboard_chart	
+frappe.desk.doctype.dashboard_chart.dashboard_chart.create_report_chart	
+frappe.desk.doctype.dashboard_chart.dashboard_chart.get	
+frappe.desk.doctype.dashboard_chart.dashboard_chart.get_charts_for_user	
+frappe.desk.doctype.dashboard_chart.dashboard_chart.get_parent_doctypes	
+frappe.desk.doctype.dashboard_chart_source.dashboard_chart_source.get_config	
+frappe.desk.doctype.dashboard_settings.dashboard_settings.create_dashboard_settings	
+frappe.desk.doctype.dashboard_settings.dashboard_settings.save_chart_config	
+frappe.desk.doctype.desktop_icon.desktop_icon.add_workspace_to_desktop	
+frappe.desk.doctype.desktop_layout.desktop_layout.delete_layout	
+frappe.desk.doctype.desktop_layout.desktop_layout.save_layout	
+frappe.desk.doctype.dock.dock.get_app_dock_layer	
+frappe.desk.doctype.dock.dock.get_site_dock_layer	
+frappe.desk.doctype.dock.dock.get_user_dock_layer	
+frappe.desk.doctype.dock.dock.mark_as_standard	
+frappe.desk.doctype.dock.dock.reset_dock_for_everyone	
+frappe.desk.doctype.dock.dock.save_app_dock	
+frappe.desk.doctype.dock.dock.save_site_dock	
+frappe.desk.doctype.dock.dock.save_user_dock	
+frappe.desk.doctype.dock.dock.unmark_as_standard	
+frappe.desk.doctype.event.event.delete_communication	
+frappe.desk.doctype.event.event.get_events	
+frappe.desk.doctype.event.event.update_attending_status	
+frappe.desk.doctype.form_tour.form_tour.reset_tour	
+frappe.desk.doctype.form_tour.form_tour.update_user_status	
+frappe.desk.doctype.global_search_settings.global_search_settings.get_global_search_field_options	
+frappe.desk.doctype.global_search_settings.global_search_settings.reset_global_search_settings_doctypes	methods=['POST']
+frappe.desk.doctype.global_search_settings.global_search_settings.update_global_search_fields	
+frappe.desk.doctype.kanban_board.kanban_board.add_card	
+frappe.desk.doctype.kanban_board.kanban_board.add_column	
+frappe.desk.doctype.kanban_board.kanban_board.archive_restore_column	
+frappe.desk.doctype.kanban_board.kanban_board.get_kanban_board_data	
+frappe.desk.doctype.kanban_board.kanban_board.get_kanban_boards	
+frappe.desk.doctype.kanban_board.kanban_board.get_kanban_column_page	
+frappe.desk.doctype.kanban_board.kanban_board.get_kanban_group_values	
+frappe.desk.doctype.kanban_board.kanban_board.quick_kanban_board	
+frappe.desk.doctype.kanban_board.kanban_board.save_settings	
+frappe.desk.doctype.kanban_board.kanban_board.set_indicator	
+frappe.desk.doctype.kanban_board.kanban_board.update_column_order	
+frappe.desk.doctype.kanban_board.kanban_board.update_order	
+frappe.desk.doctype.kanban_board.kanban_board.update_order_for_single_card	
+frappe.desk.doctype.list_filter.list_filter.delete_list_filter	
+frappe.desk.doctype.list_filter.list_filter.delete_list_layout	
+frappe.desk.doctype.list_filter.list_filter.update_list_filter	
+frappe.desk.doctype.list_filter.list_filter.update_list_layout	
+frappe.desk.doctype.list_view_settings.list_view_settings.get_default_listview_fields	
+frappe.desk.doctype.list_view_settings.list_view_settings.save_listview_settings	
+frappe.desk.doctype.module_onboarding.module_onboarding.ModuleOnboarding.reset_progress	
+frappe.desk.doctype.note.note.mark_as_seen	methods=['POST']
+frappe.desk.doctype.note.note.reset_notes	
+frappe.desk.doctype.notification_log.notification_log.get_notification_logs	
+frappe.desk.doctype.notification_log.notification_log.mark_all_as_read	
+frappe.desk.doctype.notification_log.notification_log.mark_as_read	
+frappe.desk.doctype.notification_log.notification_log.trigger_indicator_hide	
+frappe.desk.doctype.notification_settings.notification_settings.get_emailable_notification_types	
+frappe.desk.doctype.notification_settings.notification_settings.get_subscribed_documents	
+frappe.desk.doctype.notification_settings.notification_settings.set_seen_value	
+frappe.desk.doctype.notification_type.notification_type.enable_email_for_all_users	
+frappe.desk.doctype.notification_type.notification_type.get_notification_types	
+frappe.desk.doctype.number_card.number_card.add_card_to_dashboard	
+frappe.desk.doctype.number_card.number_card.create_number_card	
+frappe.desk.doctype.number_card.number_card.create_report_number_card	
+frappe.desk.doctype.number_card.number_card.get_cards_for_user	
+frappe.desk.doctype.number_card.number_card.get_percentage_difference	
+frappe.desk.doctype.number_card.number_card.get_result	
+frappe.desk.doctype.onboarding_step.onboarding_step.get_onboarding_steps	
+frappe.desk.doctype.route_history.route_history.deferred_insert	
+frappe.desk.doctype.route_history.route_history.frequently_visited_links	
+frappe.desk.doctype.sidebar.sidebar.get_app_sidebar_layer	
+frappe.desk.doctype.sidebar.sidebar.mark_as_standard	
+frappe.desk.doctype.sidebar.sidebar.reset_app_sidebar	
+frappe.desk.doctype.sidebar.sidebar.save_app_sidebar	
+frappe.desk.doctype.sidebar.sidebar.unmark_as_standard	
+frappe.desk.doctype.sidebar_item_group.sidebar_item_group.get_reports	
+frappe.desk.doctype.system_console.system_console.execute_code	methods=['POST']
+frappe.desk.doctype.system_console.system_console.show_processlist	
+frappe.desk.doctype.system_health_report.system_health_report.get_job_status	
+frappe.desk.doctype.tag.tag.add_tag	
+frappe.desk.doctype.tag.tag.add_tags	
+frappe.desk.doctype.tag.tag.get_documents_for_tag	
+frappe.desk.doctype.tag.tag.get_tagged_docs	
+frappe.desk.doctype.tag.tag.get_tags	
+frappe.desk.doctype.tag.tag.get_tags_list_for_awesomebar	
+frappe.desk.doctype.tag.tag.remove_tag	
+frappe.desk.doctype.todo.todo.new_todo	
+frappe.desk.doctype.workspace.workspace.delete_page	
+frappe.desk.doctype.workspace.workspace.get_assignable_modules	
+frappe.desk.doctype.workspace.workspace.get_manageable_workspaces	
+frappe.desk.doctype.workspace.workspace.get_workspace_settings	
+frappe.desk.doctype.workspace.workspace.new_page	
+frappe.desk.doctype.workspace.workspace.save_page	
+frappe.desk.doctype.workspace.workspace.set_workspace_module	
+frappe.desk.doctype.workspace.workspace.update_page	
+frappe.desk.doctype.workspace.workspace.update_workspace_settings	
+frappe.desk.doctype_settings.settings_map.get_settings_map	
+frappe.desk.doctype_settings.settings_map.has_settings_map	
+frappe.desk.form.activity.get_activity_timeline	
+frappe.desk.form.activity.get_more_email_activities	
+frappe.desk.form.activity.get_more_milestone_activities	
+frappe.desk.form.assign_to.add	
+frappe.desk.form.assign_to.add_multiple	
+frappe.desk.form.assign_to.close	
+frappe.desk.form.assign_to.remove	
+frappe.desk.form.assign_to.remove_multiple	
+frappe.desk.form.document_follow.follow_document	
+frappe.desk.form.document_follow.unfollow_document	
+frappe.desk.form.document_follow.update_follow	
+frappe.desk.form.grid_import.download_template	methods=['POST']
+frappe.desk.form.grid_import.get_column_map	methods=['POST']
+frappe.desk.form.grid_import.parse_file	methods=['POST']
+frappe.desk.form.grid_import.parse_google_sheet	methods=['POST']
+frappe.desk.form.grid_import.validate_rows	methods=['POST']
+frappe.desk.form.linked_with.cancel_all_linked_docs	
+frappe.desk.form.linked_with.delete_all_linked_docs	
+frappe.desk.form.linked_with.get	
+frappe.desk.form.linked_with.get_linked_docs_to_delete	
+frappe.desk.form.linked_with.get_linked_doctypes	
+frappe.desk.form.linked_with.get_submitted_linked_docs	
+frappe.desk.form.load.get_communications	
+frappe.desk.form.load.get_docinfo	
+frappe.desk.form.load.get_filtered_attachments	
+frappe.desk.form.load.get_user_info_for_viewers	
+frappe.desk.form.load.getdoc	
+frappe.desk.form.load.getdoctype	
+frappe.desk.form.save.cancel	methods=['POST', 'PUT']
+frappe.desk.form.save.discard	methods=['POST', 'PUT']
+frappe.desk.form.save.savedocs	methods=['POST', 'PUT']
+frappe.desk.form.utils.add_comment	methods=['POST', 'PUT']
+frappe.desk.form.utils.get_next	
+frappe.desk.form.utils.remove_attach	methods=['DELETE', 'POST']
+frappe.desk.form.utils.update_comment	
+frappe.desk.form.utils.update_comment_publicity	
+frappe.desk.gantt.update_task	
+frappe.desk.like.toggle_like	
+frappe.desk.link_preview.get_preview_data	
+frappe.desk.listview.get_group_by_count	
+frappe.desk.listview.get_list_settings	
+frappe.desk.listview.set_list_settings	
+frappe.desk.notifications.get_notification_info	
+frappe.desk.notifications.get_notifications	
+frappe.desk.notifications.get_open_count	
+frappe.desk.page.backups.backups.get_backup_files	
+frappe.desk.page.backups.backups.schedule_files_backup	
+frappe.desk.page.setup_wizard.setup_wizard.complete_app_setup	methods=['POST']
+frappe.desk.page.setup_wizard.setup_wizard.initialize_system_settings_and_user	
+frappe.desk.page.setup_wizard.setup_wizard.load_languages	
+frappe.desk.page.setup_wizard.setup_wizard.load_messages	
+frappe.desk.page.setup_wizard.setup_wizard.load_user_details	
+frappe.desk.page.setup_wizard.setup_wizard.setup_complete	
+frappe.desk.page.workspace_restore.workspace_restore.get_restorable_workspaces	
+frappe.desk.page.workspace_restore.workspace_restore.restore_workspace_edits	methods=['POST']
+frappe.desk.query_report.export_query	
+frappe.desk.query_report.get_data_for_custom_field	
+frappe.desk.query_report.get_print_format_data	
+frappe.desk.query_report.get_script	
+frappe.desk.query_report.run	
+frappe.desk.query_report.save_report	
+frappe.desk.reportview.delete_items	methods=['POST', 'DELETE']
+frappe.desk.reportview.delete_report	methods=['POST', 'DELETE']
+frappe.desk.reportview.export_query	
+frappe.desk.reportview.get	
+frappe.desk.reportview.get_count	
+frappe.desk.reportview.get_filter_dashboard_data	
+frappe.desk.reportview.get_list	
+frappe.desk.reportview.get_sidebar_stats	
+frappe.desk.reportview.get_stats	
+frappe.desk.reportview.save_report	methods=['POST', 'PUT']
+frappe.desk.search.awesomebar_search	
+frappe.desk.search.get_link_title	
+frappe.desk.search.get_names_for_mentions	
+frappe.desk.search.search_link	
+frappe.desk.search.search_widget	
+frappe.desk.treeview.add_node	
+frappe.desk.treeview.get_all_nodes	
+frappe.desk.treeview.get_children	
+frappe.email.doctype.auto_email_report.auto_email_report.download	
+frappe.email.doctype.auto_email_report.auto_email_report.send_now	
+frappe.email.doctype.email_account.email_account.EmailAccount.get_domain_values	
+frappe.email.doctype.email_account.email_account.EmailAccount.validate_frappe_mail_settings	
+frappe.email.doctype.email_account.email_account.get_append_to	
+frappe.email.doctype.email_account.email_account.pull_emails	
+frappe.email.doctype.email_account.email_account.set_email_password	
+frappe.email.doctype.email_group.email_group.EmailGroup.preview_welcome_url	
+frappe.email.doctype.email_group.email_group.add_subscribers	
+frappe.email.doctype.email_group.email_group.import_from	
+frappe.email.doctype.email_queue.email_queue.retry_sending	
+frappe.email.doctype.email_queue.email_queue.send_now	
+frappe.email.doctype.email_queue.email_queue.toggle_sending	
+frappe.email.doctype.email_template.email_template.get_email_template	
+frappe.email.doctype.email_template.email_template.get_email_templates	
+frappe.email.doctype.notification.notification.Notification.preview_meets_condition	
+frappe.email.doctype.notification.notification.Notification.preview_message	
+frappe.email.doctype.notification.notification.Notification.preview_subject	
+frappe.email.doctype.notification.notification.get_documents_for_today	
+frappe.email.email_body.get_email_html	
+frappe.email.get_communication_doctype	
+frappe.email.get_contact_list	
+frappe.email.get_recipient_avatars	
+frappe.email.inbox.create_email_flag_queue	
+frappe.email.inbox.mark_as_closed_open	
+frappe.email.inbox.mark_as_spam	
+frappe.email.inbox.mark_as_trash	
+frappe.email.inbox.move_email	
+frappe.email.queue.unsubscribe	allow_guest=True
+frappe.email.relink	
+frappe.flow.api.api.abort	methods=['POST']
+frappe.flow.api.api.attach_file	methods=['POST']
+frappe.flow.api.api.boot	
+frappe.flow.api.api.cancel_pending	methods=['POST']
+frappe.flow.api.api.cleanup_attachments	methods=['POST']
+frappe.flow.api.api.compact	methods=['POST']
+frappe.flow.api.api.create_session	methods=['POST']
+frappe.flow.api.api.delete_session	methods=['POST']
+frappe.flow.api.api.entries	
+frappe.flow.api.api.find_users	
+frappe.flow.api.api.is_enabled	methods=['GET']
+frappe.flow.api.api.list_sessions	
+frappe.flow.api.api.list_shares	
+frappe.flow.api.api.resume	methods=['POST']
+frappe.flow.api.api.rewind	methods=['POST']
+frappe.flow.api.api.run	methods=['POST']
+frappe.flow.api.api.save_secret	methods=['POST']
+frappe.flow.api.api.screen_result	methods=['POST']
+frappe.flow.api.api.session	
+frappe.flow.api.api.set_approval_mode	methods=['POST']
+frappe.flow.api.api.set_general_access	methods=['POST']
+frappe.flow.api.api.set_model	methods=['POST']
+frappe.flow.api.api.set_prefs	methods=['POST']
+frappe.flow.api.api.set_title	methods=['POST']
+frappe.flow.api.api.share_session	methods=['POST']
+frappe.flow.api.api.skills	
+frappe.flow.api.api.submit_feedback	methods=['POST']
+frappe.flow.api.api.sync_session	
+frappe.flow.api.api.system_prompt	
+frappe.flow.api.api.unshare_session	methods=['POST']
+frappe.flow.api.guest.can_stream	allow_guest=True, methods=['GET']
+frappe.flow.api.guest.entries	allow_guest=True, methods=['POST']
+frappe.flow.api.guest.send	allow_guest=True, methods=['POST'], xss_safe=True
+frappe.flow.api.guest.start	allow_guest=True, methods=['POST']
+frappe.flow.api.setup.add_model	methods=['POST']
+frappe.flow.api.setup.connect	methods=['POST']
+frappe.flow.api.setup.remove_provider	methods=['POST']
+frappe.flow.api.setup.services	
+frappe.flow.api.setup.setup_options	
+frappe.flow.api.setup.use_site_key	methods=['POST']
+frappe.flow.daemon.callback.callback	allow_guest=True, methods=['POST']
+frappe.flow.doctype.flow_knowledge_source.flow_knowledge_source.FlowKnowledgeSource.reconcile	
+frappe.flow.doctype.flow_knowledge_source.flow_knowledge_source.FlowKnowledgeSource.resync	
+frappe.flow.doctype.flow_model.flow_model.FlowModel.test_connection	
+frappe.flow.doctype.flow_model.flow_model.get_provider_models	
+frappe.flow.doctype.flow_tool.flow_tool.unavailable_tools	
+frappe.geo.country_info.get_country_timezone_info	allow_guest=True
+frappe.handler.download_file	allow_guest=True
+frappe.handler.logout	allow_guest=True, methods=['POST']
+frappe.handler.upload_file	allow_guest=True, methods=['POST']
+frappe.handler.web_logout	allow_guest=True, methods=['POST']
+frappe.integrations.doctype.connected_app.connected_app.ConnectedApp.get_openid_configuration	
+frappe.integrations.doctype.connected_app.connected_app.ConnectedApp.initiate_web_application_flow	
+frappe.integrations.doctype.connected_app.connected_app.callback	methods=['GET'], allow_guest=True
+frappe.integrations.doctype.connected_app.connected_app.has_token	
+frappe.integrations.doctype.geolocation_settings.geolocation_settings.autocomplete	
+frappe.integrations.doctype.google_calendar.google_calendar.authorize_access	
+frappe.integrations.doctype.google_calendar.google_calendar.google_callback	
+frappe.integrations.doctype.google_calendar.google_calendar.sync	
+frappe.integrations.doctype.google_contacts.google_contacts.authorize_access	methods=['POST']
+frappe.integrations.doctype.google_contacts.google_contacts.sync	
+frappe.integrations.doctype.google_settings.google_settings.get_file_picker_settings	
+frappe.integrations.doctype.ldap_settings.ldap_settings.login	allow_guest=True
+frappe.integrations.doctype.ldap_settings.ldap_settings.reset_password	
+frappe.integrations.doctype.social_login_key.social_login_key.SocialLoginKey.get_social_login_provider	
+frappe.integrations.doctype.webhook.webhook.Webhook.preview_meets_condition	
+frappe.integrations.doctype.webhook.webhook.Webhook.preview_request_body	
+frappe.integrations.doctype.webhook.webhook.get_all_queues	
+frappe.integrations.frappe_providers.cloud_settings.add_domain	methods=['POST']
+frappe.integrations.frappe_providers.cloud_settings.add_payment_method	methods=['POST']
+frappe.integrations.frappe_providers.cloud_settings.change_plan	methods=['POST']
+frappe.integrations.frappe_providers.cloud_settings.confirm_payment_method	methods=['POST']
+frappe.integrations.frappe_providers.cloud_settings.confirm_payment_method_checkout	methods=['POST']
+frappe.integrations.frappe_providers.cloud_settings.create_invoice_checkout	methods=['POST']
+frappe.integrations.frappe_providers.cloud_settings.create_payment_method_checkout	methods=['POST']
+frappe.integrations.frappe_providers.cloud_settings.create_topup_checkout	methods=['POST']
+frappe.integrations.frappe_providers.cloud_settings.get_account_url	methods=['GET']
+frappe.integrations.frappe_providers.cloud_settings.get_billing	methods=['GET']
+frappe.integrations.frappe_providers.cloud_settings.get_billing_profile	methods=['GET']
+frappe.integrations.frappe_providers.cloud_settings.get_checkout_status	methods=['POST']
+frappe.integrations.frappe_providers.cloud_settings.get_context	methods=['GET']
+frappe.integrations.frappe_providers.cloud_settings.get_domain_dns_records	methods=['POST']
+frappe.integrations.frappe_providers.cloud_settings.get_domains	methods=['GET']
+frappe.integrations.frappe_providers.cloud_settings.get_invoice_pdf	methods=['POST']
+frappe.integrations.frappe_providers.cloud_settings.get_invoices	methods=['GET']
+frappe.integrations.frappe_providers.cloud_settings.get_marketplace_apps	methods=['GET']
+frappe.integrations.frappe_providers.cloud_settings.get_payment_gateways	methods=['GET']
+frappe.integrations.frappe_providers.cloud_settings.get_plan_options	methods=['GET']
+frappe.integrations.frappe_providers.cloud_settings.get_task	methods=['GET']
+frappe.integrations.frappe_providers.cloud_settings.install_app	methods=['POST']
+frappe.integrations.frappe_providers.cloud_settings.pilot_request	methods=['GET', 'POST']
+frappe.integrations.frappe_providers.cloud_settings.reconcile_payment_setup	methods=['POST']
+frappe.integrations.frappe_providers.cloud_settings.remove_domain	methods=['POST']
+frappe.integrations.frappe_providers.cloud_settings.remove_payment_method	methods=['POST']
+frappe.integrations.frappe_providers.cloud_settings.save_billing_profile	methods=['POST']
+frappe.integrations.frappe_providers.cloud_settings.set_primary_domain	methods=['POST']
+frappe.integrations.frappe_providers.cloud_settings.uninstall_app	methods=['POST']
+frappe.integrations.frappe_providers.cloud_settings.update_apps	methods=['POST']
+frappe.integrations.frappe_providers.email_oauth.callback	allow_guest=True, methods=['GET']
+frappe.integrations.frappe_providers.email_oauth.get_one_click_services	
+frappe.integrations.frappe_providers.email_oauth.initiate_mailbox_connect	methods=['POST']
+frappe.integrations.frappe_providers.frappecloud_billing.api	
+frappe.integrations.frappe_providers.frappecloud_billing.consulting_request	methods=['POST']
+frappe.integrations.frappe_providers.frappecloud_billing.current_site_info	
+frappe.integrations.frappe_providers.frappecloud_billing.is_fc_site	
+frappe.integrations.frappe_providers.frappecloud_billing.send_verification_code	
+frappe.integrations.frappe_providers.frappecloud_billing.verify_verification_code	
+frappe.integrations.frappe_providers.trial_feedback.submit_trial_feedback	methods=['POST']
+frappe.integrations.google_oauth.callback	methods=['GET']
+frappe.integrations.oauth2.approve	methods=['POST']
+frappe.integrations.oauth2.authorize	allow_guest=True, methods=['GET', 'POST']
+frappe.integrations.oauth2.get_token	allow_guest=True, methods=['POST']
+frappe.integrations.oauth2.introspect_token	allow_guest=True, methods=['POST']
+frappe.integrations.oauth2.openid_profile	allow_guest=True, methods=['GET', 'POST']
+frappe.integrations.oauth2.register_client	allow_guest=True, methods=['POST']
+frappe.integrations.oauth2.revoke_token	allow_guest=True, methods=['POST']
+frappe.integrations.oauth2_logins.custom	allow_guest=True
+frappe.integrations.oauth2_logins.login_via_facebook	allow_guest=True
+frappe.integrations.oauth2_logins.login_via_fairlogin	allow_guest=True
+frappe.integrations.oauth2_logins.login_via_frappe	allow_guest=True
+frappe.integrations.oauth2_logins.login_via_github	allow_guest=True
+frappe.integrations.oauth2_logins.login_via_google	allow_guest=True
+frappe.integrations.oauth2_logins.login_via_keycloak	allow_guest=True
+frappe.integrations.oauth2_logins.login_via_office365	allow_guest=True
+frappe.integrations.oauth2_logins.login_via_salesforce	allow_guest=True
+frappe.model.document.Document.add_comment	
+frappe.model.document.Document.cancel	
+frappe.model.document.Document.discard	
+frappe.model.document.Document.rename	
+frappe.model.document.Document.submit	
+frappe.model.document.unlock_document	methods=['POST']
+frappe.model.mapper.make_mapped_doc	
+frappe.model.mapper.map_docs	
+frappe.model.rename_doc.update_document_title	methods=['POST']
+frappe.model.utils.user_settings.get	
+frappe.model.utils.user_settings.save	
+frappe.model.workflow.apply_workflow	
+frappe.model.workflow.bulk_workflow_approval	methods=['POST']
+frappe.model.workflow.can_cancel_document	
+frappe.model.workflow.get_common_transition_actions	
+frappe.model.workflow.get_transitions	
+frappe.modules.utils.export_customizations	
+frappe.onboarding.get_onboarding_status	
+frappe.onboarding.update_user_onboarding_status	
+frappe.ping	allow_guest=True
+frappe.printing.doctype.network_printer_settings.network_printer_settings.NetworkPrinterSettings.get_printers_list	
+frappe.printing.doctype.network_printer_settings.network_printer_settings.get_network_printer_settings	
+frappe.printing.doctype.print_format.classic_converter.get_beta_layout	
+frappe.printing.doctype.print_format.print_format.apply_draft	
+frappe.printing.doctype.print_format.print_format.convert_to_builder	
+frappe.printing.doctype.print_format.print_format.create_custom_format	
+frappe.printing.doctype.print_format.print_format.delete_version	
+frappe.printing.doctype.print_format.print_format.discard_draft	
+frappe.printing.doctype.print_format.print_format.get_version_fields	
+frappe.printing.doctype.print_format.print_format.get_versions	
+frappe.printing.doctype.print_format.print_format.make_default	
+frappe.printing.doctype.print_format.print_format.restore_classic_layout	
+frappe.printing.doctype.print_format.print_format.restore_version	
+frappe.printing.doctype.print_format.print_format.save_draft	
+frappe.printing.doctype.print_format.print_format.save_version	
+frappe.printing.doctype.print_settings.print_settings.follow_print_settings_pdf_generator	methods=['POST']
+frappe.printing.doctype.print_settings.print_settings.is_print_server_enabled	
+frappe.printing.page.print.print.get_print_settings_to_show	
+frappe.printing.page.print.print.get_print_styles	
+frappe.printing.page.print_format_builder_beta.print_format_builder_beta.get_google_fonts	
+frappe.push_notification.auth_webhook	allow_guest=True, methods=['GET']
+frappe.push_notification.subscribe	methods=['GET']
+frappe.push_notification.unsubscribe	methods=['GET']
+frappe.realtime.get_user_info	allow_guest=True
+frappe.realtime.has_permission	allow_guest=True
+frappe.recorder.delete	
+frappe.recorder.export_data	
+frappe.recorder.get	
+frappe.recorder.import_data	
+frappe.recorder.start	
+frappe.recorder.status	
+frappe.recorder.stop	
+frappe.rename_doc	methods=['POST', 'PUT']
+frappe.search.web_search	allow_guest=True
+frappe.sessions.clear	
+frappe.sessions.get_boot_assets_json	
+frappe.share.add	
+frappe.share.get_users	
+frappe.share.set_permission	
+frappe.studio.api.can_use_flow	
+frappe.studio.api.check_app_permission	
+frappe.studio.api.create_studio_file	
+frappe.studio.api.create_studio_folder	
+frappe.studio.api.delete_studio_file	
+frappe.studio.api.get_app_boot	
+frappe.studio.api.get_app_files	allow_guest=True, methods=['GET']
+frappe.studio.api.get_component_definition	
+frappe.studio.api.get_custom_vue_components	methods=['GET']
+frappe.studio.api.get_doctype_fields	
+frappe.studio.api.get_sort_fields	
+frappe.studio.api.get_studio_component	
+frappe.studio.api.get_studio_component_scripts	
+frappe.studio.api.get_studio_page_scripts	
+frappe.studio.api.get_whitelisted_methods	
+frappe.studio.api.list_studio_files	
+frappe.studio.api.read_studio_file	
+frappe.studio.api.rename_studio_file	
+frappe.studio.api.write_studio_file	
+frappe.studio.doctype.studio_app.studio_app.StudioApp.disable_app_export	
+frappe.studio.doctype.studio_app.studio_app.StudioApp.enable_app_export	
+frappe.studio.doctype.studio_app.studio_app.StudioApp.generate_app_build	
+frappe.studio.doctype.studio_app.studio_app.StudioApp.get_discarded_export_files	
+frappe.studio.doctype.studio_app.studio_app.StudioApp.publish_app	
+frappe.studio.doctype.studio_app.studio_app.StudioApp.unpublish_app	
+frappe.studio.doctype.studio_component.studio_component.StudioComponent.get_usages	
+frappe.studio.doctype.studio_component.studio_component.StudioComponent.set_app	
+frappe.studio.doctype.studio_page.copy_paste_handler.create_missing_dependencies	methods=['POST']
+frappe.studio.doctype.studio_page.copy_paste_handler.duplicate_page	methods=['POST']
+frappe.studio.doctype.studio_page.copy_paste_handler.paste_data_source	methods=['POST']
+frappe.studio.doctype.studio_page.copy_paste_handler.paste_page	methods=['POST']
+frappe.studio.doctype.studio_page.studio_page.StudioPage.get_copy	
+frappe.studio.doctype.studio_page.studio_page.StudioPage.get_dependencies	
+frappe.studio.doctype.studio_page.studio_page.StudioPage.publish	
+frappe.studio.doctype.studio_page.studio_page.StudioPage.revert	
+frappe.studio.doctype.studio_page.studio_page.StudioPage.save_draft	
+frappe.studio.doctype.studio_page.studio_page.StudioPage.save_page_field	
+frappe.studio.doctype.studio_page.studio_page.StudioPage.unpublish	
+frappe.studio.doctype.studio_page.studio_page.get_page	allow_guest=True, methods=['GET']
+frappe.studio.doctype.studio_page.studio_page.keep_variant	
+frappe.templates.includes.comments.comments.add_comment	allow_guest=True
+frappe.translate.get_all_languages	allow_guest=True
+frappe.translate.update_translations_for_source	
+frappe.twofactor.reset_otp_secret	
+frappe.utils.backups.fetch_latest_backups	
+frappe.utils.backups.get_backup_encryption_key	
+frappe.utils.change_log.get_versions	
+frappe.utils.change_log.show_update_popup	
+frappe.utils.change_log.update_last_known_versions	
+frappe.utils.csvutils.send_csv_to_client	
+frappe.utils.diff.get_version_diff	
+frappe.utils.diff.version_query	
+frappe.utils.file_manager.add_attachments	
+frappe.utils.global_search.search	
+frappe.utils.global_search.web_search	allow_guest=True
+frappe.utils.goal.get_monthly_goal_graph_data	
+frappe.utils.island.get_island_assets	
+frappe.utils.legacy_gravatar_cleanup.submit_gravatar_deletion_prompt	methods=['POST']
+frappe.utils.nestedset.rebuild_tree_for_doctype	
+frappe.utils.new_navigation_nudge.submit_new_navigation_prompt	methods=['POST']
+frappe.utils.pdf.is_wkhtmltopdf_valid	
+frappe.utils.print_format.download_multi_pdf	
+frappe.utils.print_format.download_multi_pdf_async	methods=['POST']
+frappe.utils.print_format.download_pdf	allow_guest=True
+frappe.utils.print_format.download_report_pdf	methods=['POST']
+frappe.utils.print_format.print_by_server	
+frappe.utils.print_format.render_letterhead_for_print	
+frappe.utils.print_format.render_report_jinja	
+frappe.utils.print_format.report_to_pdf	
+frappe.utils.print_format_generator.check_conditions	
+frappe.utils.print_format_generator.download_builder_preview_pdf	
+frappe.utils.print_format_generator.download_pdf	
+frappe.utils.print_format_generator.get_formatted_field_values	
+frappe.utils.print_format_generator.get_page_size_mm	
+frappe.utils.print_format_generator.get_qr_code	
+frappe.utils.print_format_generator.render_builder_preview	
+frappe.utils.print_format_generator.render_jinja_template	
+frappe.utils.sbom.generate_sbom	methods=['POST']
+frappe.utils.scheduler.activate_scheduler	
+frappe.utils.scheduler.get_scheduler_status	
+frappe.utils.telemetry.pulse.client.boot_config	allow_guest=True
+frappe.utils.telemetry.pulse.client.get_debug_info	
+frappe.utils.weasyprint.download_pdf	
+frappe.utils.weasyprint_legacy.download_pdf	
+frappe.website.doctype.discussion_reply.discussion_reply.delete_message	
+frappe.website.doctype.discussion_topic.discussion_topic.submit_discussion	
+frappe.website.doctype.help_article.help_article.add_feedback	allow_guest=True
+frappe.website.doctype.personal_data_deletion_request.personal_data_deletion_request.PersonalDataDeletionRequest.put_on_hold	
+frappe.website.doctype.personal_data_deletion_request.personal_data_deletion_request.PersonalDataDeletionRequest.trigger_data_deletion	
+frappe.website.doctype.personal_data_deletion_request.personal_data_deletion_request.confirm_deletion	allow_guest=True
+frappe.website.doctype.portal_settings.portal_settings.PortalSettings.reset	
+frappe.website.doctype.web_form.web_form.accept	methods=['POST', 'PUT'], allow_guest=True
+frappe.website.doctype.web_form.web_form.delete	methods=['POST', 'DELETE'], allow_guest=True
+frappe.website.doctype.web_form.web_form.delete_multiple	methods=['POST', 'DELETE']
+frappe.website.doctype.web_form.web_form.get_form_data	allow_guest=True
+frappe.website.doctype.web_form.web_form.get_web_form_filters	allow_guest=True
+frappe.website.doctype.web_form.web_form.get_web_form_list	allow_guest=True
+frappe.website.doctype.web_form_request.web_form_request.create_for_document	methods=['POST']
+frappe.website.doctype.web_form_request.web_form_request.get_requests_for_document	methods=['GET']
+frappe.website.doctype.web_page_view.web_page_view.get_page_view_count	
+frappe.website.doctype.web_page_view.web_page_view.make_view_log	allow_guest=True
+frappe.website.doctype.website_settings.google_indexing.authorize_access	methods=['POST']
+frappe.website.doctype.website_settings.website_settings.get_auto_account_deletion	allow_guest=True
+frappe.website.doctype.website_theme.website_theme.WebsiteTheme.get_apps	
+frappe.website.doctype.website_theme.website_theme.WebsiteTheme.set_as_default	
+frappe.workflow.doctype.workflow.workflow.get_workflow_methods	methods=['GET']
+frappe.workflow.doctype.workflow.workflow.get_workflow_state_count	
+frappe.workflow.doctype.workflow_action.workflow_action.apply_action	allow_guest=True
+frappe.workflow.doctype.workflow_action.workflow_action.confirm_action	
+frappe.www.contact.send_message	allow_guest=True
+frappe.www.list.get_list_data	
+frappe.www.login.login_via_key	allow_guest=True, methods=['GET']
+frappe.www.login.login_via_token	allow_guest=True
+frappe.www.login.send_login_link	allow_guest=True, methods=['POST']
+frappe.www.printview.get_html_and_style	
+frappe.www.printview.get_rendered_raw_commands	
+frappe.www.studio.get_context_for_dev	methods=['POST'], allow_guest=True
+frappe.www.third_party_apps.delete_client	

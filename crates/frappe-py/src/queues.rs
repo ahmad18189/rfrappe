@@ -8,6 +8,7 @@
 //! Redis Sentinel queue (`redis_queue_sentinel_enabled`).
 
 use crate::desk_assign::{mattr, none, o, throw};
+use crate::imports::Modules;
 use crate::utils::{frappe, kw, local, not_built, pystr, s, R};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PyString, PyTuple};
@@ -40,7 +41,7 @@ pub(crate) fn utils_get_bench_path(py: Python<'_>) -> PyResult<String> {
     {
         return Ok(root);
     }
-    let os_path = py.import("os.path")?;
+    let os_path = py.module("os.path")?;
     let file = frappe(py)?.getattr("__file__")?;
     let joined = os_path.call_method1(
         "join",
@@ -177,7 +178,7 @@ fn connect(py: Python<'_>) -> R<'_> {
 /// `get_redis_connection_without_auth` (background_jobs.py:736-741): one client per process.
 #[pyfunction]
 fn jobs_get_redis_connection_without_auth(py: Python<'_>) -> R<'_> {
-    let module = py.import(JOBS)?;
+    let module = py.module(JOBS)?;
     let existing = module.getattr("_redis_queue_conn")?;
     if !existing.is_none() {
         return Ok(existing);
@@ -227,7 +228,7 @@ fn redis_conn_once<'py>(py: Python<'py>) -> R<'py> {
             };
             if let Ok(text) = text() {
                 let _ = py
-                    .import("builtins")
+                    .module("builtins")
                     .and_then(|b| b.call_method1("print", (format!("\x1b[91m{text}\x1b[0m"),)));
             }
         })
@@ -254,7 +255,7 @@ fn jobs_get_redis_conn<'py>(
                         || is_error(py, &e, "redis.exceptions", "BusyLoadingError")?) =>
             {
                 attempt += 1;
-                py.import("time")?.call_method1("sleep", (1,))?;
+                py.module("time")?.call_method1("sleep", (1,))?;
             }
             Err(e) => return Err(e),
         }

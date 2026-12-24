@@ -7,6 +7,7 @@
 //! override of `get_permlevel_access`, `mask_fields` or `get` is called as in stock.
 
 use crate::desk_assign::{b, db, none, session_user};
+use crate::imports::Modules;
 use crate::utils::{builtin, frappe, kw, s, R};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PySet};
@@ -147,7 +148,7 @@ fn doc_copy_with_fieldlevel_read_permissions<'py>(
         return Ok(doc);
     }
     let copy = py
-        .import("copy")?
+        .module("copy")?
         .call_method1("deepcopy", (doc.call_method0("as_dict")?,))?;
     let doc = frappe(py)?.getattr("get_doc")?.call1((copy,))?;
     doc.call_method0("apply_fieldlevel_read_permissions")?;
@@ -188,7 +189,7 @@ fn doc_has_fieldlevel_read_restrictions(py: Python<'_>, doc: Bound<'_, PyAny>) -
 #[pyfunction]
 fn doc_mask_fields(py: Python<'_>, doc: Bound<'_, PyAny>) -> PyResult<()> {
     let mask = py
-        .import("frappe.model.utils.mask")?
+        .module("frappe.model.utils.mask")?
         .getattr("mask_field_value")?;
     let doctype = doc.getattr("doctype")?;
     let masked = masked_fields(py, &get_meta(py, &doctype)?, None)?;
@@ -389,7 +390,7 @@ fn doc_reset_values_if_no_permlevel_access<'py>(
     mask_fields: Bound<'py, PyAny>,
 ) -> PyResult<()> {
     let f = frappe(py)?;
-    let display = py.import("frappe.model")?.getattr("display_fieldtypes")?;
+    let display = py.module("frappe.model")?.getattr("display_fieldtypes")?;
     let ignored = doc
         .getattr("flags")?
         .call_method1("get", ("ignore_permlevel_for_fields", PyList::empty(py)))?;

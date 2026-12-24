@@ -6,6 +6,7 @@
 //! with stock's text, so the database sees what stock sends. Python's `re` is used where stock
 //! matches a Python regular expression, so the character classes are Python's.
 
+use crate::imports::Modules;
 use crate::qb::RunQuery;
 use crate::utils::{frappe, kw, raise, s, tr};
 use frappe_core::naming as core;
@@ -41,7 +42,7 @@ fn throw(py: Python<'_>, msg: &Bound<'_, PyAny>, exc: Option<Bound<'_, PyAny>>) 
 }
 
 fn invalid_series_error(py: Python<'_>) -> R<'_> {
-    py.import("frappe.model.naming")?
+    py.module("frappe.model.naming")?
         .getattr("InvalidNamingSeriesError")
 }
 
@@ -69,7 +70,7 @@ fn cstr_strip(py: Python<'_>, v: &Bound<'_, PyAny>) -> PyResult<String> {
 
 fn re_match(py: Python<'_>, pattern: &str, text: &str) -> PyResult<bool> {
     Ok(!py
-        .import("re")?
+        .module("re")?
         .call_method1("match", (pattern, text))?
         .is_none())
 }
@@ -80,7 +81,7 @@ fn db(py: Python<'_>) -> R<'_> {
 
 /// `frappe.query_builder.DocType("Series")`.
 fn series_table(py: Python<'_>) -> R<'_> {
-    py.import("frappe.query_builder")?
+    py.module("frappe.query_builder")?
         .getattr("DocType")?
         .call1(("Series",))
 }
@@ -151,7 +152,7 @@ pub(crate) fn has_custom_parser<'py>(py: Python<'py>, e: &Bound<'py, PyAny>) -> 
 #[pyfunction]
 pub(crate) fn determine_consecutive_week_number(datetime: &Bound<'_, PyAny>) -> PyResult<String> {
     let month: u32 = datetime.getattr("month")?.extract()?;
-    let w: String = datetime.call_method1("strftime", ("%V",))?.extract()?;
+    let w: String = crate::utils_date::strftime(datetime, "%V")?.extract()?;
     Ok(core::consecutive_week(month, &w))
 }
 
@@ -175,17 +176,17 @@ pub(crate) fn parse_naming_series<'py>(
         parts.try_iter()?.collect::<PyResult<_>>()?
     };
     let doc = doc.filter(|d| !d.is_none());
-    let sentinel = py.import("builtins")?.getattr("object")?.call0()?;
+    let sentinel = py.module("builtins")?.getattr("object")?.call0()?;
     let today = frappe(py)?
         .getattr("utils")?
         .getattr("now_datetime")?
         .call0()?;
-    let dt = py.import("datetime")?;
+    let dt = py.module("datetime")?;
     let part_types = PyTuple::new(
         py,
         [
-            py.import("builtins")?.getattr("int")?,
-            py.import("builtins")?.getattr("str")?,
+            py.module("builtins")?.getattr("int")?,
+            py.module("builtins")?.getattr("str")?,
             dt.getattr("datetime")?,
             dt.getattr("date")?,
             dt.getattr("time")?,
@@ -199,7 +200,7 @@ pub(crate) fn parse_naming_series<'py>(
             continue;
         }
         let text: String = e.extract()?;
-        let strftime = |f: &str| today.call_method1("strftime", (f,));
+        let strftime = |f: &str| crate::utils_date::strftime(&today, f);
         let part: Bound<'py, PyAny> = if text.starts_with('#') {
             if series_set {
                 s(py, "")
@@ -466,14 +467,14 @@ pub(crate) fn generate_random_string(length: Bound<'_, PyAny>) -> PyResult<Strin
     // Python's own function, as in stock: it refuses a negative length and one there is no memory for.
     let bytes: Vec<u8> = length
         .py()
-        .import("secrets")?
+        .module("secrets")?
         .call_method1("token_bytes", (&length,))?
         .extract()?;
-    Ok(core::b32hexencode(&bytes)
-        .chars()
-        .take(bytes.len())
-        .collect::<String>()
-        .to_lowercase())
+    let mut text = core::b32hexencode(&bytes).to_lowercase();
+    if !length.is_none() {
+        text.truncate(bytes.len()); // `[:None]` is the whole text
+    }
+    Ok(text)
 }
 
 /// `make_autoname(key="", doctype="", doc="", *, ignore_validate=False)` (naming.py:271-293).
@@ -593,7 +594,7 @@ fn format_autoname<'py>(
             parse_naming_series(py, parts.as_any(), None, Some(doc.bind(py).clone()), None)
         },
     )?;
-    py.import("re")?
+    py.module("re")?
         .call_method1("compile", (BRACED_PARAMS_PATTERN,))?
         .call_method1("sub", (replace, value))?
         .extract()
@@ -660,7 +661,7 @@ pub(crate) fn append_number_if_name_exists<'py>(
     }
     let value_text = value.str()?.to_string();
     let escaped: String = py
-        .import("re")?
+        .module("re")?
         .call_method1("escape", (value,))?
         .extract()?;
     let regex = format!("^{escaped}{separator}\\d+$");

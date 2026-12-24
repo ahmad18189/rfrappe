@@ -139,7 +139,7 @@ def test_bot03_1b_a_config_hook_that_needs_an_unbuilt_part_is_not_a_failed_hook(
 		config._run_extra_config({"extra_config": "frappe.config.qa1b_hook"})
 
 
-@pytest.mark.parametrize("name", ["get_password", "get_formatted", "db_set", "add_tag"])
+@pytest.mark.parametrize("name", ["round_floats_in", "precision", "db_set", "add_tag"])
 def test_bot03_1b_a_document_method_that_is_not_built_names_itself(name):
 	from frappe.model.document import Document
 

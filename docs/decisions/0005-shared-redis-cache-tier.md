@@ -515,9 +515,7 @@ expiry.
   (frappe:frappe/cache_manager.py:120, 317). RFrappe deletes it wherever it builds one of those paths
   (item 3).
 - `utm_<source>_<medium>_<campaign>`, one for the bench: a `tuple` of three `str` or `None`
-  (frappe:frappe/utils/data.py:3015-3019). Stock never deletes it and sets no expiry, and since all sites
-  share it, a slug set on one site can be served on another. RFrappe copies this; it is listed in the
-  deviations as stock behaviour for the owner to see.
+  (frappe:frappe/utils/data.py:3015-3019), without an expiry, as in stock.
 - `thumbnail_base64`, per site, one hash field for each file: a `dict` of `str` and `int`, or `None`
   (frappe:frappe/utils/data.py:1753-1801). Deleted only with the whole site cache, so a replaced file
   keeps its old thumbnail, as in stock.
@@ -529,3 +527,31 @@ building it.
 
 To compare for each key: one side writes and the other reads, in both directions; the expiry; and the
 deletes named above.
+
+## Amendment, 2026-12-24 (BOT-03 batch 5c and 1c: the remaining keys)
+
+Keys that these two batches read or write and that no amendment above names. Each has stock's name,
+value and expiry.
+
+- `linked_doctypes` and `linked_doctypes_without_ignore_user_permissions_enabled`, per site: hashes with
+  one field for each DocType, a `dict` of plain values (frappe:frappe/desk/form/linked_with.py:917-936).
+  A whole-site clear deletes both, a user's clear neither. Stock also deletes the DocType's field of the
+  first in `clear_cache(doctype=)` (frappe:frappe/cache_manager.py:79-83) and the whole second hash in
+  `clear_linked_doctype_cache` (frappe:frappe/core/doctype/doctype/doctype.py:2152-2153). RFrappe has
+  neither path yet: the first raises NotImplementedError, the module of the second is not there.
+- `automatic_linking_email`, per site: a `str` or `None`
+  (frappe:frappe/email/doctype/email_account/email_account.py:1168-1174), deleted by stock when an Email
+  Account is saved (:354-356).
+- `insert_queue_for_{doctype}`, per site: a list of JSON texts, which stock's scheduled `save_to_db`
+  empties (frappe:frappe/deferred_insert.py:16-60). It is a queue and not a cache: a whole-site clear
+  leaves it alone (frappe:frappe/hooks.py:624).
+- The results of `@redis_cache` on `get_modules_from_app` (frappe:frappe/utils/modules.py:147-149) and
+  `is_wkhtmltopdf_valid` (frappe:frappe/utils/pdf.py:503-510), under the names of batch 1b's amendment.
+  `wkhtmltopdf_version` is no shared key: stock asks `hset` and `hget` for a field of None, and both
+  return before they reach Redis.
+- `server_script_map`, per site, since batch 3: a `dict` of `dict`, `list` and `str`
+  (frappe:frappe/core/doctype/server_script/server_script_utils.py:52-88), deleted by stock when a Server
+  Script is saved or deleted, and by a whole-site clear.
+
+RFrappe's own two keys, `doctype_meta::{doctype}::rfrappe` and `doctype_form_meta::{doctype}::rfrappe`,
+are decision 0007's.
