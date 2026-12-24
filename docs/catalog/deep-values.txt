@@ -112,11 +112,11 @@ Result on the merged tree of batches 5c and 1b (evidence/bot03-5c, 2026-12-24, d
   endpoint sweep, signed in: 11,160 requests, not compared with stock.
   oversized integers: 13,031 requests. Of 3,611 answers beside stock 2,547 are the same and 677 a 500 on both,
     where RFrappe's page names no class; the rest are mostly endpoints that are not built and other data on
-    the two sites, and a to f below.
+    the two sites, and a to e below.
   Guest sweep: 49,670 requests with `select` and 49,670 with `read` permission. A sample of the
     answers with status 200 was compared: 3,564 of 3,564 the same in status, error class, number of rows and
     field names.
-  functions called in process with odd values: 1,123, no process killed, one panic (h below).
+  functions called in process with odd values: 1,123, no process killed, one panic (g below).
   tools/deep-values itself was not run on a release build of this tree (it was on the tree of the fix alone,
   the result further up).
 
@@ -130,9 +130,8 @@ c. A text field given the float 1.7e308 or 5e-324: RFrappe writes it out in full
 d. owner given as a number in an update: RFrappe 417 CannotChangeConstantError, stock 500 AttributeError.
 e. get_events with 0 or 5e-324 as start and end in JSON: RFrappe 200 with an empty list, stock 500
    AttributeError.
-f. getdoc of a name that does not exist: `null` where stock has `[]`.
-g. fmt_money with a precision past 64 bits, negative or a text raises NotImplementedError.
-h. xlsxutils' number format with a precision of 2**31 under a memory limit panics ("PyObject pointer is null").
+f. fmt_money with a precision past 64 bits, negative or a text raises NotImplementedError.
+g. xlsxutils' number format with a precision of 2**31 under a memory limit panics ("PyObject pointer is null").
    No request that reaches it is known.
 A naming_series longer than its field was compared on POST /api/resource only: the same as stock at 7 lengths
 from 4 to 300,000 characters. The other ways to send one end in RFrappe's NotImplementedError over HTTP:
