@@ -810,6 +810,9 @@ def _(msg, lang=None, context=None):
 	return _core.translate(msg, lang, context)
 
 
+_.__module__ = "frappe.utils.translations"  # stock defines it there and names it so in a refusal
+
+
 def unscrub(txt):
 	"""frappe:frappe/__init__.py:866-868."""
 	return txt.replace("_", " ").replace("-", " ").title()
@@ -1027,7 +1030,9 @@ import frappe  # noqa: E402
 import frappe.utils  # noqa: E402
 
 # The same objects as frappe.utils.data's, as stock imports them (frappe:frappe/__init__.py:43,1631).
-from frappe.utils.data import as_unicode, bold, cint, cstr, sbool  # noqa: E402, F811
+from frappe.utils.data import as_unicode, bold, cint, cstr, safe_encode, sbool  # noqa: E402, F811
+from frappe.utils.caching import deprecated_local_cache as local_cache  # noqa: E402
+from frappe.utils.translations import N_  # noqa: E402
 from frappe.utils import parse_json  # noqa: E402, F811
 
 
@@ -1090,6 +1095,11 @@ def whitelist(allow_guest=False, xss_safe=False, methods=None, rate_limit=None):
 		return fn
 
 	return innerfn
+
+
+def get_message_log() -> list[dict]:
+	"""frappe:frappe/utils/messages.py:130-131: a list of its own over the messages themselves."""
+	return list(local.message_log)
 
 
 def get_request_header(key, default=None):
@@ -1410,6 +1420,7 @@ import frappe.model.workflow  # noqa: E402
 import frappe.modules.utils  # noqa: E402
 import frappe.monitor  # noqa: E402
 import frappe.permissions  # noqa: E402
+import frappe.realtime  # noqa: E402
 import frappe.share  # noqa: E402
 import frappe.utils.background_jobs  # noqa: E402
 import frappe.utils.deprecations  # noqa: E402
@@ -1422,7 +1433,6 @@ _NOT_BUILT = (
 	"_optimizations",
 	"automation_engine",
 	"concurrency_limiter",
-	"realtime",
 	"sendmail",
 )
 

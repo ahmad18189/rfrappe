@@ -25,6 +25,13 @@ def get():
 	return _core.reportview_get()
 
 
+@frappe.whitelist()
+@frappe.read_only()
+def get_count() -> int | None:
+	"""reportview.py:78-121."""
+	return _core.reportview_get_count()
+
+
 def execute(doctype, *args, **kwargs):
 	"""reportview.py:124-125."""
 	return _core.reportview_execute(doctype, *args, **kwargs)

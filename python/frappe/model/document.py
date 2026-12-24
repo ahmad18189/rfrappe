@@ -125,6 +125,8 @@ def get_doc(*args, **kwargs):
 	if args and isinstance(args[0], Document):
 		return args[0]
 	if args and isinstance(args[0], str):
+		if len(args) > 2:
+			raise TypeError(f"get_doc_str() takes from 1 to 2 positional arguments but {len(args)} were given")
 		doctype = args[0]
 		name = args[1] if len(args) > 1 else None
 		controller = get_controller(doctype)
@@ -133,6 +135,8 @@ def get_doc(*args, **kwargs):
 	if args and isinstance(args[0], MappingProxyType):
 		args = (dict(args[0]), *args[1:])
 	if args and isinstance(args[0], dict):
+		if len(args) > 1:
+			raise TypeError(f"get_doc_from_dict() takes 1 positional argument but {len(args)} were given")
 		data = args[0]
 	elif not args and kwargs:
 		data = kwargs
@@ -241,6 +245,15 @@ class Document:
 	@frappe.whitelist()
 	def cancel(self):
 		return self._cancel()
+
+	@frappe.whitelist()
+	def discard(self):
+		"""document.py:1682-1700."""
+		_core.doc_discard(self)
+
+	def is_whitelisted(self, method_name):
+		"""document.py:1996-2001."""
+		_core.doc_is_whitelisted(self, method_name)
 
 	def delete(self, ignore_permissions=False, force=False, *, delete_permanently=False):
 		return frappe.delete_doc(

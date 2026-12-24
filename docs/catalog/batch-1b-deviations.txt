@@ -84,7 +84,7 @@ Differences:
    DoesNotExistError in stock too.
 13. cross1b "job_run": QA's job is frappe.auth.get_logged_user, and RFrappe has no frappe.auth module
    yet, so its worker fails the job with ModuleNotFoundError. "job_run_app", the same case with an app's
-   function, passes both ways.
+   function, passes both ways. Batch 6b2 built frappe.auth.get_logged_user, and "job_run" passes since.
 
 Not compared:
 14. argon2 hashes (passlib's second scheme; the reference environment stores pbkdf2_sha256); a real
@@ -193,8 +193,8 @@ From the review of this batch (2026-12-24):
 35. 40 methods of stock's Document that RFrappe lacks (get_password, get_formatted, db_set, add_tag, lock,
    ...) raise NotImplementedError naming themselves and their stock line instead of AttributeError
    (python/frappe/model/document.py `_NOT_BUILT`); a method built later takes its place without a change
-   there. hasattr() of one is now True, as in stock. Document.discard, whitelisted in stock, is left out: as
-   a stub it would answer a client "not permitted".
+   there. hasattr() of one is now True, as in stock. Document.discard, whitelisted in stock, was left out (as
+   a stub it would answer a client "not permitted") until batch 6b2, which built it.
 
 Found by the second independent review (2026-12-24), all of low severity:
 - Closed by batch 1c: a SystemExit raised in a background job is not caught, as in stock.

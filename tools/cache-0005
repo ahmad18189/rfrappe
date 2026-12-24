@@ -4,10 +4,12 @@ stock-built sites with the RFrappe framework (m5b) against stock Frappe 16.66.0 
 one MariaDB, one Redis.
 
 Usage (dev container, after tools/m5-fixture), with the stock interpreter:
-  /benches/m5/b/env/bin/python tools/cache-0005 --out /tmp/cache-out
+  /benches/m5/b/env/bin/python tools/cache-0005 --out /tmp/cache-out [--rfrappe-python P]
 
 Each step runs in a fresh process of the implementation it names (stock: /benches/m5/b/env,
-RFrappe: /target/rfrappe/venv), in the bench's sites folder. Requests go through each side's
+RFrappe: /target/rfrappe/venv or --rfrappe-python), in the bench's sites folder. The first line it
+prints names the code of RFrappe's side: `git rev-parse COMMIT:python/frappe` and `COMMIT:crates` give
+the same ids. Requests go through each side's
 own `frappe.app.application` with werkzeug's test client. Connection counts are MariaDB's
 `Connections` status, read on a root connection the step opened before it started. Secrets are
 read from the site config and the environment by the step itself and never printed. Exit 1 on
@@ -15,6 +17,7 @@ any failed test.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import subprocess
@@ -44,6 +47,38 @@ def site(name, request=False):
 def env(side):
 	base = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "VIRTUAL_ENV", "DEV_SERVER", "RFRAPPE_TRACE")}
 	return base | ({"PYTHONPATH": os.path.join(BENCH, "apps", "qa_m5")} if side == "rfrappe" else {})
+
+
+def git_tree(folder):
+	"""The id git gives this folder, from its files alone; without compiled files. None if it has none."""
+	entries = []
+	for e in os.scandir(folder):
+		if e.is_dir(follow_symlinks=False):
+			if e.name != "__pycache__" and (tree := git_tree(e.path)):
+				entries.append((e.name + "/", b"40000", tree))
+		elif not e.name.endswith((".so", ".pyc")):
+			with open(e.path, "rb") as f:
+				data = f.read()
+			mode = b"100755" if os.access(e.path, os.X_OK) else b"100644"
+			entries.append((e.name, mode, hashlib.sha1(b"blob %d\0" % len(data) + data).digest()))
+	body = b"".join(m + b" " + n.rstrip("/").encode() + b"\0" + h for n, m, h in sorted(entries, key=lambda x: x[0].encode()))
+	return hashlib.sha1(b"tree %d\0" % len(body) + body).digest() if entries else None
+
+
+def code_of(python):
+	"""The code this Python runs as `frappe`: its folder, the trees of its Python and Rust source and its _core."""
+	where = "import frappe, importlib.util as u; s = u.find_spec('frappe._core'); print(frappe.__file__); print(s.origin if s else '')"
+	p = subprocess.run([python, "-c", where], cwd=SITES, env=env("rfrappe"), capture_output=True, text=True, timeout=120)
+	if p.returncode:
+		sys.exit(f"{python} cannot import frappe: {(p.stderr.strip().splitlines() or ['?'])[-1][:300]}")
+	package, core = [os.path.dirname(p.stdout.splitlines()[0]), p.stdout.splitlines()[1]]
+	line = f"{python}: {package}"
+	if not core:
+		return line + " (stock)"
+	crates = os.path.join(package, "..", "..", "crates")
+	line += f", git tree {git_tree(package).hex()}, crates {git_tree(crates).hex() if os.path.isdir(crates) else 'not there'}"
+	with open(core, "rb") as f:
+		return line + f", _core sha256 {hashlib.sha256(f.read()).hexdigest()}"
 
 
 def run(side, code, stdin=None):
@@ -331,7 +366,10 @@ def main():
 	p = argparse.ArgumentParser()
 	p.add_argument("--out", default="/tmp/cache-out")
 	p.add_argument("--only", help="run only this test (for iterating; a sign-off run uses all)")
+	p.add_argument("--rfrappe-python", default=PY["rfrappe"])
 	a = p.parse_args()
+	PY["rfrappe"] = a.rfrappe_python
+	print(f"RFrappe's side: {code_of(PY['rfrappe'])}", flush=True)
 	os.makedirs(a.out, exist_ok=True)
 	sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 	import pymysql

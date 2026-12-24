@@ -1,0 +1,15 @@
+BOT-03 batch 6b2, merged onto batch 6a and the batches before it.
+Tree eebde5da7565bf98177415c92e6b97579c76a996, 2026-12-24, counted run, 18:25 to 18:25 UTC; x86-64 under WSL2, debug build.
+Ran on Bench 5. The run was split: Bench 3 desk5c, desk5d, form-cross-5e, form-cross-5e-stock, report-cross-both, report-cross-rf, report-timer; Bench 5 client-cross, client-cross-stock, client6b2, db, desk5e, docs, docs4b, meta-invalidation, perm-cross, perm6a; Bench 6 desk5a, form-cross, m5-lifecycle, query-diff, utils-diff, utils1b, utils1c, utils1c_files, utils1c_writes; Bench 8 p3-serve; Bench 9 cache-0005, cargo, cross1b, cross1b-control, deep-values, desk5b, desk5d_prepared, maturin, p3-serve-release, prepared-cross, proto-test, recursion-check, walk; Bench 10 deep-values-release.
+After it texts changed, and tools/cross1b and tools/cache-0005 take --rfrappe-python: no code of RFrappe did.
+
+ok   b62 X1 a Single saved by the client
+ok   b62 X1 a Single saved by the client, the other way round
+ok   b62 X2 a document the other has read is saved and discarded
+ok   b62 X2 a document the other has read is saved and discarded, the other way round
+ok   b62 X3 the client's copy is old after the other's save
+ok   b62 X3 the client's copy is old after the other's save, the other way round
+ok   b62 X4 the apps that have done their setup
+ok   b62 X4 the apps that have done their setup, the other way round
+8/8 cases pass
+client-cross-stock: exit 0

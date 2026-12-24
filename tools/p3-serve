@@ -618,6 +618,111 @@ def run_time(response):
 	return response
 
 
+TABLES62 = {"M5 Perm Doc": "name", "M5 Perm Item": "name", "M5 Owner Doc": "name", "M5 Order": "name", "M5 Order Item": "name",
+	"Singles": None, "Comment": "name", "Version": "name", "File": "name", "Error Log": "name", "Deleted Document": "name"}
+# (name, file, the row's own values): what the 6b2 downloads ask for, on tenant X only
+FILES62 = (
+	("q62-f-own", "/private/files/q62-own.txt", {}),
+	("q62-f-attached", "/private/files/q62-attached.txt", {"attached_to_doctype": "M5 Perm Doc", "attached_to_name": "d-b"}),
+	("q62-f-denied", "/private/files/q62-denied.txt", {"attached_to_doctype": "M5 Perm Doc", "attached_to_name": "hp-denied"}),
+	("q62-f-twice-1", "/private/files/q62-twice.txt", {"attached_to_doctype": "M5 Perm Doc", "attached_to_name": "hp-denied"}),
+	("q62-f-twice-2", "/private/files/q62-twice.txt", {"attached_to_doctype": "M5 Perm Doc", "attached_to_name": "d-b"}),
+	("q62-f-public", "/files/q62-public.txt", {"is_private": 0}),
+	("q62-f-html", "/files/q62-page.html", {"is_private": 0}),
+)
+
+
+def paths62(bench, site):
+	for url in sorted({f[1] for f in FILES62}):
+		yield url, os.path.join(bench, "sites", site, *([] if url.startswith("/private/") else ["public"]), *url.strip("/").split("/"))
+
+
+def clean62(cur, db, bench, site):
+	"""Take away what seed62 made and what a call left. Returns the rows and files that are still there: none, or
+	checks() fails."""
+	for table, column in (("File", "name"), ("M5 Perm Doc", "name"), ("M5 Plain Doc", "name"), ("M5 Owner Doc", "name"),
+			("M5 Perm Item", "parent")):
+		cur.execute(f"delete from `{db}`.`tab{table}` where `{column}` like 'q62-%%'")
+	cur.connection.commit()
+	left = []
+	for url, path in paths62(bench, site):
+		if os.path.exists(path):
+			os.remove(path)
+		left += [url] if os.path.exists(path) else []
+	cur.execute(f"select name from `{db}`.tabFile where name like 'q62-%%' union select name from `{db}`.`tabM5 Perm Doc` where name like 'q62-%%'"
+				f" union select name from `{db}`.`tabM5 Plain Doc` where name like 'q62-%%' union select name from `{db}`.`tabM5 Owner Doc` where name like 'q62-%%'")
+	return left + [r[0] for r in cur.fetchall()]
+
+
+def seed62(cur, db, bench, site):
+	"""The files of the 6b2 downloads with their rows, a document the clerk may read and not write, and one of
+	Administrator's that is shared with nobody."""
+	base = {"creation": "2026-01-02 00:00:00", "modified": "2026-01-02 00:00:00", "owner": "Administrator", "modified_by": "Administrator",
+			"docstatus": 0, "idx": 0}
+	rows_ = [("M5 Plain Doc", {"name": "q62-plain", "code": "q62"}), ("M5 Owner Doc", {"name": "q62-other", "title": "q62-other", "amount": 1})]
+	rows_ += [("File", {"name": name, "file_name": url.rsplit("/", 1)[1], "file_url": url, "is_private": 1, "is_folder": 0, **values})
+			  for name, url, values in FILES62]
+	for table, row in rows_:
+		row = base | row
+		cur.execute(f"insert into `{db}`.`tab{table}` ({', '.join(f'`{c}`' for c in row)}) values ({', '.join(['%s'] * len(row))})", tuple(row.values()))
+	cur.connection.commit()
+	for url, path in paths62(bench, site):
+		with open(path, "w") as f:
+			f.write(f"the text of {url}\n")
+
+
+def state62(cur, db):
+	"""Every row of the tables a 6b2 call can write, whole."""
+	out = {}
+	for table, key in TABLES62.items():
+		where = " where doctype='M5 Settings'" if table == "Singles" else ""
+		cur.execute(f"select * from `{db}`.`tab{table}`{where}")
+		columns = [d[0] for d in cur.description]
+		found = [dict(zip(columns, r, strict=True)) for r in cur.fetchall()]
+		out[table] = {r[key] if key else (r["doctype"], r["field"]): r for r in found}
+	return out
+
+
+def rows62(cur, db, cache_url, before):
+	"""The rows a 6b2 call added, changed and took away, by every column but random names and times. The rows are then
+	put back and read again, and stock's cached copy of the Single is dropped."""
+	import redis
+
+	def view(table, row):
+		return {k: normal5b(str(v)) for k, v in row.items() if k not in ("creation", "modified", "error", "fingerprint", "metadata", "trace_id")
+				and (k != "name" or not HASH.match(str(v))) and (row.get("field") != "modified" or k != "value")}
+
+	def put_back():
+		after = state62(cur, db)
+		for table, key in TABLES62.items():
+			was, now = before[table], after[table]
+			new, gone = [n for n in now if n not in was], [n for n in was if n not in now]
+			changed = [n for n in was if n in now and was[n] != now[n]]
+			for kind, rows_ in (("added", [now[n] for n in new]), ("gone", [was[n] for n in gone]), ("changed", [now[n] for n in changed])):
+				if rows_:
+					yield f"{table} {kind}", sorted((view(table, x) for x in rows_), key=lambda x: json.dumps(x, sort_keys=True))
+			for n in new + changed:
+				where, values = ("name=%s", (n,)) if key else ("doctype=%s and field=%s", n)
+				cur.execute(f"delete from `{db}`.`tab{table}` where {where}", values)
+			for n in gone + changed:
+				row = was[n]
+				cur.execute(f"insert into `{db}`.`tab{table}` ({', '.join(f'`{c}`' for c in row)}) values ({', '.join(['%s'] * len(row))})", tuple(row.values()))
+		cur.connection.commit()
+
+	out = dict(put_back())
+	out["not put back"] = sorted(dict(put_back()))
+	r = redis.from_url(cache_url)
+	r.delete(*(f"{db}|document_cache::{dt}::{dt}" for dt in ("M5 Settings",)))
+	return out
+
+
+def order62(v):
+	"""The keys of an answer in the order they were sent, at every depth."""
+	if isinstance(v, dict):
+		return [[k, order62(x)] for k, x in v.items()]
+	return [order62(x) for x in v] if isinstance(v, list) else None
+
+
 def key_order(body):
 	"""The keys of a 5c answer in the order they were sent (desk reads `docinfo` and `_link_titles` by
 	name; the order shows which step of the call wrote each)."""
@@ -934,6 +1039,9 @@ def run_http(side, python, bench, env, root, out, auths, common):
 		clean(cur, db)
 		clean5b(cur, db, common["redis_cache"])
 		clean1c(cur, db, common["redis_cache"])
+	for t in ("X", "Y"):
+		clean62(cur, dbs[t], bench, cfg[t])
+	seed62(cur, dbs["X"], bench, cfg["X"])
 	seed5b(cur, dbs["X"])
 	site5c(python, bench, env, cfg["X"], "seed")
 	site5c(python, bench, env, cfg["Y"], "clean")
@@ -944,6 +1052,7 @@ def run_http(side, python, bench, env, root, out, auths, common):
 	steps1b = {c["step"] for c in p3_scenario.CALLS_1B}
 	steps5d = {c["step"] for c in p3_scenario.CALLS_5D}
 	steps6a = {c["step"] for c in p3_scenario.CALLS_6A}
+	steps62 = {c["step"] for c in p3_scenario.CALLS_6B2}
 	bench_id = common["bench_id"]
 	import redis as _redis
 
@@ -976,8 +1085,14 @@ def run_http(side, python, bench, env, root, out, auths, common):
 			site, db = cfg[tenant], dbs[tenant]
 			auth = {"admin": auths[site]["Administrator"], "clerk": auths[site][CLERK], "clerk2": auths[site].get(CLERK2),
 					"bad": "nokey:nosecret", "guest": None}[call["user"]]
-			body = call.get("body")
-			if call.get("doc_from"):
+			body, form = call.get("body"), call.get("form")
+			if call.get("doc_from") and call["step"] in steps62:
+				doc = json.dumps((by_step[call["doc_from"]]["raw"].get("body") or {}).get("data", {}) | call.get("doc_change", {}))
+				if form is not None:
+					form = {call.get("doc_as", "doc"): doc, **form}
+				else:
+					body = {call.get("doc_as", "doc"): doc, **body}
+			elif call.get("doc_from"):
 				body = {"doc": json.dumps(by_step[call["doc_from"]]["raw"].get("body", {}).get("data", {}))}
 			if body and body.get("trace") == "TRACE":
 				body = body | {"trace": os.path.join(out, f"arc01-job-{side}.txt")}
@@ -1000,6 +1115,8 @@ def run_http(side, python, bench, env, root, out, auths, common):
 			if call["step"] in steps6a:
 				jobs_before = {j for q in QUEUES for j in queue_jobs(common["redis_queue"], bench_id, q)}
 				before6a = state6a(cur, db)
+			if call["step"] in steps62:
+				before62 = state62(cur, db)
 			started = time.monotonic()
 			if call.get("kind") == "die":
 				pre_crash |= workers_before
@@ -1022,7 +1139,7 @@ def run_http(side, python, bench, env, root, out, auths, common):
 							cfg["port"], site, "GET", "/api/method/qa_m5.p3.probe?hold=1", None, None, h["marker"])))
 						hold["thread"].start()
 						time.sleep(0.3)
-				r = request(cfg["port"], site, call["method"], call["path"], body, auth, marker, trace, call.get("timeout", 120), call.get("form"), call.get("raw"), call.get("quoted", False))
+				r = request(cfg["port"], site, call["method"], call["path"], body, auth, marker, trace, call.get("timeout", 120), form, call.get("raw"), call.get("quoted", False))
 				served.append((r.get("_pid"), tenant, marker))
 				if hold:
 					hold["thread"].join()
@@ -1124,6 +1241,10 @@ def run_http(side, python, bench, env, root, out, auths, common):
 				for q, j in [(q, j) for q in QUEUES for j in queue_jobs(common["redis_queue"], bench_id, q) if j not in jobs_before]:
 					entry["jobs"].append(normal5b(jobview5b(common["redis_queue"], j, names)))
 					drop_job(common["redis_queue"], bench_id, j, q)
+			if call["step"] in steps62:
+				entry["rows62"] = normal(rows62(cur, db, common["redis_cache"], before62), names)
+				entry["realtime"] = normal5b(normal(drain_events(events), names))
+				entry["key_order"] = order62(r.get("body"))
 			if call.get("seek_new_pid"):
 				entry["served_by_replacement_worker"] = r.get("_pid") not in pre_crash
 			if "expect" in call and r.get("status") != call["expect"]:
@@ -1232,6 +1353,7 @@ def run_http(side, python, bench, env, root, out, auths, common):
 		for t, db in dbs.items():
 			clean5b(cur, db, common["redis_cache"])
 			grants_left[t] = clean1c(cur, db, common["redis_cache"])
+		left62 = [x for t in ("X", "Y") for x in clean62(cur, dbs[t], bench, cfg[t])]
 		for t in ("X", "Y"):
 			site5d(common["stock_python"], bench, common["stock_env"], cfg[t], "clean")
 	sql, tids, unmarked = statements_by_marker(root, harness_threads(root), early)
@@ -1244,7 +1366,7 @@ def run_http(side, python, bench, env, root, out, auths, common):
 	for c in coverage_probes:
 		c["outside"] = outside(c["marker"])
 	return {"calls": results, "forwarded": forwarded, "forwarded5c": forwarded5c, "served": served, "first_workers": sorted(first_workers), "live_workers": sorted(live), "unmarked": unmarked,
-			"grants_left": grants_left, "redis_clients": redis, "baseline": baseline, "names": names, "connections": conn_delta,
+			"grants_left": grants_left, "left62": left62, "redis_clients": redis, "baseline": baseline, "names": names, "connections": conn_delta,
 			"coverage": {"done": coverage_done, "rounds": rounds, "probes": coverage_probes,
 						 "live_before": sorted(live), "live_after": sorted(live_after)}}
 
@@ -1624,6 +1746,8 @@ def checks(side, http, jobs, default):
 		problems.append(f"ARC-03 coverage not reached in {COVERAGE_SECONDS} s ({cov['rounds']} rounds)")
 	if any(http["grants_left"].values()):
 		problems.append(f"the permissions given for the 1c calls are still there: {http['grants_left']}")
+	if http["left62"]:
+		problems.append(f"rows or files of the 6b2 calls are still there: {http['left62']}")
 	if http["unmarked"]:
 		problems.append(f"ARC-03 connections ran queries without a marker: {http['unmarked'][:3]}")
 	for unm in (jobs["_unmarked"], default["_unmarked"]):

@@ -1,0 +1,18 @@
+BOT-03 batch 6b2, merged onto batch 6a and the batches before it.
+Tree eebde5da7565bf98177415c92e6b97579c76a996, 2026-12-24, counted run, 18:41 to 18:41 UTC; x86-64 under WSL2, debug build.
+Ran on Bench 5. The run was split: Bench 3 desk5c, desk5d, form-cross-5e, form-cross-5e-stock, report-cross-both, report-cross-rf, report-timer; Bench 5 client-cross, client-cross-stock, client6b2, db, desk5e, docs, docs4b, meta-invalidation, perm-cross, perm6a; Bench 6 desk5a, form-cross, m5-lifecycle, query-diff, utils-diff, utils1b, utils1c, utils1c_files, utils1c_writes; Bench 8 p3-serve; Bench 9 cache-0005, cargo, cross1b, cross1b-control, deep-values, desk5b, desk5d_prepared, maturin, p3-serve-release, prepared-cross, proto-test, recursion-check, walk; Bench 10 deep-values-release.
+After it texts changed, and tools/cross1b and tools/cache-0005 take --rfrappe-python: no code of RFrappe did.
+
+before:   SELECT `name` FROM `tabToDo` ORDER BY `creation` DESC
+changed:  SELECT `name` FROM `tabToDo` ORDER BY `idx` ASC
+restored: SELECT `name` FROM `tabToDo` ORDER BY `creation` DESC
+held:     SELECT `name` FROM `tabToDo` ORDER BY `creation` DESC
+committed: SELECT `name` FROM `tabToDo` ORDER BY `idx` DESC
+ok   same request keeps its meta
+ok   next request orders by the new meta
+ok   after the restore, the old meta again
+ok   while stock's transaction is open, the old meta
+ok   after stock's commit, the Property Setter
+ok   after it is deleted, the old meta again
+total: 6 checks, 6 passed, 0 failed
+meta-invalidation: exit 0

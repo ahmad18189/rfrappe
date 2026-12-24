@@ -1,0 +1,58 @@
+BOT-03 batch 6b2 (what a client calls: frappe.client, the document methods, the file download, and the small names of the apps):
+the routes and names resolved, with stock's source, RFrappe's home and how each was compared. Pair C only (SRS p.3): stock Frappe
+16.66.0 on m5a.localhost, RFrappe on m5b.localhost, bench /benches/m5/b, fixture tools/m5-fixture. What differs and what is not
+built: batch-6b2-deviations.txt.
+
+Compared by: client6b2 = tools/db-diff --corpus client6b2_corpus (tools/client6b2_corpus.py): 902 cases, in a cold and a warm
+pass, as Administrator, a System Manager, m5-clerk, m5-other, m5-web and Guest. A call goes through frappe.handler.execute_cmd inside a
+request, as over HTTP; compared are the answer or the error (class and text), everything on the response, the message log, the rows
+a write left and every statement by full text (cases that write: writes, locking reads and transaction control).
+p3 = tools/p3-serve, calls "q62-*" of tools/p3_scenario.py (CALLS_6B2): 309 HTTP calls as Administrator, m5-clerk and Guest, by
+token, in the shapes the apps send them (query string, form, JSON): status, headers, body, the order of the keys at every depth, every
+column of the rows a call wrote, the realtime messages, the statements. The rows are put back after each call.
+walk = tools/bot03-walk resolves it. Stock lines are frappe:frappe/<path>:<line> at the pinned commit (baseline.json).
+A name or a route is counted only through cases that are the same.
+
+Routes (10, served over HTTP; tools/bot03-walk routes 36 of 65, of which 35 are counted):
+
+route | stock | RFrappe | compared
+frappe.client.get_count | client.py:78 | crates/frappe-py/src/client.rs client_get_count, reportview_get_count (desk/reportview.py:78) | client6b2 "b62 get_count *"; p3 "q62-count*"
+frappe.client.get_value | client.py:120 | client.rs client_get_value, client_get_single_values (client.py:175), client_filter_fieldnames (:200) | client6b2 "b62 get_value *", "b62 get_single_values", "b62 _filter_fieldnames"; p3 "q62-value*"
+frappe.client.get_single_value | client.py:208 | python/frappe/client.py over frappe.db.get_single_value | client6b2 "b62 get_single_value *"; p3 "q62-single-value*"
+frappe.client.has_permission | client.py:357 | python/frappe/client.py over crates/frappe-py/src/permissions.rs | client6b2 "b62 has_permission *"; p3 "q62-perm-*"
+frappe.client.get_doc_permissions | client.py:368 | python/frappe/client.py over permissions.rs | client6b2 "b62 get_doc_permissions *"; p3 "q62-perms*"
+frappe.client.save | client.py:278 | python/frappe/client.py over crates/frappe-py/src/document.rs | client6b2 "b62 save *"; p3 "q62-save*"
+frappe.auth.get_logged_user | auth.py:459 | python/frappe/auth.py | client6b2 "b62 get_logged_user *"; p3 "q62-logged-user*"
+frappe.apps.get_apps | apps.py:36 | client.rs apps_get_apps | client6b2 "b62 get_apps *"; p3 "q62-apps-*"
+frappe.core.doctype.user.user.get_timezones | core/doctype/user/user.py:1075 | python/frappe/core/doctype/user/user.py | client6b2 "b62 get_timezones *"; p3 "q62-timezones-*"
+frappe.core.doctype.file.file.download_file | hooks.py:481 (override_whitelisted_methods) -> handler.py:261 | python/frappe/handler.py; the answer: client.rs as_raw (utils/response.py:129) | client6b2 "b62 download_file *"; p3 "q62-file*", with the form ERPNext posts to the site's root (erpnext:erpnext/regional/italy/italy.js)
+
+run_doc_method (its own line in the walk's names below) is served as /api/method/run_doc_method, as
+/api/method/frappe.handler.run_doc_method, and as /api/v2/document/<doctype>/<name>/method/<method>
+(api/v2.py:225, `execute_doc_method`): crates/frappe-py/src/doc_method.rs.
+
+Names (11 resolved and counted; walk imports 674 of 805, of which 660 are counted):
+
+name | stock | RFrappe | compared
+frappe.handler.run_doc_method | handler.py:296 | crates/frappe-py/src/doc_method.rs handler_run_doc_method | client6b2 "b62 run_doc_method *"; p3 "q62-run*", "q62-docs*", "q62-v2*"
+frappe.N_ | utils/translations.py:51 | python/frappe/utils/translations.py | client6b2 "b62 N_"
+frappe.get_message_log | utils/messages.py:130 | python/frappe/__init__.py | client6b2 "b62 get_message_log"
+frappe.local_cache | utils/caching.py:258 | python/frappe/utils/caching.py | client6b2 "b62 local_cache"
+frappe.safe_encode | utils/data.py:2927 | python/frappe/utils/data.py | client6b2 "b62 safe_encode"
+frappe.types.DF | types/DF.py | python/frappe/types/DF.py | client6b2 "b62 DF"
+frappe.handler.ALLOWED_MIMETYPES | handler.py:28 | python/frappe/handler.py | client6b2 "b62 ALLOWED_MIMETYPES"
+frappe.realtime.get_site_room | realtime/__init__.py:179 | python/frappe/realtime/__init__.py | client6b2 "b62 realtime rooms"
+frappe.geo.country_info.get_country_info | geo/country_info.py:14 | python/frappe/geo/country_info.py | client6b2 "b62 get_country_info", "b62 get_country_info all", "b62 get_country_info changed"
+frappe.automation.doctype.auto_repeat.auto_repeat.month_map | automation/doctype/auto_repeat/auto_repeat.py:30 | python/frappe/automation/doctype/auto_repeat/auto_repeat.py | client6b2 "b62 month_map"
+frappe.core.doctype.installed_applications.installed_applications.get_setup_wizard_completed_apps | core/doctype/installed_applications/installed_applications.py:156 | python/frappe/core/doctype/installed_applications/installed_applications.py | client6b2 "b62 setup wizard apps", "b62 setup wizard apps changed"
+
+frappe.get_desk_link, which the apps name beside these, is batch 6a's; "b62 get_desk_link" compares it as well.
+
+Built on the way, and compared by cases of their own:
+Document.discard and Document.is_whitelisted (model/document.py:1682, 1996; doc_method.rs): "b62 discard *", "b62 is_whitelisted";
+frappe.desk.reportview.get_count, frappe.utils.get_safe_filters; the names a command without a dot stands for
+(frappe.handler.get_attr, handler.py:280): "b62 cmd *"; the answers of type `download` and `csv` (utils/response.py:109, 129) and
+the body of an /api/v2 answer with messages or an error (utils/response.py:39, 146): p3 "q62-run-csv*", "q62-v2-*"; the answer to a method
+that a document has not (werkzeug's NotFound page): p3 "q62-v2-no-method-*"; frappe.get_doc refuses an argument too many: "b62 get_doc
+arguments".
+Loadable, so that their rights can be asked, and refusing to be saved: Website Settings, Installed Applications.

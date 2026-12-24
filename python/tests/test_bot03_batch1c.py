@@ -395,7 +395,7 @@ def test_bot03_1c_a_name_that_stock_has_is_never_read_as_nothing(ctx, path):
 		for template in ANSWERS:
 			with pytest.raises(NotImplementedError, match=rf"\.{name} "):
 				jenv.from_string(template.replace("NAME", name)).render(x=obj)
-	assert seen or path == "frappe._core.CallbackManager"
+	assert seen or path in ("frappe._core.CallbackManager", "frappe.model.document.Document")   # these have every name (Document since batch 6b2)
 
 
 @pytest.mark.parametrize("path", ["frappe.model.meta.Meta", "frappe.model.meta.MetaRow:DocField", "frappe.model.document.Document", "frappe._core.CallbackManager", "frappe.frappeclient.FrappeClient"])

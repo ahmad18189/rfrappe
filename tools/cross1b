@@ -3,7 +3,8 @@
 builder's (app_shapes to tree_moves). Usage, in the dev container with
 the bench lock held and after tools/m5-fixture:
   /benches/m5/b/env/bin/python tools/cross1b --control    # stock on both sides: must pass first
-  /benches/m5/b/env/bin/python tools/cross1b
+  /benches/m5/b/env/bin/python tools/cross1b [--rfrappe-python P]
+The first line it prints names the code of RFrappe's side (tools/cache-0005).
 Passwords here are this file's own test values. Steps report booleans, never a hash or a ciphertext."""
 
 import argparse
@@ -637,7 +638,7 @@ def refused_read(root, r):
 
 
 def job_run_app(root, r):
-	"""job_run with an app's function: RFrappe has no `frappe.auth` module yet, so its worker cannot run job_run's."""
+	"""job_run with an app's function."""
 	return job_run(root, r, "qa_m5.cache_shapes.session_user")
 
 
@@ -852,11 +853,13 @@ def main():
 	p = argparse.ArgumentParser()
 	p.add_argument("--control", action="store_true", help="stock on both sides: checks the cases, not RFrappe")
 	p.add_argument("--only", choices=NAMES)
+	p.add_argument("--rfrappe-python", default=T.PY["rfrappe"])
 	a = p.parse_args()
 	import pymysql
 
+	T.PY["rfrappe"] = T.PY["stock"] if a.control else a.rfrappe_python
+	print(f"RFrappe's side: {T.code_of(T.PY['rfrappe'])}", flush=True)
 	if a.control:
-		T.PY["rfrappe"] = T.PY["stock"]
 		T.env = lambda side, plain=T.env: plain("stock")
 	root = pymysql.connect(host=os.environ.get("DB_HOST", "mariadb"), user="root", password=os.environ["DB_ROOT_PASSWORD"], autocommit=True)
 	r = T.redis_conn()

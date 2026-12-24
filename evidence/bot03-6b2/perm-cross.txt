@@ -1,0 +1,38 @@
+BOT-03 batch 6b2, merged onto batch 6a and the batches before it.
+Tree eebde5da7565bf98177415c92e6b97579c76a996, 2026-12-24, counted run, 18:26 to 18:28 UTC; x86-64 under WSL2, debug build.
+Ran on Bench 5. The run was split: Bench 3 desk5c, desk5d, form-cross-5e, form-cross-5e-stock, report-cross-both, report-cross-rf, report-timer; Bench 5 client-cross, client-cross-stock, client6b2, db, desk5e, docs, docs4b, meta-invalidation, perm-cross, perm6a; Bench 6 desk5a, form-cross, m5-lifecycle, query-diff, utils-diff, utils1b, utils1c, utils1c_files, utils1c_writes; Bench 8 p3-serve; Bench 9 cache-0005, cargo, cross1b, cross1b-control, deep-values, desk5b, desk5d_prepared, maturin, p3-serve-release, prepared-cross, proto-test, recursion-check, walk; Bench 10 deep-values-release.
+After it texts changed, and tools/cross1b and tools/cache-0005 take --rfrappe-python: no code of RFrappe did.
+
+ok   b6a X a user's default: RFrappe writes, stock reads
+ok   b6a X a user's default: stock writes, RFrappe reads
+ok   b6a X a user's list: RFrappe writes, stock reads
+ok   b6a X a user's list: stock writes, RFrappe reads
+ok   b6a X a site default: RFrappe writes, stock reads
+ok   b6a X a site default: stock writes, RFrappe reads
+ok   b6a X a value of __global: RFrappe writes, stock reads
+ok   b6a X a value of __global: stock writes, RFrappe reads
+ok   b6a X the site's value and the user's: RFrappe writes, stock reads
+ok   b6a X the site's value and the user's: stock writes, RFrappe reads
+ok   b6a X a read between a write and its commit: RFrappe writes, stock reads
+ok   b6a X a read between a write and its commit: stock writes, RFrappe reads
+ok   b6a X a write that is rolled back: RFrappe writes, stock reads
+ok   b6a X a write that is rolled back: stock writes, RFrappe reads
+ok   b6a X the entries one fills and the other reads: RFrappe writes, stock reads
+ok   b6a X the entries one fills and the other reads: stock writes, RFrappe reads
+ok   b6a X a share: RFrappe writes, stock reads
+ok   b6a X a share: stock writes, RFrappe reads
+ok   b6a X a share as an app gives and takes it: RFrappe writes, stock reads
+ok   b6a X a share as an app gives and takes it: stock writes, RFrappe reads
+ok   b6a X a user permission: RFrappe writes, stock reads
+ok   b6a X a user permission: stock writes, RFrappe reads
+ok   b6a X add_user_permissions: RFrappe writes, stock reads
+ok   b6a X add_user_permissions: stock writes, RFrappe reads
+ok   b6a X a user permission between a write and its commit: RFrappe writes, stock reads
+ok   b6a X a user permission between a write and its commit: stock writes, RFrappe reads
+ok   b6a X the message to the browser: RFrappe writes, stock reads
+ok   b6a X the message to the browser: stock writes, RFrappe reads
+ok   b6a X the maps of a DocType: RFrappe writes, stock reads
+ok   b6a X the maps of a DocType: stock writes, RFrappe reads
+30/30 runs answer as stock with itself
+the site is as it was
+perm-cross: exit 0

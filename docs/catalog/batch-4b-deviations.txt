@@ -58,7 +58,8 @@ Differences:
 13. Document.rename and Document.add_comment are plain methods in RFrappe; stock decorates both
     with @frappe.whitelist (frappe:frappe/model/document.py:1702, 2073), which makes them callable
     through run_doc_method. RFrappe's Document methods carry no whitelist marks (as batch 4a);
-    run_doc_method is not built, so nothing reaches them by HTTP.
+    run_doc_method is not built, so nothing reaches them by HTTP. Marked since batch 1c and called through
+    run_doc_method since batch 6b2 ("b62 run_doc_method *").
 14. publish_realtime writes stock's JSON to the `events` channel of redis_queue
     (frappe:frappe/realtime/__init__.py:107-122) from Rust; when the socket.io server is down
     both drop the message (ConnectionError suppressed). Only the payloads are compared.

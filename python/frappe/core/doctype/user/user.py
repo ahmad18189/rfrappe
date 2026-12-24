@@ -4,9 +4,9 @@
 `user_query` (:1454-1485), Frappe's standard query for User (hooks.py:219), in Rust
 (`rust:desk_event`, batch 5a). Inserting, renaming and deleting a User, a new password, and the save
 of any user but Administrator and Guest, whose Contact it updates, are not built and fail visibly; so
-does the rest of the module. User's permission handlers (:1546-1559) are Rust's (`frappe-core` hooks)."""
+does the rest of the module but `get_timezones` (batch 6b2). User's permission handlers (:1546-1559) are Rust's (`frappe-core` hooks)."""
 
-from functools import cached_property
+from functools import cached_property, lru_cache
 from typing import Any
 
 import frappe
@@ -278,6 +278,19 @@ User.find_by_credentials = classmethod(_not_built("find_by_credentials"))
 def user_query(doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: dict[str, Any]):
 	"""user.py:1454-1485."""
 	return _core.user_query(doctype, txt, searchfield, start, page_len, filters)
+
+
+@frappe.whitelist()
+def get_timezones():
+	"""user.py:1075-1077."""
+	return {"timezones": _get_timezones()}
+
+
+@lru_cache(maxsize=1)
+def _get_timezones():
+	import pytz
+
+	return sorted(pytz.common_timezones)
 
 
 def create_contact(user, ignore_links=False, ignore_mandatory=False):

@@ -128,7 +128,7 @@ Route calls (tools/p3-serve, p3_scenario.CALLS_5A, QA's 35 calls):
     corpus (SETUP sets it, trap 1).
 25. HTTP paths RFrappe has not built, met by QA's calls and recorded before this batch: /api/v2
     ("q5a-sl-v2"), RPC through the body's `cmd` ("q5a-get-disallowed": stock answers 417,
-    "Failed to get method for command y"), and the Error Log snapshot of a 5xx response
+    "Failed to get method for command y"; built in batch 6b2, the call is the same since), and the Error Log snapshot of a 5xx response
     ("q5a-get-indexerror", "q5a-get-total-row", and the permanent "arc03-500": stock answers 500
     with its JSON; RFrappe's worker raises NotImplementedError and gunicorn answers its own 500
     page, without the after_request hooks, so without qa_m5's X-QA-Pid header). These calls, and

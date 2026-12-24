@@ -242,15 +242,19 @@ fn built_in_hook(py: Python<'_>, name: &str, kwargs: &Bound<'_, PyDict>) -> PyRe
                 return Err(not_built("CORS for privileged requests (an Origin header)"));
             }
         }
-        // frappe:frappe/flow/launcher.py:19-29: only GET text/html 200 responses of app pages.
+        // frappe:frappe/flow/launcher.py:19-29: only GET text/html 200 responses of app pages, and no app has
+        // its page under /api (a file that is HTML comes from there).
         "frappe.flow.launcher.add_to_page" => {
-            if let Some(response) = kwargs.get_item("response")? {
+            let (response, request) = (kwargs.get_item("response")?, kwargs.get_item("request")?);
+            if let (Some(response), Some(request)) = (response, request) {
                 if !response.is_none()
-                    && response
-                        .getattr("mimetype")?
-                        .extract::<Option<String>>()?
-                        .as_deref()
-                        == Some("text/html")
+                    && request.getattr("method")?.eq("GET")?
+                    && response.getattr("status_code")?.eq(200)?
+                    && response.getattr("mimetype")?.eq("text/html")?
+                    && !request
+                        .getattr("path")?
+                        .extract::<String>()?
+                        .starts_with("/api/")
                 {
                     return Err(not_built("the Flow launcher on HTML pages"));
                 }
@@ -1137,12 +1141,21 @@ fn dispatch<'py>(py: Python<'py>, request: &Bound<'py, PyAny>) -> PyResult<Bound
     if method == "OPTIONS" {
         return werkzeug.getattr("Response")?.call0();
     }
-    if local(py)?
+    let cmd = local(py)?
         .getattr("form_dict")?
-        .call_method1("get", ("cmd",))?
-        .is_truthy()?
-    {
-        return Err(not_built("RPC through form_dict.cmd"));
+        .call_method1("get", ("cmd",))?;
+    if cmd.is_truthy()? {
+        // Whatever the path (app.py:122-131): `handler.handle`, whose own answer is dropped.
+        return match cmd.extract::<String>() {
+            Ok(cmd) => {
+                let data = execute_cmd(py, &cmd)?;
+                if !data.is_none() && !is_response(py, &data)? {
+                    local(py)?.getattr("response")?.set_item("message", data)?;
+                }
+                build_json_response(py)
+            }
+            Err(_) => Err(not_built("a `cmd` that is no text")),
+        };
     }
     if !path.starts_with("/api/") {
         return Err(not_built(&format!(
@@ -1150,6 +1163,10 @@ fn dispatch<'py>(py: Python<'py>, request: &Bound<'py, PyAny>) -> PyResult<Bound
         )));
     }
     api_handle(py, request, &method, &path)
+}
+
+fn is_response(py: Python<'_>, data: &Bound<'_, PyAny>) -> PyResult<bool> {
+    data.is_instance(&py.module("werkzeug.wrappers")?.getattr("Response")?)
 }
 
 /// `frappe.api.handle` (frappe:frappe/api/__init__.py:28-82) with the v1 endpoints
@@ -1174,7 +1191,7 @@ fn api_handle<'py>(
             if data.is_none() {
                 return build_json_response(py);
             }
-            if data.is_instance(&py.module("werkzeug.wrappers")?.getattr("Response")?)? {
+            if is_response(py, &data)? {
                 return Ok(data);
             }
             response.set_item("message", data)?;
@@ -1266,6 +1283,9 @@ fn api_handle<'py>(
                 "POST /api/resource/<doctype>/<name> (run_method)",
             ))
         }
+        Route::V2DocMethod(doctype, name, method) => {
+            crate::doc_method::execute_doc_method_v2(py, &doctype, &name, &method)?
+        }
         Route::V2 => return Err(not_built("/api/v2")),
         Route::NotFound => return Err(raise_exc(py, "DoesNotExistError")),
         Route::MethodNotAllowed(valid) => {
@@ -1308,15 +1328,28 @@ fn request_form_data<'py>(
 /// likes and tagged documents; batch 1c: what the scripts and templates of its case list call).
 const BUILT_METHODS: &[&str] = &[
     "frappe.ping",
+    "frappe.handler.ping",
     "frappe.client.insert",
     "frappe.client.set_value",
     "frappe.client.delete",
     "frappe.client.submit",
     "frappe.client.cancel",
     "frappe.client.get_list",
+    "frappe.client.save",
+    "frappe.client.get_count",
+    "frappe.client.get_value",
+    "frappe.client.get_single_value",
+    "frappe.client.has_permission",
+    "frappe.client.get_doc_permissions",
+    "frappe.auth.get_logged_user",
+    "frappe.apps.get_apps",
+    "frappe.core.doctype.user.user.get_timezones",
+    "frappe.handler.download_file",
+    "frappe.handler.run_doc_method",
     "frappe.desk.search.search_link",
     "frappe.desk.search.search_widget",
     "frappe.desk.reportview.get",
+    "frappe.desk.reportview.get_count",
     "frappe.desk.reportview.delete_items",
     "frappe.desk.calendar.get_events",
     "frappe.desk.notifications.get_notifications",
@@ -1423,7 +1456,12 @@ fn execute_cmd<'py>(py: Python<'py>, cmd: &str) -> PyResult<Bound<'py, PyAny>> {
     {
         return Err(not_built(&format!("the Frappe method {cmd}")));
     }
-    let method = match f.getattr("get_attr")?.call1((cmd.as_str(),)) {
+    // handler.get_attr (:289-303): a name without a dot is one of the handler module's own.
+    let handler = py.module("frappe.handler")?;
+    if handler.getattr("_NOT_BUILT")?.contains(cmd.as_str())? {
+        return Err(not_built(&format!("the command {cmd}")));
+    }
+    let method = match handler.getattr("get_attr")?.call1((cmd.as_str(),)) {
         Ok(m) => m,
         Err(e) => {
             let msg = format!(
@@ -1433,22 +1471,31 @@ fn execute_cmd<'py>(py: Python<'py>, cmd: &str) -> PyResult<Bound<'py, PyAny>> {
             return Err(throw(py, &msg, "ValidationError"));
         }
     };
-    is_whitelisted(py, &method)?;
-    if !ctx.flag_on("in_safe_exec")? && local(py)?.getattr_opt("job")?.is_none() {
-        let http_method: String = local(py)?
-            .getattr("request")?
-            .getattr("method")?
-            .extract()?;
-        let allowed = f
-            .getattr("allowed_http_methods_for_whitelisted_func")?
-            .get_item(&method)?;
-        if !allowed.contains(http_method)? {
-            f.getattr("throw_permission_error")?.call0()?;
-        }
+    // run_doc_method checks the document's method itself (:85-87).
+    if !method.eq(handler.getattr("run_doc_method")?)? {
+        is_whitelisted(py, &method)?;
+        is_valid_http_method(py, &method)?;
     }
     let form = local(py)?.getattr("form_dict")?;
     f.getattr("call")?
         .call((method,), Some(form.cast::<PyDict>()?))
+}
+
+/// `is_valid_http_method(method)` (frappe:frappe/handler.py:102-113).
+#[pyfunction]
+pub(crate) fn is_valid_http_method(py: Python<'_>, method: &Bound<'_, PyAny>) -> PyResult<()> {
+    if Ctx::new(py)?.flag_on("in_safe_exec")? || local(py)?.getattr_opt("job")?.is_some() {
+        return Ok(());
+    }
+    let f = frappe(py)?;
+    let http_method = local(py)?.getattr("request")?.getattr("method")?;
+    let allowed = f
+        .getattr("allowed_http_methods_for_whitelisted_func")?
+        .get_item(method)?;
+    if !allowed.contains(http_method)? {
+        f.getattr("throw_permission_error")?.call0()?;
+    }
+    Ok(())
 }
 
 /// `frappe.is_whitelisted(method)` (frappe:frappe/__init__.py:493-511).
@@ -1483,20 +1530,19 @@ pub(crate) fn is_whitelisted(py: Python<'_>, method: &Bound<'_, PyAny>) -> PyRes
         return Err(ctx.throw_titled(&msg, "PermissionError", "Method Not Allowed"));
     }
     if is_guest && !f.getattr("xss_safe_methods")?.contains(method)? {
-        // frappe:frappe/__init__.py:506-511: sanitize_html on each string argument. It returns
-        // JSON and tag-free text unchanged (html_utils.py:175-180); the nh3 cleaning of the
-        // rest is not built.
-        let json = py.module("json")?;
+        // frappe:frappe/__init__.py:506-511: each argument that is text.
+        let sanitize_html = py
+            .module("frappe.utils.html_utils")?
+            .getattr("sanitize_html")?;
         let form = local(py)?.getattr("form_dict")?;
-        for item in form.call_method0("items")?.try_iter()? {
-            let value = item?.get_item(1)?;
-            let Ok(text) = value.extract::<String>() else {
-                continue;
-            };
-            if core::has_html_tag(&text) && json.call_method1("loads", (&text,)).is_err() {
-                return Err(not_built(
-                    "sanitising HTML in a Guest call's arguments (nh3)",
-                ));
+        for item in form
+            .call_method0("copy")?
+            .call_method0("items")?
+            .try_iter()?
+        {
+            let (key, value) = item?.extract::<(Bound<'_, PyAny>, Bound<'_, PyAny>)>()?;
+            if value.is_instance_of::<pyo3::types::PyString>() {
+                form.set_item(key, sanitize_html.call1((value,))?)?;
             }
         }
     }
@@ -1530,9 +1576,17 @@ fn build_json_response(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
         return crate::report_export::as_binary(py);
     }
     if kind.is_truthy()? && kind.extract::<String>().ok().as_deref() != Some("json") {
-        return Err(not_built(&format!("responses of type {}", kind.str()?)));
+        return match kind.extract::<String>().ok().as_deref() {
+            Some("download") => crate::client::as_raw(py),
+            Some("csv") => crate::client::as_csv(py),
+            _ => Err(not_built(&format!("responses of type {}", kind.str()?))),
+        };
     }
-    make_logs_v1(py)?;
+    if is_api_v2(py)? {
+        make_logs_v2(py)?;
+    } else {
+        make_logs_v1(py)?;
+    }
     let out = py
         .module("werkzeug.wrappers")?
         .getattr("Response")?
@@ -1603,6 +1657,57 @@ fn traceback_allowed(py: Python<'_>, status: u16) -> PyResult<bool> {
         status,
         conf(py, "logging")?.is_truthy()?,
     ))
+}
+
+/// `get_api_version` (frappe:frappe/api/__init__.py:102-108).
+fn is_api_v2(py: Python<'_>) -> PyResult<bool> {
+    let path: String = local(py)?.getattr("request")?.getattr("path")?.extract()?;
+    Ok(path.starts_with("/api/v2"))
+}
+
+/// `_make_logs_v2` (frappe:frappe/utils/response.py:212-219).
+fn make_logs_v2(py: Python<'_>) -> PyResult<()> {
+    let local = local(py)?;
+    let response = local.getattr("response")?;
+    let messages = local.getattr("message_log")?;
+    if messages.is_truthy()? {
+        response.set_item("messages", messages)?;
+    }
+    let debug = local.getattr("debug_log")?;
+    if debug.is_truthy()? && traceback_allowed(py, 500)? {
+        let out = PyList::empty(py);
+        for m in debug.try_iter()? {
+            out.append([("message", m?)].into_py_dict(py)?)?;
+        }
+        response.set_item("debug", out)?;
+    }
+    Ok(())
+}
+
+/// `response.errors` of `report_error` for `/api/v2` (response.py:55-61), with
+/// `_link_error_with_message_log` (:81-88): the message that the exception itself logged moves there.
+fn report_error_v2(py: Python<'_>, err: &PyErr, traceback: Option<&str>) -> PyResult<()> {
+    let local = local(py)?;
+    let error = [("type", err.get_type(py).name()?)].into_py_dict(py)?;
+    if let Some(text) = traceback {
+        error.set_item("exception", text)?;
+    }
+    let id = err.value(py).getattr_opt("__frappe_exc_id")?;
+    let id = id.unwrap_or_else(|| py.None().into_bound(py));
+    let messages = local.getattr("message_log")?;
+    for message in messages.call_method0("copy")?.try_iter()? {
+        let message = message?;
+        if message.call_method1("get", ("__frappe_exc_id",))?.eq(&id)? {
+            error.call_method1("update", (&message,))?;
+            messages.call_method1("remove", (&message,))?;
+            for key in ["raise_exception", "__frappe_exc_id"] {
+                error.call_method1("pop", (key, py.None()))?;
+            }
+            break;
+        }
+    }
+    let response = local.getattr("response")?;
+    response.set_item("errors", PyList::new(py, [error])?)
 }
 
 /// `_make_logs_v1` (frappe:frappe/utils/response.py:190-209).
@@ -1686,7 +1791,9 @@ fn handle_exception<'py>(py: Python<'py>, err: PyErr) -> PyResult<Bound<'py, PyA
     if !core::respond_as_json(accept.as_deref(), is_ajax, &path) {
         return Err(not_built("HTML error pages"));
     }
-    // report_error(status) (response.py:39-65), v1.
+    // report_error(status) (response.py:39-65).
+    let v2 = is_api_v2(py)?;
+    let mut traceback = None;
     if traceback_allowed(py, status)? && (status != 404 || conf(py, "logging")?.is_truthy()?) {
         let tb = py
             .module("traceback")?
@@ -1694,14 +1801,23 @@ fn handle_exception<'py>(py: Python<'py>, err: PyErr) -> PyResult<Bound<'py, PyA
         let text: String = pyo3::types::PyString::new(py, "")
             .call_method1("join", (tb,))?
             .extract()?;
-        f.getattr("errprint")?.call1((text.as_str(),))?;
+        if v2 {
+            println!("{text}");
+            traceback = Some(text);
+        } else {
+            f.getattr("errprint")?.call1((text.as_str(),))?;
+            local
+                .getattr("response")?
+                .set_item("exception", text.lines().last().unwrap_or(""))?;
+        }
+    }
+    if v2 {
+        report_error_v2(py, &err, traceback.as_deref())?;
+    } else {
         local
             .getattr("response")?
-            .set_item("exception", text.lines().last().unwrap_or(""))?;
+            .set_item("exc_type", err.get_type(py).name()?)?;
     }
-    local
-        .getattr("response")?
-        .set_item("exc_type", err.get_type(py).name()?)?;
     let response = build_json_response(py)?;
     response.setattr("status_code", status)?;
     if err.get_type(py).is(&f.getattr("AuthenticationError")?) {
@@ -1962,6 +2078,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<HTTPRequest>()?;
     module.add_function(wrap_pyfunction!(handle_request, module)?)?;
     module.add_function(wrap_pyfunction!(execute_cmd, module)?)?;
+    module.add_function(wrap_pyfunction!(is_valid_http_method, module)?)?;
     module.add_function(wrap_pyfunction!(init_request, module)?)?;
     module.add_function(wrap_pyfunction!(get_system_settings, module)?)?;
     module.add_function(wrap_pyfunction!(after_response, module)?)?;

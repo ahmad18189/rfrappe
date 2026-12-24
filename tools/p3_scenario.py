@@ -18,7 +18,8 @@ RFrappe (m5b + m5d), tenants interleaved by Host. Each call is a dict:
   before_hooks  the call is refused before the before_request hook that writes the marker, so p3-serve
           finds its connections by their time
 
-`doc_from` names an earlier step whose response `data` is sent as the `doc` of frappe.client.submit.
+`doc_from` names an earlier step whose response `data` is sent as the `doc` of frappe.client.submit (or as `doc_as`,
+with `doc_change` over it, beside the call's `form` or `body`: batch 6b2).
 """
 
 import json
@@ -141,7 +142,6 @@ KNOWN_5A = {
 	"arc03-500": "deviation 25: a 5xx response (Error Log snapshot) not built; ARC-03 checked",
 	"q5a-sl-v2": "deviation 25: /api/v2 not built",
 	"q5a-sl-404-page": "deviation 11: respond_as_web_page over HTTP, the open question",
-	"q5a-get-disallowed": "deviation 25: RPC through form_dict.cmd not built",
 	"q5a-get-indexerror": "deviation 25: a 5xx response (Error Log snapshot) not built",
 	"q5a-get-link-titles": "deviation 5: with_link_titles not built",
 	"q5a-get-total-row": "deviation 4 and 25: stock's TypeError, as a 5xx response",
@@ -734,10 +734,197 @@ LAST_6A = {c["step"] for c in CALLS_6A if c["expect"] == 500}   # stock answers 
 KNOWN_6A = {s: "5a deviation 25: a 5xx response (Error Log snapshot) not built" for s in sorted(LAST_6A)}
 
 
-KNOWN = KNOWN_5A | KNOWN_5B | KNOWN_5C | KNOWN_1B | KNOWN_1C | KNOWN_5D | KNOWN_6A
+# ---- BOT-03 batch 6b2: what a client calls (frappe.client, the document methods, the file download) --------
+# p3-serve makes the files and their rows for these calls (seed62), compares every column of the rows a call wrote
+# and the order of the keys of its answer, and puts the rows back after each call (rows62). `doc_from` sends the
+# document an earlier step got, with `doc_change` over it, as `doc_as` beside the call's own `form` or `body`.
+CLIENT = "/api/method/frappe.client."
+V2DOC = "/api/v2/document/M5 Perm Doc/"
+FILE_ROUTE = "/api/method/frappe.core.doctype.file.file.download_file"
+RUN = "/api/method/run_doc_method"
+PD62 = "M5 Perm Doc"
+WHO62 = ("admin", "clerk", "guest")
+
+
+def c62(step, user, method, path, expect, site="X", **kw):
+	return {"step": f"q62-{step}-{user}", "site": site, "user": user, "method": method, "path": path, "expect": expect, **kw}
+
+
+def each62(step, method, path, statuses, users=WHO62, **kw):
+	return [c62(step, u, method, path, s, **kw) for u, s in zip(users, statuses, strict=True)]
+
+
+def q62(route, **args):
+	return route + "?" + "&".join(f"{k}={v}" for k, v in args.items())
+
+
+CALLS_6B2 = [
+	# documents as the client holds them: the clerk's copy has the masked values it was shown
+	c62("get", "admin", "GET", "/api/resource/M5 Perm Doc/d-b", 200),
+	c62("get", "clerk", "GET", "/api/resource/M5 Perm Doc/d-b", 200),
+	c62("get-denied", "admin", "GET", "/api/resource/M5 Perm Doc/hp-denied", 200),
+	c62("get-owner", "admin", "GET", "/api/resource/M5 Owner Doc/own-admin", 200),
+	c62("get-other", "admin", "GET", "/api/resource/M5 Owner Doc/q62-other", 200),
+	c62("get-order", "admin", "GET", "/api/resource/M5 Order/O-10", 200),
+	c62("get-single", "admin", "GET", "/api/resource/M5 Settings/M5 Settings", 200),
+	*each62("count", "GET", CLIENT + "get_count?doctype=M5 Perm Doc", (200, 200, 403)),
+	*each62("count-post", "POST", CLIENT + "get_count", (200, 200, 403), form={"doctype": PD62, "filters": '{"ref": "ref-a"}'}),
+	*each62("count-json", "POST", CLIENT + "get_count", (200, 200), WHO62[:2], body={"doctype": PD62, "filters": [["amount", ">", 15]]}),
+	*each62("count-permlevel", "POST", CLIENT + "get_count", (200, 403), WHO62[:2], form={"doctype": PD62, "filters": '{"secret": "s-a"}'}),
+	*each62("count-masked", "POST", CLIENT + "get_count", (200, 200), WHO62[:2], form={"doctype": PD62, "filters": '{"phone": "5551234567"}'}),
+	*each62("count-child", "POST", CLIENT + "get_count", (200, 403), WHO62[:2], form={"doctype": "M5 Perm Item"}),
+	*each62("count-function", "POST", CLIENT + "get_count", (417, 417), WHO62[:2], form={"doctype": PD62, "filters": '[["sleep(1)", "=", 0]]'}),
+	*each62("count-ignore", "POST", CLIENT + "get_count", (200, 200), WHO62[:2], form={"doctype": PD62, "ignore_permissions": "1", "user": "Administrator"}),
+	*each62("value", "GET", q62(CLIENT + "get_value", doctype=PD62, filters="d-b", fieldname="title"), (200, 200, 403)),
+	*each62("value-post", "POST", CLIENT + "get_value", (200, 200, 403), form={"doctype": PD62, "filters": '{"name": "d-b"}', "fieldname": '["name", "ref", "phone"]'}),
+	*each62("value-json", "POST", CLIENT + "get_value", (200, 200), WHO62[:2], body={"doctype": PD62, "filters": {"name": "d-b"}, "fieldname": ["title", "amount"], "as_dict": 0}),
+	*each62("value-denied", "POST", CLIENT + "get_value", (200, 200), WHO62[:2], form={"doctype": PD62, "filters": "pq-hidden", "fieldname": "title"}),
+	*each62("value-permlevel", "POST", CLIENT + "get_value", (200, 200), WHO62[:2], form={"doctype": PD62, "filters": "d-b", "fieldname": "secret"}),
+	*each62("value-permlevel-filter", "POST", CLIENT + "get_value", (200, 403), WHO62[:2], form={"doctype": PD62, "filters": '{"secret": "s-b"}', "fieldname": "name"}),
+	*each62("value-child", "POST", CLIENT + "get_value", (200, 200), WHO62[:2], form={"doctype": "M5 Perm Item", "filters": "d-b-1", "fieldname": "code", "parent": PD62}),
+	*each62("value-child-no-parent", "POST", CLIENT + "get_value", (200, 403), WHO62[:2], form={"doctype": "M5 Perm Item", "filters": "d-b-1", "fieldname": "code"}),
+	*each62("value-single", "GET", q62(CLIENT + "get_value", doctype="M5 Settings", fieldname="title"), (200, 403, 403)),
+	*each62("value-other", "POST", CLIENT + "get_value", (200, 200), WHO62[:2], form={"doctype": "M5 Owner Doc", "filters": "own-hidden", "fieldname": "title"}),
+	*each62("value-none", "POST", CLIENT + "get_value", (200, 200), WHO62[:2], form={"doctype": PD62, "filters": "q62-none", "fieldname": "title"}),
+	*each62("single-value", "GET", q62(CLIENT + "get_single_value", doctype="M5 Settings", field="title"), (200, 403, 403)),
+	*each62("single-value-crm", "POST", CLIENT + "get_single_value", (200, 403), WHO62[:2], form={"doctype": "System Settings", "field": "time_zone"}),
+	*each62("perm", "GET", q62(CLIENT + "has_permission", doctype=PD62, docname="d-b", perm_type="write"), (200, 200, 403)),
+	*each62("perm-denied", "POST", CLIENT + "has_permission", (200, 200), WHO62[:2], form={"doctype": PD62, "docname": "hp-denied"}),
+	*each62("perm-none", "POST", CLIENT + "has_permission", (200, 404), WHO62[:2], form={"doctype": PD62, "docname": "q62-none"}),
+	*each62("perms", "GET", q62(CLIENT + "get_doc_permissions", doctype=PD62, docname="d-b"), (200, 200, 403)),
+	*each62("perms-denied", "POST", CLIENT + "get_doc_permissions", (200, 200), WHO62[:2], form={"doctype": PD62, "docname": "hp-denied"}),
+	*each62("perms-none", "POST", CLIENT + "get_doc_permissions", (200, 200), WHO62[:2], form={"doctype": PD62, "docname": "q62-none"}),
+	*each62("perms-owner", "POST", CLIENT + "get_doc_permissions", (200, 200), WHO62[:2], form={"doctype": "M5 Owner Doc", "docname": "own-hidden"}),
+	*each62("value-unshared", "POST", CLIENT + "get_value", (200, 200), WHO62[:2], form={"doctype": "M5 Owner Doc", "filters": "q62-other", "fieldname": "title"}),
+	*each62("perm-unshared", "POST", CLIENT + "has_permission", (200, 200), WHO62[:2], form={"doctype": "M5 Owner Doc", "docname": "q62-other"}),
+	*each62("perms-unshared", "POST", CLIENT + "get_doc_permissions", (200, 200), WHO62[:2], form={"doctype": "M5 Owner Doc", "docname": "q62-other"}),
+	*each62("logged-user", "GET", "/api/method/frappe.auth.get_logged_user", (200, 200, 403)),
+	c62("logged-user-post", "clerk", "POST", "/api/method/frappe.auth.get_logged_user", 200),
+	c62("logged-user-bad-key", "bad", "GET", "/api/method/frappe.auth.get_logged_user", 401),
+	*each62("apps", "GET", "/api/method/frappe.apps.get_apps", (200, 200, 403)),
+	*each62("timezones", "GET", "/api/method/frappe.core.doctype.user.user.get_timezones", (200, 200, 403)),
+	# save: the document sent back with a change
+	*each62("save", "POST", CLIENT + "save", (200, 200), WHO62[:2], doc_from="q62-get-{user}", doc_change={"amount": 21}, form={}),
+	*each62("save-json", "POST", CLIENT + "save", (200, 200), WHO62[:2], doc_from="q62-get-{user}", doc_change={"amount": 21, "secret": "sent"}, body={}),
+	*each62("save-put", "PUT", CLIENT + "save", (200, 200), WHO62[:2], doc_from="q62-get-{user}", doc_change={"amount": 22}, body={}),
+	*each62("save-get", "GET", q62(CLIENT + "save", doc='{"doctype": "M5 Perm Doc", "name": "d-b", "title": "x"}'), (403, 403, 403)),
+	c62("save", "guest", "POST", CLIENT + "save", 403, doc_from="q62-get-admin", form={}),
+	c62("save-denied", "clerk", "POST", CLIENT + "save", 403, doc_from="q62-get-denied-admin", doc_change={"amount": 21, "flags": {"ignore_permissions": 1}}, form={}),
+	c62("save-denied-title", "clerk", "POST", CLIENT + "save", 200, doc_from="q62-get-denied-admin", doc_change={"amount": 21, "title": "x"}, form={}),
+	c62("save-owner", "clerk", "POST", CLIENT + "save", 403, doc_from="q62-get-owner-admin", doc_change={"amount": 21}, form={}),
+	c62("save-owner-changed", "clerk", "POST", CLIENT + "save", 417, doc_from="q62-get-owner-admin", doc_change={"amount": 21, "owner": "m5-clerk@example.com"}, form={}),
+	c62("save-other", "clerk", "POST", CLIENT + "save", 403, doc_from="q62-get-other-admin", doc_change={"amount": 21}, form={}),
+	*each62("save-single", "POST", CLIENT + "save", (200, 403), WHO62[:2], doc_from="q62-get-single-admin", doc_change={"title": "q62"}, form={}),
+	c62("save-stale", "clerk", "POST", CLIENT + "save", 417, doc_from="q62-get-clerk", doc_change={"modified": "2020-01-01 00:00:00"}, form={}),
+	c62("save-mandatory", "clerk", "POST", CLIENT + "save", 417, doc_from="q62-get-clerk", doc_change={"title": ""}, form={}),
+	c62("save-link", "clerk", "POST", CLIENT + "save", 417, doc_from="q62-get-clerk", doc_change={"other_ref": "q62-none"}, form={}),
+	c62("save-new", "clerk", "POST", CLIENT + "save", 200, body={"doc": {"doctype": PD62, "name": "q62-new", "title": "q62-new", "ref": "ref-a", "__islocal": 1}}),
+	c62("save-missing", "clerk", "POST", CLIENT + "save", 404, body={"doc": {"doctype": PD62, "name": "q62-none", "title": "q62-none"}}),
+	c62("save-order", "clerk", "POST", CLIENT + "save", 200, doc_from="q62-get-order-admin", doc_change={"docstatus": 1}, form={}),
+	c62("save-masked", "clerk", "POST", CLIENT + "save", 200, doc_from="q62-get-clerk", doc_change={"phone": "777"}, form={}),
+	# files
+	*each62("file", "GET", q62(FILE_ROUTE, file_url="/private/files/q62-own.txt"), (200, 403, 403)),
+	*each62("file-short", "GET", q62("/api/method/download_file", file_url="/private/files/q62-own.txt"), (200, 403, 403)),
+	*each62("file-handler", "GET", q62("/api/method/frappe.handler.download_file", file_url="/private/files/q62-own.txt"), (200, 403, 403)),
+	*each62("file-attached", "GET", q62(FILE_ROUTE, file_url="/private/files/q62-attached.txt"), (200, 200, 403)),
+	*each62("file-denied", "GET", q62(FILE_ROUTE, file_url="/private/files/q62-denied.txt"), (200, 403, 403)),
+	*each62("file-twice", "GET", q62(FILE_ROUTE, file_url="/private/files/q62-twice.txt"), (200, 200, 403)),
+	*each62("file-public", "GET", q62(FILE_ROUTE, file_url="/files/q62-public.txt"), (200, 200, 200)),
+	*each62("file-html", "GET", q62(FILE_ROUTE, file_url="/files/q62-page.html"), (200, 200, 200)),
+	*each62("file-none", "GET", q62(FILE_ROUTE, file_url="/private/files/q62-none.txt"), (403, 403, 403)),
+	*each62("file-config", "GET", q62(FILE_ROUTE, file_url="/private/files/../../site_config.json"), (403, 403, 403)),
+	*each62("file-ignore", "GET", q62(FILE_ROUTE, file_url="/private/files/q62-own.txt", ignore_permissions="1", fid="q62-f-public"), (200, 403, 403)),
+	*each62("file-italy", "POST", "/", (200, 403, 403), form={"cmd": "frappe.core.doctype.file.file.download_file", "file_url": "/private/files/q62-own.txt"}),
+	c62("file-italy-attached", "clerk", "POST", "/", 200, form={"cmd": "frappe.core.doctype.file.file.download_file", "file_url": "/private/files/q62-attached.txt"}),
+	c62("file-post", "clerk", "POST", FILE_ROUTE, 200, body={"file_url": "/private/files/q62-attached.txt"}),
+	c62("file-other-site", "admin", "GET", q62(FILE_ROUTE, file_url="/private/files/q62-own.txt"), 403, site="Y"),
+	# run_doc_method: as frappe-ui sends it (dt, dn), then as desk does (docs)
+	*each62("run", "POST", RUN, (200, 200, 403), body={"dt": PD62, "dn": "d-b", "method": "qa_plain"}),
+	*each62("run-get", "GET", q62(RUN, dt=PD62, dn="d-b", method="qa_plain"), (200, 200, 403)),
+	*each62("run-path", "POST", "/api/method/frappe.handler.run_doc_method", (200, 200, 403), body={"dt": PD62, "dn": "d-b", "method": "qa_plain"}),
+	*each62("run-args", "POST", RUN, (200, 200), WHO62[:2], body={"dt": PD62, "dn": "d-b", "method": "qa_named", "args": '{"a": 1, "b": [2]}'}),
+	*each62("run-args-object", "POST", RUN, (200, 200), WHO62[:2], body={"dt": PD62, "dn": "d-b", "method": "qa_free", "args": {"lost_reasons_list": [], "competitors": []}}),
+	*each62("run-typed", "POST", RUN, (200, 200), WHO62[:2], form={"dt": PD62, "dn": "d-b", "method": "qa_typed", "args": '{"amount": "5"}'}),
+	*each62("run-typed-wrong", "POST", RUN, (417, 417), WHO62[:2], form={"dt": PD62, "dn": "d-b", "method": "qa_typed", "args": '{"amount": "five"}'}),
+	*each62("run-denied", "POST", RUN, (200, 403, 403), body={"dt": PD62, "dn": "hp-denied", "method": "qa_plain"}),
+	*each62("run-single", "POST", RUN, (200, 403, 403), body={"dt": "M5 Settings", "dn": "M5 Settings", "method": "qa_plain"}),
+	*each62("run-child", "POST", RUN, (200, 200), WHO62[:2], body={"dt": "M5 Perm Item", "dn": "d-b-1", "method": "qa_plain"}),
+	*each62("run-other", "POST", RUN, (200, 403, 403), body={"dt": "M5 Owner Doc", "dn": "q62-other", "method": "qa_plain"}),
+	*each62("run-private", "POST", RUN, (403, 403, 403), body={"dt": PD62, "dn": "d-b", "method": "qa_private"}),
+	*each62("run-db-set", "POST", RUN, (403, 403), WHO62[:2], body={"dt": PD62, "dn": "d-b", "method": "db_set", "args": {"fieldname": "amount", "value": 9}}),
+	*each62("run-guest-method", "POST", RUN, (200, 200, 403), body={"dt": PD62, "dn": "d-b", "method": "qa_guest"}),
+	*each62("run-post-by-get", "GET", q62(RUN, dt=PD62, dn="d-b", method="qa_post"), (403, 403), WHO62[:2]),
+	*each62("run-get-by-post", "POST", RUN, (403, 403), WHO62[:2], body={"dt": PD62, "dn": "d-b", "method": "qa_get"}),
+	*each62("run-refuse", "POST", RUN, (403, 403), WHO62[:2], body={"dt": PD62, "dn": "d-b", "method": "qa_refuse"}),
+	*each62("run-nothing", "POST", RUN, (200, 200), WHO62[:2], body={"dt": PD62, "dn": "d-b", "method": "qa_nothing"}),
+	*each62("run-csv", "GET", q62(RUN, dt=PD62, dn="d-b", method="qa_rows", as_csv="1"), (200, 200), WHO62[:2]),
+	*each62("run-save", "POST", RUN, (200, 200, 403), body={"dt": PD62, "dn": "d-b", "method": "qa_save", "args": {"value": 31}}),
+	*each62("run-dn-dict", "POST", RUN, (417, 417), WHO62[:2], body={"dt": PD62, "dn": {"name": "hp-denied"}, "method": "qa_plain"}),
+	*each62("run-none", "POST", RUN, (404, 404), WHO62[:2], body={"dt": PD62, "dn": "q62-none", "method": "qa_plain"}),
+	*each62("run-submit", "POST", RUN, (403, 403), WHO62[:2], body={"dt": "M5 Order", "dn": "O-10", "method": "submit"}),
+	*each62("run-discard", "POST", RUN, (200, 200, 403), body={"dt": "M5 Order", "dn": "O-10", "method": "discard"}),
+	*each62("run-comment", "POST", RUN, (200, 200), WHO62[:2], body={"dt": PD62, "dn": "d-b", "method": "add_comment", "args": {"comment_type": "Comment", "text": "q62"}}),
+	*each62("docs", "POST", RUN, (200, 200), WHO62[:2], doc_from="q62-get-{user}", doc_as="docs", form={"method": "qa_plain"}),
+	c62("docs", "guest", "POST", RUN, 403, doc_from="q62-get-admin", doc_as="docs", form={"method": "qa_plain"}),
+	*each62("docs-args", "POST", RUN, (200, 200), WHO62[:2], doc_from="q62-get-{user}", doc_as="docs", form={"method": "qa_named", "args": '{"a": {"b": 1}}'}),
+	*each62("docs-changed", "POST", RUN, (200, 200), WHO62[:2], doc_from="q62-get-{user}", doc_as="docs", doc_change={"amount": 77, "secret": "sent"}, form={"method": "qa_plain"}),
+	*each62("docs-save", "POST", RUN, (200, 200), WHO62[:2], doc_from="q62-get-{user}", doc_as="docs", doc_change={"title": "sent", "secret": "sent"}, form={"method": "qa_save", "args": '{"value": 32}'}),
+	*each62("docs-stale", "POST", RUN, (417, 417), WHO62[:2], doc_from="q62-get-{user}", doc_as="docs", doc_change={"modified": "2020-01-01 00:00:00"}, form={"method": "qa_plain"}),
+	c62("docs-denied", "clerk", "POST", RUN, 403, doc_from="q62-get-denied-admin", doc_as="docs", form={"method": "qa_plain"}),
+	c62("docs-denied-title", "clerk", "POST", RUN, 403, doc_from="q62-get-denied-admin", doc_as="docs", doc_change={"title": "x"}, form={"method": "qa_plain"}),
+	c62("docs-denied-new", "clerk", "POST", RUN, 403, doc_from="q62-get-denied-admin", doc_as="docs", doc_change={"title": "x", "__islocal": 1}, form={"method": "qa_plain"}),
+	c62("docs-other", "clerk", "POST", RUN, 403, doc_from="q62-get-other-admin", doc_as="docs", form={"method": "qa_plain"}),
+	c62("docs-single", "clerk", "POST", RUN, 403, doc_from="q62-get-single-admin", doc_as="docs", form={"method": "qa_plain"}),
+	c62("docs-new", "clerk", "POST", RUN, 200, form={"docs": '{"doctype": "M5 Perm Doc", "title": "q62", "ref": "ref-a", "secret": "sent", "__islocal": 1}', "method": "qa_plain"}),
+	c62("docs-new-denied", "clerk", "POST", RUN, 403, form={"docs": '{"doctype": "M5 Perm Doc", "title": "q62", "ref": "ref-c", "__islocal": 1}', "method": "qa_plain"}),
+	# /api/v2/document/<doctype>/<name>/method/<method>
+	*each62("v2", "GET", V2DOC + "d-b/method/qa_plain", (200, 200, 403)),
+	*each62("v2-post", "POST", V2DOC + "d-b/method/qa_plain", (200, 200, 403), body={}),
+	*each62("v2-slash", "GET", V2DOC + "d-b/method/qa_plain/", (200, 200), WHO62[:2]),
+	*each62("v2-query", "GET", V2DOC + "d-b/method/qa_named?a=1&b=2", (200, 200), WHO62[:2]),
+	*each62("v2-body", "POST", V2DOC + "d-b/method/qa_named", (200, 200), WHO62[:2], body={"a": [1], "b": None}),
+	*each62("v2-typed-wrong", "POST", V2DOC + "d-b/method/qa_typed", (417, 417), WHO62[:2], body={"amount": "five"}),
+	*each62("v2-denied", "GET", V2DOC + "hp-denied/method/qa_plain", (200, 403, 403)),
+	*each62("v2-read-only", "GET", "/api/v2/document/M5 Plain Doc/q62-plain/method/add_comment?text=x", (200, 200), WHO62[:2]),
+	*each62("v2-read-only-post", "POST", "/api/v2/document/M5 Plain Doc/q62-plain/method/add_comment", (200, 403), WHO62[:2], body={"text": "x"}),
+	*each62("v2-private", "GET", V2DOC + "d-b/method/qa_private", (403, 403, 403)),
+	*each62("v2-no-method", "GET", V2DOC + "d-b/method/nomethod", (404, 404, 404)),
+	*each62("v2-guest-method", "GET", V2DOC + "d-b/method/qa_guest", (200, 200, 403)),
+	*each62("v2-post-by-get", "GET", V2DOC + "d-b/method/qa_post", (403, 403), WHO62[:2]),
+	*each62("v2-get-by-post", "POST", V2DOC + "d-b/method/qa_get", (403, 403), WHO62[:2], body={}),
+	*each62("v2-refuse", "POST", V2DOC + "d-b/method/qa_refuse", (403, 403), WHO62[:2], body={}),
+	*each62("v2-nothing", "POST", V2DOC + "d-b/method/qa_nothing", (200, 200), WHO62[:2], body={}),
+	*each62("v2-save", "POST", V2DOC + "d-b/method/qa_save", (200, 200, 403), body={"value": 41}),
+	*each62("v2-single", "GET", "/api/v2/document/M5 Settings/M5 Settings/method/qa_plain", (200, 403, 403)),
+	*each62("v2-none", "GET", V2DOC + "q62-none/method/qa_plain", (404, 404, 403)),
+	*each62("v2-shared", "POST", V2DOC + "d-c/method/qa_plain", (200, 403), WHO62[:2], body={}),
+	*each62("v2-unshared", "GET", "/api/v2/document/M5 Owner Doc/q62-other/method/qa_plain", (200, 403, 403)),
+	*each62("v2-owner", "POST", "/api/v2/document/M5 Owner Doc/own-admin/method/qa_plain", (200, 403), WHO62[:2], body={}),
+	*each62("v2-discard", "POST", "/api/v2/document/M5 Order/O-10/method/discard", (200, 200, 403), body={}),
+	*each62("v2-put", "PUT", V2DOC + "d-b/method/qa_plain", (404, 404), WHO62[:2], body={}),
+	*each62("v2-head", "HEAD", V2DOC + "d-b/method/qa_plain", (403, 403), WHO62[:2]),
+	# answers 500 (KNOWN_6B2)
+	*each62("save-broken", "POST", CLIENT + "save", (500, 500), WHO62[:2], form={"doc": "{"}),
+	*each62("save-no-doc", "POST", CLIENT + "save", (500, 500), WHO62[:2], form={}),
+	*each62("run-no-method", "POST", RUN, (500, 500), WHO62[:2], body={"dt": PD62, "dn": "d-b", "method": "nomethod"}),
+	*each62("run-field", "POST", RUN, (500, 500), WHO62[:2], body={"dt": PD62, "dn": "d-b", "method": "title"}),
+	*each62("run-dt-dict", "POST", RUN, (500, 500), WHO62[:2], body={"dt": {"doctype": PD62, "name": "hp-denied", "title": "x"}, "dn": "d-b", "method": "qa_plain"}),
+	*each62("run-nothing-sent", "POST", RUN, (500, 500), WHO62[:2], body={"method": "qa_plain"}),
+	*each62("run-missing-argument", "POST", RUN, (500, 500), WHO62[:2], body={"dt": PD62, "dn": "d-b", "method": "qa_named", "args": {}}),
+	*each62("v2-missing-argument", "GET", V2DOC + "d-b/method/qa_named", (500, 500), WHO62[:2]),
+	*each62("file-no-url", "GET", FILE_ROUTE, (500, 500, 500)),
+]
+for _c in CALLS_6B2:
+	if _c.get("doc_from"):
+		_c["doc_from"] = _c["doc_from"].format(user=_c["user"])
+KNOWN_6B2 = {c["step"]: _5XX for c in CALLS_6B2 if c["expect"] == 500}
+KNOWN_6B2 |= {f"q62-v2-put-{u}": "PUT of /api/v2/document is not served yet" for u in WHO62[:2]}
+
+
+KNOWN = KNOWN_5A | KNOWN_5B | KNOWN_5C | KNOWN_1B | KNOWN_1C | KNOWN_5D | KNOWN_6A | KNOWN_6B2
 # The order p3-serve sends them in: every known call after every other one.
 _BATCHES = ((CALLS_5A, KNOWN_5A), (CALLS_5B, KNOWN_5B), (CALLS_5C, LAST_5C), (CALLS_1B, KNOWN_1B), (CALLS_1C, KNOWN_1C),
-	(CALLS_5D, LAST_5D), (CALLS_6A, LAST_6A))
+	(CALLS_5D, LAST_5D), (CALLS_6A, LAST_6A), (CALLS_6B2, KNOWN_6B2))
 ALL_CALLS = (CALLS + [c for calls, known in _BATCHES for c in calls if c["step"] not in known]
 	+ [c for calls, known in _BATCHES for c in calls if c["step"] in known])
 # The stock make_notification_logs job of this step is forwarded to RFrappe's worker, and RFrappe's

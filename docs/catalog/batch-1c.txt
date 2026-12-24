@@ -84,7 +84,7 @@ utils1c, reading; 30 of 271 cases differ in the cold pass and 33 in the warm one
   controller's `module, custom, is_tree`, read once per process (batch-5b-deviations.txt 10).
 - NotImplementedError, each naming what is missing, 17:
   "qa1c globals autocomplete": safe_exec's get_keys_for_autocomplete, the script editor's word list;
-  "qa1c script call swaps form_dict and puts it back": frappe.client.get_value;
+  "qa1c script call swaps form_dict and puts it back": frappe.client.get_value (built in batch 6b2, the same since);
   "qa1c script run_script without the script": the controller of Server Script;
   "qa1c route fixture page", "route markdown page", "route errors inside the page", "route not found",
   "route leaves its request", "qa1c sec route file names" (6): frappe.utils.get_html_for_route (deviation 4);

@@ -1,0 +1,41 @@
+Batch 6b2 (what a client calls; BOT-03): what is not built, what differs from stock, what the comparison normalises and warms.
+Compared on pair C only (stock Frappe 16.66.0 on m5a.localhost, RFrappe on m5b.localhost, bench /benches/m5/b). Nothing here is a
+claim about pairs A, B or D.
+
+Not built; each raises NotImplementedError naming what is missing:
+1. A request that carries a session (a `sid` other than Guest's): signing in and the sessions of the browser are not built, so every
+   call here was made with a token or as Guest. The check of the csrf token belongs to those sessions (frappe:frappe/auth.py:86,
+   validate_csrf_token): what was compared of it is that a token needs none and that Guest's calls are refused by the whitelist.
+2. The answer to an error of status 5xx (batch 5a, deviation 25). The 19 calls that end in one raise the same error on both sides
+   (client6b2 compares it: "b62 save broken json *", "b62 run_doc_method * nomethod *", "b62 run_doc_method nothing *",
+   "b62 download_file none") and are listed in KNOWN_6B2 of tools/p3_scenario.py.
+3. PUT, PATCH and DELETE of /api/v2/document, the other endpoints of /api/v2, among them its own run_doc_method
+   (frappe:frappe/api/v2.py:246), and `run_method` of /api/resource (frappe:frappe/api/v1.py:75). No app calls them. A PUT to the address
+   of a document method is one of these ("q62-v2-put-*").
+4. A document method that RFrappe has not built, by its name: stock's list of methods (crates/frappe-py/src/stock_attributes.txt)
+   tells it from one that does not exist. Of the controllers that are here it is File.optimize_file, whitelisted in stock.
+5. A method of Frappe's that does not exist is refused as not built, where stock answers 417 "Failed to get method for command":
+   "b62 cmd frappe.client.nosuch62", "b62 cmd frappe.nosuch62.x". RFrappe cannot tell the two apart.
+6. The other names of frappe.handler (upload_file, logout, web_logout, login, runserverobj and those `_NOT_BUILT` in
+   python/frappe/handler.py lists), of frappe.auth, frappe.apps, frappe.realtime (the publishers named after a room and the calls of the
+   realtime server), of the Auto Repeat module and of Installed Applications (its writing in `bench migrate`, the order of the apps).
+7. Saving Website Settings and Installed Applications. Both can be read. A call that loads a document of a DocType whose controller
+   is not built (get_doc_permissions, run_doc_method and save of a DocType, a Social Login Key, a Custom DocPerm or a Country), and
+   get_count and get_value of File for a user other than Administrator and Guest: File's condition for lists
+   (frappe:frappe/core/doctype/file/file.py:1169, get_permission_query_conditions) is not built. download_file does not need it.
+8. The script of the Flow launcher on a page of an app (frappe:frappe/flow/launcher.py:19-29). It was refused for every HTML answer; now
+   only for a GET that is answered 200 outside /api, so an HTML file can be downloaded ("q62-file-html-*").
+
+Compared, with a condition:
+9. The workbook of the fixture holds each site's own times, so "b62 download_file *" compares the content with the file of the site
+   itself. The files of the p3 calls are the same on both sites and compared as text.
+10. The frames of a traceback in an Error Log row, and stock's hash of them, name each implementation's own files
+   ("b62 get_apps permission *"); the exception, the title and the rest of the row are compared.
+11. "b62 setup wizard apps changed" waits 0.3 s after it drops the cached document, as Redis tells the other holders of it a moment later.
+
+Warmed before the cases, on both sides: the metadata of the DocTypes the cases name, System Settings, Website Settings and the clerk's,
+the others' and Guest's rights on the fixture's DocTypes.
+
+Not compared: signing in with a cookie and its csrf check (1: RFrappe has no cookie sessions yet); OAuth bearer tokens; a site with
+the apps installed (the calls have the apps' shapes, the document methods are the fixture's:
+tests/apps/qa_m5/qa_m5/doc_methods.py); the document methods of the apps themselves; files kept outside the site.

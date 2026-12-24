@@ -610,6 +610,15 @@ def expand_relative_urls(html: str) -> str:
 	return _core.data_expand_relative_urls(html)
 
 
+def safe_encode(param, encoding="utf-8"):
+	"""frappe:frappe/utils/data.py:2927-2932."""
+	try:
+		param = param.encode(encoding)
+	except Exception:
+		pass
+	return param
+
+
 def quoted(url: str) -> str:
 	"""frappe:frappe/utils/data.py:2563-2568."""
 	return _core.data_quoted(url)

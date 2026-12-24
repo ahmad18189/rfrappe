@@ -147,6 +147,11 @@ def parse_addr(email_string):
 	return _u.parse_addr(email_string)
 
 
+def get_safe_filters(filters):
+	"""frappe:frappe/utils/__init__.py:1024-1034."""
+	return _core.utils_get_safe_filters(filters)
+
+
 def create_batch(iterable, size):
 	"""frappe:frappe/utils/__init__.py:1037-1049: a generator, as stock's."""
 	total_count = len(iterable)

@@ -1,0 +1,19 @@
+BOT-03 batch 6b2, merged onto batch 6a and the batches before it.
+Tree eebde5da7565bf98177415c92e6b97579c76a996, 2026-12-24, counted run, 18:35 to 18:35 UTC; x86-64 under WSL2, debug build.
+Ran on Bench 9. The run was split: Bench 3 desk5c, desk5d, form-cross-5e, form-cross-5e-stock, report-cross-both, report-cross-rf, report-timer; Bench 5 client-cross, client-cross-stock, client6b2, db, desk5e, docs, docs4b, meta-invalidation, perm-cross, perm6a; Bench 6 desk5a, form-cross, m5-lifecycle, query-diff, utils-diff, utils1b, utils1c, utils1c_files, utils1c_writes; Bench 8 p3-serve; Bench 9 cache-0005, cargo, cross1b, cross1b-control, deep-values, desk5b, desk5d_prepared, maturin, p3-serve-release, prepared-cross, proto-test, recursion-check, walk; Bench 10 deep-values-release.
+Run with the final form of the tool, which takes --rfrappe-python and names the code it runs; that code is the tree's.
+
+RFrappe's side: /benches/6b2/snap/venv/bin/python: /benches/6b2/snap/src/python/frappe, git tree a235a5600d79c75bcc20a44e336c474334a858ef, crates 0e012e744e3b5fccfcfa3cfc93005e6be21e5f3d, _core sha256 485bfe14b5e99716991927df6bbe3a68469579aa11b123e3b67a014ea8bfa011
+cache-0005: pair C: stock (m5a) vs RFrappe framework (m5b), shared Redis
+
+  ok    arc03_cold_then_warm: {"stock": [2, 1], "rfrappe": [2, 1]}
+  ok    arc01_http_request_attr: {"present": {"stock": true, "rfrappe": true}, "types": {"stock": "HTTPRequest", "rfrappe": "HTTPRequest"}, "type_difference_recorded": false}
+  ok    arc03_system_settings_attr: {"present": {"stock": true, "rfrappe": true}, "types": {"stock": "SystemSettings", "rfrappe": "SystemSettings"}, "type_difference_recorded": false, "rfrappe_get_and_attribute": {"get": true, "attr": true, "type": "SystemSettings"}}
+  ok    job05_rfrappe_written_key_loads_in_stock: {"stock": {"loads": "dict", "equal_own": true, "hit_used": true, "protocol": 5}}
+  ok    arc02_stock_install_seen_by_rfrappe: {"after_stock_change": {"seen": true}, "after_stock_clear": {"seen": false}}
+  FAIL  arc06_rfrappe_ss_save_invalidates_stock: {"rfrappe_save": "not built: RFrappe: the controller of MCP Access Role (frappe.core.doctype.mcp_access_role.", "invalidation_after_rfrappe_order_save_and_clear_system_settings_cache": true, "stock_warm": {"phase": "warm", "doc": 1, "ss": null}, "stock_after_rfrappe": {"phase": "after", "doc": 2, "ss": "c5-new"}}
+  ok    document_cache_none_written_by_rfrappe: {"keys_new_after_rfrappe": [], "document_cache_keys_before_warm_after": [2, 4, 2]}
+  ok    dynamic_link_map_rfrappe_insert_invalidates_stock: {"stock_warm": {"linked": []}, "key_after_stock_warm": true, "rfrappe_insert": {"phase": "inserted", "names": ["M5F-c5dl-01", "M5S-2026-0001"], "local_map_none": true}, "key_after_rfrappe_insert": false, "key_after_stock_rewarm": true, "key_after_rfrappe_commit": false, "stock_after_commit": {"linked": ["M5 Format Doc"]}, "stderr": ""}
+
+1 failed; details in /benches/6b2/new1/out-cache/cache-0005.json
+cache-0005: exit 1

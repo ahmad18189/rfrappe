@@ -35,7 +35,9 @@ pub enum Route {
     Update(String, String),
     Delete(String, String),
     ExecuteDocMethod(String, String),
-    /// `/api/v2`: not built.
+    /// `/api/v2/document/<doctype>/<name>/method/<method>` (frappe:frappe/api/v2.py:379-383).
+    V2DocMethod(String, String, String),
+    /// The rest of `/api/v2`: not built.
     V2,
     /// No rule matched: stock raises `frappe.DoesNotExistError` (api/__init__.py:61-62).
     NotFound,
@@ -46,7 +48,7 @@ pub enum Route {
 /// Match `path` (already percent-decoded, as werkzeug's `request.path`) and `method`.
 pub fn route(path: &str, method: &str) -> Route {
     let rest = if path == "/api/v2" || path.starts_with("/api/v2/") {
-        return Route::V2;
+        return v2_doc_method(path, method).unwrap_or(Route::V2);
     } else if let Some(r) = path.strip_prefix("/api/v1/").filter(|r| matches_v1(r)) {
         r
     } else if let Some(r) = path.strip_prefix("/api/") {
@@ -93,6 +95,22 @@ pub fn route(path: &str, method: &str) -> Route {
             }
         }
     }
+}
+
+/// The document name may hold slashes, the method may not: the last `/method/` divides them.
+fn v2_doc_method(path: &str, method: &str) -> Option<Route> {
+    if !["GET", "HEAD", "POST", "QUERY"].contains(&method) {
+        return None;
+    }
+    let rest = path.strip_prefix("/api/v2/document/")?;
+    let (doctype, rest) = rest.split_once('/')?;
+    let (name, method) = rest
+        .strip_suffix('/')
+        .unwrap_or(rest)
+        .rsplit_once("/method/")?;
+    let whole = |s: &str| !s.is_empty() && !s.starts_with('/');
+    (!doctype.is_empty() && whole(name) && !method.is_empty() && !method.contains('/'))
+        .then(|| Route::V2DocMethod(doctype.into(), name.into(), method.into()))
 }
 
 fn matches_v1(rest: &str) -> bool {
@@ -342,6 +360,29 @@ mod tests {
         assert_eq!(route("/api/resource/", "GET"), Route::NotFound);
         assert_eq!(route("/api/other", "GET"), Route::NotFound);
         assert_eq!(route("/api/v2/document/x", "GET"), Route::V2);
+        let doc_method =
+            |name: &str| Route::V2DocMethod("M5 Order".into(), name.into(), "submit".into());
+        for (path, name) in [
+            ("x/method/submit", "x"),
+            ("a/b/method/submit/", "a/b"),
+            ("a/method/b/method/submit", "a/method/b"),
+        ] {
+            let path = format!("/api/v2/document/M5 Order/{path}");
+            assert_eq!(route(&path, "POST"), doc_method(name));
+            assert_eq!(route(&path, "PUT"), Route::V2);
+        }
+        for path in [
+            "x",
+            "x/copy",
+            "method/submit",
+            "x/method/",
+            "/method/submit",
+        ] {
+            assert_eq!(
+                route(&format!("/api/v2/document/M5 Order/{path}"), "GET"),
+                Route::V2
+            );
+        }
     }
 
     #[test]

@@ -281,7 +281,7 @@ fn reportview_get_filters_cond<'py>(
 /// `execute(doctype, *args, **kwargs)` (frappe:frappe/desk/reportview.py:124-125).
 #[pyfunction]
 #[pyo3(signature = (doctype, *args, **kwargs))]
-fn reportview_execute<'py>(
+pub(crate) fn reportview_execute<'py>(
     py: Python<'py>,
     doctype: Bound<'py, PyAny>,
     args: Bound<'py, PyTuple>,
@@ -745,7 +745,7 @@ fn reportview_validate_args<'py>(py: Python<'py>, data: Bound<'py, PyAny>) -> R<
 
 /// `get_form_params()` (frappe:frappe/desk/reportview.py:128-133).
 #[pyfunction]
-fn reportview_get_form_params(py: Python<'_>) -> R<'_> {
+pub(crate) fn reportview_get_form_params(py: Python<'_>) -> R<'_> {
     let f = frappe(py)?;
     let data = f
         .getattr("_dict")?

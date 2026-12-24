@@ -30,3 +30,16 @@ def perm_doc_has_permission(doc, ptype=None, user=None, debug=False):
 def assign_has_permission(doc, ptype=None, user=None, debug=False):
 	"""BOT-03 batch 5b: has_permission for M5 Assign Doc, the clerk is refused q5b-a2."""
 	return not (user == CLERK and doc.get("name") == "q5b-a2")
+
+
+# BOT-03 batch 6b2 (tools/client6b2_corpus.py): has_permission of an app on the apps screen.
+def app_no():
+	return False
+
+
+def app_clerk():
+	return frappe.session.user == CLERK
+
+
+def app_broken():
+	raise frappe.ValidationError("no answer")

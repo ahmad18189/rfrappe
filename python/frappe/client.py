@@ -1,12 +1,13 @@
 """`frappe.client` (frappe:frappe/client.py): the whitelisted calls RFrappe serves. Each is stock's
-sequence of document calls, every one of which Rust runs (load, permission, save, delete); the
-rest of the module is not built. `get_list` needs `frappe.desk.reportview.validate_args`, which
-is not built, so it stays unresolved (docs/catalog/batch-4a-deviations.txt)."""
+sequence of document calls, every one of which Rust runs (load, permission, save, delete), or
+Rust's own (`rust:client`: `get_count`, `get_value`); the rest of the module is not built."""
 
 import json
 from typing import TYPE_CHECKING, Any
 
 import frappe
+import frappe.permissions
+from frappe import _core
 
 if TYPE_CHECKING:
 	from frappe.model.document import Document  # noqa: F401
@@ -158,7 +159,7 @@ def get_list(
 	expand: str | list[str] | None = None,
 ):
 	"""frappe:frappe/client.py:26-75."""
-	return frappe._core.client_get_list(
+	return _core.client_get_list(
 		doctype,
 		fields,
 		filters,
@@ -172,6 +173,84 @@ def get_list(
 		or_filters,
 		expand,
 	)
+
+
+@frappe.whitelist(methods=["POST", "PUT"])
+def save(doc: str | dict[str, Any]):
+	"""frappe:frappe/client.py:278-289."""
+	if isinstance(doc, str):
+		doc = json.loads(doc)
+
+	doc = frappe.get_doc(doc)
+	doc.save()
+
+	return doc.copy_with_fieldlevel_read_permissions().as_dict()
+
+
+@frappe.whitelist()
+def get_count(
+	doctype: str,
+	filters: str | list | dict[str, Any] | None = None,
+	debug: int | bool = False,
+	cache: int | bool = False,
+):
+	"""frappe:frappe/client.py:78-91."""
+	return _core.client_get_count(doctype, filters, debug)
+
+
+@frappe.whitelist()
+def get_value(
+	doctype: str,
+	fieldname: str | list[str] | dict[str, Any],
+	filters: str | list | dict[str, Any] | None = None,
+	as_dict: int | bool = True,
+	debug: int | bool = False,
+	parent: str | None = None,
+):
+	"""frappe:frappe/client.py:120-172."""
+	return _core.client_get_value(doctype, fieldname, filters, as_dict, debug, parent)
+
+
+def get_single_values(
+	doctype: str, fields: list, filters, as_dict: int | bool = True, debug: int | bool = False
+):
+	"""frappe:frappe/client.py:175-197."""
+	return _core.client_get_single_values(doctype, fields, filters, as_dict, debug)
+
+
+def _filter_fieldnames(filters) -> list[str]:
+	"""frappe:frappe/client.py:200-205."""
+	return _core.client_filter_fieldnames(filters)
+
+
+@frappe.whitelist()
+def get_single_value(doctype: str, field: str):
+	"""frappe:frappe/client.py:208-213."""
+	if not frappe.has_permission(doctype):
+		frappe.throw(frappe._("No permission for {0}").format(frappe._(doctype)), frappe.PermissionError)
+
+	return frappe.db.get_single_value(doctype, field)
+
+
+@frappe.whitelist()
+def has_permission(doctype: str, docname: str | int, perm_type: str = "read"):
+	"""frappe:frappe/client.py:357-365."""
+	return {"has_permission": frappe.has_permission(doctype, perm_type.lower(), docname)}
+
+
+@frappe.whitelist()
+def get_doc_permissions(doctype: str, docname: str | int):
+	"""frappe:frappe/client.py:368-385: a document that the user may not read answers as a missing one."""
+	try:
+		doc = frappe.get_lazy_doc(doctype, docname)
+	except frappe.DoesNotExistError:
+		return {"permissions": {}}
+
+	permissions = frappe.permissions.get_doc_permissions(doc)
+	if not permissions.get("read"):
+		return {"permissions": {}}
+
+	return {"permissions": permissions}
 
 
 def __getattr__(name):

@@ -1,0 +1,34 @@
+BOT-03 batch 6b2, merged onto batch 6a and the batches before it.
+Tree eebde5da7565bf98177415c92e6b97579c76a996, 2026-12-24, counted run, 18:31 to 18:35 UTC; x86-64 under WSL2, debug build.
+Ran on Bench 9. The run was split: Bench 3 desk5c, desk5d, form-cross-5e, form-cross-5e-stock, report-cross-both, report-cross-rf, report-timer; Bench 5 client-cross, client-cross-stock, client6b2, db, desk5e, docs, docs4b, meta-invalidation, perm-cross, perm6a; Bench 6 desk5a, form-cross, m5-lifecycle, query-diff, utils-diff, utils1b, utils1c, utils1c_files, utils1c_writes; Bench 8 p3-serve; Bench 9 cache-0005, cargo, cross1b, cross1b-control, deep-values, desk5b, desk5d_prepared, maturin, p3-serve-release, prepared-cross, proto-test, recursion-check, walk; Bench 10 deep-values-release.
+Run with the final form of the tool, which takes --rfrappe-python and names the code it runs; that code is the tree's.
+
+RFrappe's side: /benches/m5/b/env/bin/python: /benches/upd/b/apps/frappe/frappe (stock)
+  ok    job_read
+  ok    job_run
+  ok    job_failed
+  ok    job_dedupe
+  ok    password_hash
+  ok    password_encrypted
+  ok    login_counter
+  ok    rc_shared
+  ok    rc_seed
+  ok    rc_types
+  ok    rc_real
+  ok    tree_move
+  ok    tree_rebuild
+  ok    tree_warm
+  ok    tree_lock
+  ok    tree_concurrent
+  ok    tree_permissions
+  ok    app_shapes
+  --    refused_write: about RFrappe only
+  --    refused_read: about RFrappe only
+  ok    clear_user
+  ok    job_run_app
+  ok    lock_errors
+  ok    job_retried
+  ok    tree_moves
+
+control: 0 failed
+cross1b-control: exit 0

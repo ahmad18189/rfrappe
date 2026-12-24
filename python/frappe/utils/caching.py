@@ -166,3 +166,17 @@ def http_cache(*, public: bool = False, max_age: int | None = None, stale_while_
 		return inner
 
 	return outer
+
+
+def deprecated_local_cache(namespace, key, generator, regenerate_if_none=False):
+	"""frappe:frappe/utils/caching.py:258-269, which stock also calls `frappe.local_cache`: a value kept in
+	`frappe.local.cache` for the rest of the request or job."""
+	if namespace not in frappe.local.cache:
+		frappe.local.cache[namespace] = {}
+
+	values = frappe.local.cache[namespace]
+	if key not in values or (values[key] is None and regenerate_if_none):
+		value = generator()  # may itself clear `frappe.local.cache`
+		frappe.local.cache[namespace][key] = value
+
+	return frappe.local.cache[namespace][key]

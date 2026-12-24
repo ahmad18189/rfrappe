@@ -40,9 +40,9 @@ Rust Bench CLI, on 2026-12-19, with its history.
 - Installing ERPNext, CRM and HRMS on a Rust-built site.
 - For G1:
   - **BOT-03 fails.** Every DocType the apps link to is there. Of the 805 framework names
-    ERPNext, CRM and HRMS import, 649 are built and compared and 156 are still missing (784 at M4);
-    of the 65 routes they call, 25 are and 40 are missing (`tools/bot03-walk`; first run in
-    [evidence/m4](../evidence/m4/README.md), step 21). The walk itself resolves 663 names and 26
+    ERPNext, CRM and HRMS import, 660 are built and compared and 145 are still missing (784 at M4);
+    of the 65 routes they call, 35 are and 30 are missing (`tools/bot03-walk`; first run in
+    [evidence/m4](../evidence/m4/README.md), step 21). The walk itself resolves 674 names and 36
     routes: 14 names and 1 route exist but are not counted, because their main use or one that an app
     makes of them is not built, or because they belong to a later batch.
     It is being built area by area, each batch compared call by call with stock (SQL text and
@@ -281,6 +281,34 @@ Rust Bench CLI, on 2026-12-19, with its history.
       calls of `tools/p3-serve` became the same. In one case of `tools/deep-values` ("main as_json deep")
       stock's process reached the limit of 8 GB in the release run, as in 5e, and both sides' processes
       in one of two debug runs.
+    - Batch 6b2, core and the routes: what a client calls. Built and served over HTTP:
+      `frappe.client.get_count`, `get_value`, `get_single_value`, `has_permission`, `get_doc_permissions`
+      and `save`, `get_logged_user`, `get_apps`, `get_timezones` and `download_file`, 10 routes; the call of a
+      document's own whitelisted method, as `run_doc_method` and as
+      `/api/v2/document/<doctype>/<name>/method/<method>`; `Document.discard`; answers that are files or CSV;
+      and 10 small names (`frappe.N_`, `local_cache`, `safe_encode`, `get_message_log`, `frappe.types.DF`,
+      `get_country_info`, `month_map` and others). 11 import names and 10 routes are counted: `tools/db-diff
+      --corpus client6b2_corpus`, 1,800 of 1,804 the same over a cold and a warm pass (902 cases), as Administrator, a
+      System Manager, two clerks, a website user and Guest: documents of others, documents shared with nobody,
+      private files, permlevel and masked fields, child tables, Singles, every form of the filters, methods that
+      are not whitelisted, GET where the method takes POST; stock and RFrappe on one site and one Redis:
+      `tools/form-cross --cases client6b2_cross_cases`, 8 of 8; over HTTP the 309 calls "q62-*" of
+      `tools/p3-serve`, 288 of them the same ([batch-6b2.txt](catalog/batch-6b2.txt),
+      [deviations](catalog/batch-6b2-deviations.txt), [evidence](../evidence/bot03-6b2/)). Pair C only. Not
+      built: signing in, browser sessions and their csrf token (every call has a token or is Guest's), the answer
+      to an error of status 5xx, the rest of `/api/v2`, the condition for lists of File. Not compared: OAuth
+      bearer tokens, and the document methods of the apps themselves, whose call shapes the fixture has.
+    - 6b2 was compared in one run on the tree merged with 6a and the batches before it
+      ([evidence/bot03-6b2](../evidence/bot03-6b2/)), on x86-64 under WSL2, with debug builds;
+      `tools/p3-serve` and `tools/deep-values` ran on a release build too. The earlier batches did not
+      regress: one case of 1c (`frappe.client.get_value` in a script), one call of `tools/p3-serve` (a
+      `cmd` that names no method) and one case of `tools/cross1b` (a job of Frappe's own) became the same.
+      In the release run of `tools/p3-serve` one count of the connections at a probe (ARC-03) was one too
+      high on RFrappe's side, after "q6a-clear-guest", as four were on stock's; it was not so in the debug
+      run, nor in three more runs of batch 6a's calls on the release build.
+      `tools/cross1b` and `tools/cache-0005` had started RFrappe by a fixed path, which in 6a's run held an
+      older tree; they now take the Python to run and print the code it has, and both ran again here, on
+      the tree that has 6a in it.
     - Next: what is left of desk (the setup wizard, the sidebars), then the rest of core.
   - Site context (BOT-05) and package identity (ARC-02) are recorded (2026-12-20,
     [decision 0004](decisions/0004-site-context-and-package-identity.md),

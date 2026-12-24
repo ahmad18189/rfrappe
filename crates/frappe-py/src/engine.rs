@@ -4035,7 +4035,7 @@ pub(crate) fn get_value<'py>(py: Python<'py>, mut v: Values<'py>) -> R<'py> {
 
 /// `get_values_from_single` (database.py:731-799).
 #[allow(clippy::too_many_arguments)]
-fn get_values_from_single<'py>(
+pub(crate) fn get_values_from_single<'py>(
     py: Python<'py>,
     fields: &Bound<'py, PyAny>,
     filters: Option<&Bound<'py, PyAny>>,

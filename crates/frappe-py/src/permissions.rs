@@ -1672,10 +1672,11 @@ pub(crate) fn permitted_fieldnames(
 /// `Meta.get_valid_columns()` (frappe:frappe/model/meta.py:255-272).
 pub(crate) fn valid_columns(ctx: &Ctx<'_>, loaded: &Loaded) -> PyResult<Vec<String>> {
     let name = &loaded.meta.name;
-    if SPECIAL_DOCTYPES.contains(&name.as_str()) && ctx.table_exists(&format!("tab{name}"))? {
-        let cols: Vec<String> = crate::current_db(ctx.py)?
-            .call_method1("get_table_columns", (name,))?
-            .extract()?;
+    let db = crate::current_db(ctx.py)?;
+    if SPECIAL_DOCTYPES.contains(&name.as_str())
+        && db.call_method1("table_exists", (name,))?.is_truthy()?
+    {
+        let cols: Vec<String> = db.call_method1("get_table_columns", (name,))?.extract()?;
         return Ok(cols.into_iter().filter(|c| c != "_comments").collect());
     }
     Ok(loaded.meta.valid_columns())

@@ -1114,7 +1114,8 @@ fn get_hooks<'py>(
             "frappe.get_hooks() without a hook name: Frappe's own hooks are only partly rebuilt in RFrappe",
         ));
     };
-    if hooks::NOT_BUILT.contains(&hook) {
+    // Another app's hook of that name is its own, whatever Frappe's is.
+    if hooks::NOT_BUILT.contains(&hook) && app_name.is_none_or(|app| app == "frappe") {
         return Err(PyNotImplementedError::new_err(format!(
             "Frappe's own hook {hook:?} is not rebuilt in RFrappe yet"
         )));

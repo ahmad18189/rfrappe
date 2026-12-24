@@ -243,6 +243,8 @@ class File(Document):
 for _name in _NOT_BUILT_METHODS:
 	setattr(File, _name, _not_built(_name))
 del _name
+# Whitelisted in stock (file.py:1058-1059), so a client's call says that it is not built, not that it is refused.
+File.optimize_file = frappe.whitelist()(File.optimize_file)
 
 
 def has_permission(doc, ptype=None, user=None, debug=False):
