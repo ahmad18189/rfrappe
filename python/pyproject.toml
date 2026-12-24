@@ -52,6 +52,14 @@ dependencies = [
 	# Encryption of stored passwords (frappe:frappe/utils/password.py), frappe:pyproject.toml:45,
 	# at the reference bench's version.
 	"cryptography==50.0.2",
+	# frappe:pyproject.toml's password hashes, spreadsheets and HTML to text (BOT-03 batch 1b),
+	# at the reference bench's versions.
+	"passlib==1.7.4",
+	"xlsxwriter==3.2.9",
+	"openpyxl==3.1.5",
+	"et_xmlfile==2.0.0",
+	"xlrd==2.0.2",
+	"markdownify==1.2.4",
 ]
 
 [tool.maturin]

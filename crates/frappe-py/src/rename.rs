@@ -10,6 +10,7 @@
 //! and fails visibly, as does an autoincrement name passed as an int to `validate_name`.
 
 use crate::links::{and, db, eq, get_link_fields, py_eq, qb, qdts, run_dict, t, R};
+use crate::qb::RunQuery;
 use crate::utils::{frappe, kw, s};
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyDict, PyInt, PyList, PySet, PyTuple};
@@ -346,7 +347,7 @@ fn validate_rename<'py>(
         .call_method1("where", (eq(&field(py, &s(py, "name"))?, new)?,))?
         .call_method0("for_update")?
         .call_method1("select", ("name",))?
-        .call_method("run", (), Some(&kw(py, &[("pluck", t(py))])?))?;
+        .run_query_with(Some(&kw(py, &[("pluck", t(py))])?))?;
     let mut exists = if found.is_truthy()? {
         found.get_item(0)?
     } else {
@@ -608,7 +609,7 @@ fn update_attachments<'py>(
                 &eq(&file.getattr("attached_to_doctype")?, doctype)?,
             )?,),
         )?
-        .call_method0("run")?;
+        .run_query()?;
     Ok(())
 }
 
@@ -630,7 +631,7 @@ fn rename_versions<'py>(
                 &eq(&version.getattr("ref_doctype")?, doctype)?,
             )?,),
         )?
-        .call_method0("run")?;
+        .run_query()?;
     Ok(())
 }
 
@@ -652,7 +653,7 @@ fn rename_password<'py>(
                 &eq(&auth.getattr("name")?, old)?,
             )?,),
         )?
-        .call_method0("run")?;
+        .run_query()?;
     Ok(())
 }
 
@@ -670,7 +671,7 @@ fn rename_parent_and_child<'py>(
         .call_method1("update", (doctype,))?
         .call_method1("set", ("name", new))?
         .call_method1("where", (eq(&field(py, &name)?, old)?,))?
-        .call_method0("run")?;
+        .run_query()?;
 
     let autoname = meta.call_method1("get", ("autoname",))?;
     if autoname.is_truthy()? {
@@ -680,7 +681,7 @@ fn rename_parent_and_child<'py>(
                 .call_method1("update", (doctype,))?
                 .call_method1("set", (parts.get_item(1)?, new))?
                 .call_method1("where", (eq(&field(py, &name)?, new)?,))?
-                .call_method0("run")?;
+                .run_query()?;
         }
     }
 
@@ -697,7 +698,7 @@ fn rename_parent_and_child<'py>(
                     &eq(&field(py, &s(py, "parenttype"))?, &meta_name)?,
                 )?,),
             )?
-            .call_method0("run")?;
+            .run_query()?;
     }
     Ok(())
 }
@@ -804,7 +805,7 @@ fn rename_dynamic_links<'py>(
                     .call_method1("update", (&singles,))?
                     .call_method1("set", (singles.getattr("value")?, new))?
                     .call_method1("where", (cond,))?
-                    .call_method0("run")?;
+                    .run_query()?;
             }
         } else {
             // because the table hasn't been renamed yet!
@@ -821,7 +822,7 @@ fn rename_dynamic_links<'py>(
                 .call_method1("update", (table,))?
                 .call_method1("set", (&fieldname, new))?
                 .call_method1("where", (cond,))?
-                .call_method0("run")?;
+                .run_query()?;
         }
     }
     Ok(())
@@ -899,7 +900,7 @@ fn bulk_rename<'py>(
         })();
         let msg = match attempt {
             Ok(m) => m,
-            Err(e) if e.is_instance_of::<pyo3::exceptions::PyException>(py) => {
+            Err(e) if crate::may_swallow(py, &e) => {
                 let r = e.value(py).repr()?;
                 let msg = fmt(
                     py,
@@ -1293,7 +1294,7 @@ fn rename_field<'py>(
                         &eq(&auth.getattr("fieldname")?, &old_fieldname)?,
                     )?,),
                 )?
-                .call_method0("run")?;
+                .run_query()?;
         }
     }
     // update in property setter

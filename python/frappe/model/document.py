@@ -15,9 +15,12 @@ from types import MappingProxyType
 
 import frappe
 from frappe import _core
+from frappe.database.utils import commit_after_response  # noqa: F401 (called by name from Rust)
 from frappe.model.docstatus import DocStatus
 
 TABLE_DOCTYPES_FOR_CHILD_TABLES = MappingProxyType({})
+DOCUMENT_LOCK_EXPIRY = 3 * 60 * 60  # document.py:263-264
+DOCUMENT_LOCK_SOFT_EXPIRY = 30 * 60
 DOCTYPES_FOR_DOCTYPE = {"DocType", "DocField", "DocPerm", "DocType Action", "DocType Link", "DocType State"}
 _POSITIONAL_PARAM_KINDS = frozenset((inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD))
 
@@ -32,6 +35,17 @@ def _accepts_method_argument(f) -> bool:
 	return sum(1 for kind in kinds if kind in _POSITIONAL_PARAM_KINDS) > 1
 
 
+def execute_action(__doctype, __name, __action, **kwargs):
+	"""document.py:3753-3769, called by the background worker."""
+	return _core.doc_execute_action(__doctype, __name, __action, kwargs)
+
+
+@frappe.whitelist(methods=["POST"])
+def unlock_document(doctype: str, name: str):
+	"""document.py:3836-3841."""
+	return _core.doc_unlock_document(doctype, name)
+
+
 def get_controller(doctype):
 	"""The class of a DocType's documents (document.py:112-170), cached per site. Rust resolves
 	the module path from the DocType's module (modules.txt) and refuses class overrides."""
@@ -41,20 +55,26 @@ def get_controller(doctype):
 		if spec is None:
 			class_ = Document
 		else:
-			module_path, classname = spec
+			module_path, classname, exists = spec
 			try:
 				module = frappe.get_module(module_path)
-			except ModuleNotFoundError as e:
+			except ImportError as e:
 				# A Frappe DocType whose controller RFrappe has not rebuilt yet: fail as "not
-				# built", not as a missing module. An app's missing module stays an ImportError.
-				if module_path.startswith("frappe.") and (e.name or "").startswith("frappe."):
+				# built", not as a missing module. An app's missing module, and a DocType that
+				# does not exist, are stock's ImportError (modules/utils.py:306-325).
+				if exists and module_path.startswith("frappe.") and (e.name or "").startswith("frappe."):
 					raise NotImplementedError(
 						f"RFrappe: the controller of {doctype} ({module_path}) is not built yet"
 					) from e
-				raise
+				raise ImportError(
+					f"Module import failed for {doctype}, the DocType you're trying to open might be deleted."
+					f"\nError: {e}"
+				) from e
 			class_ = getattr(module, classname, None)
-			if not (isinstance(class_, type) and issubclass(class_, Document)):
-				raise ImportError(f"{doctype}: {classname} does not exist in module {module_path}")
+			if class_ is None:
+				raise ImportError(doctype)
+			if not issubclass(class_, Document):
+				raise ImportError(f"{doctype}: {classname} is not a subclass of Document")
 		site_controllers[doctype] = class_
 	return site_controllers[doctype]
 
@@ -280,6 +300,14 @@ class Document:
 	def get_doc_before_save(self):
 		return getattr(self, "_doc_before_save", None)
 
+	def has_value_changed(self, fieldname):
+		"""document.py:941-960."""
+		return _core.doc_has_value_changed(self, fieldname)
+
+	def get_value_before_save(self, fieldname):
+		"""document.py:962-972."""
+		return _core.doc_get_value_before_save(self, fieldname)
+
 	def get_latest(self):
 		if not getattr(self, "_doc_before_save", None):
 			self.load_doc_before_save()
@@ -288,10 +316,49 @@ class Document:
 	def get_title(self):
 		return self.get(self.meta.get_title_field()) or ""
 
+	def add_seen(self, user=None):
+		"""document.py:2097-2112."""
+		_core.doc_add_seen(self, user)
+
+	def add_viewed(self, user=None, force=False, unique_views=False):
+		"""document.py:2114-2140."""
+		return _core.doc_add_viewed(self, user, force, unique_views)
+
+	def log_error(self, title=None, message=None, *, defer_insert=False):
+		"""document.py:2142-2150."""
+		return frappe.log_error(
+			message=message,
+			title=title,
+			reference_doctype=self.doctype,
+			reference_name=self.name,
+			defer_insert=defer_insert,
+		)
+
+	def deferred_insert(self) -> None:
+		"""document.py:2318-2333."""
+		_core.doc_deferred_insert(self)
+
 	def get_signature(self):
 		import hashlib
 
 		return hashlib.sha224(f"{self.doctype}:{self.name}".encode()).hexdigest()
+
+	def queue_action(self, action, **kwargs):
+		"""document.py:2202-2229."""
+		return _core.doc_queue_action(self, action, kwargs)
+
+	def lock(self, timeout=None):
+		"""document.py:2231-2251."""
+		_core.doc_lock(self, timeout)
+
+	def unlock(self):
+		"""document.py:2253-2257."""
+		_core.doc_unlock(self)
+
+	@property
+	def is_locked(self):
+		"""document.py:480-489."""
+		return _core.doc_is_locked(self)
 
 	def get_value(self, fieldname):
 		df = self.meta.get_field(fieldname)
@@ -323,6 +390,18 @@ class Document:
 	@cached_property
 	def _non_computed_table_fieldnames(self):
 		return self.meta._non_computed_table_doctypes
+
+	def __getstate__(self):
+		"""document.py:2361-2372: a document given to a job, or cached, travels without its `meta`."""
+		state = self.__dict__.copy()
+		self.remove_unpicklable_values(state)
+		return state
+
+	def remove_unpicklable_values(self, state):
+		"""document.py:2374-2379."""
+		for key in UNPICKLABLE_KEYS:
+			if key in state:
+				del state[key]
 
 	def update(self, d):
 		"""document.py:2381-2408."""
@@ -497,13 +576,36 @@ class Document:
 		return f"<{self.__class__.__name__}: {doctype} {name}{docstatus}{parent}>"
 
 	def apply_fieldlevel_read_permissions(self):
-		"""frappe:frappe/model/document.py:1214-1244: Rust checks there is nothing to remove or mask."""
-		_core.fieldlevel_read_unrestricted(self.doctype)
+		"""document.py:1214-1244 (BOT-03 batch 5c)."""
+		_core.doc_apply_fieldlevel_read_permissions(self)
 
 	def copy_with_fieldlevel_read_permissions(self):
-		"""frappe:frappe/model/document.py:1246-1254: the document itself when nothing is restricted."""
-		_core.fieldlevel_read_unrestricted(self.doctype)
-		return self
+		"""document.py:1246-1254."""
+		return _core.doc_copy_with_fieldlevel_read_permissions(self)
+
+	def _has_fieldlevel_read_restrictions(self) -> bool:
+		"""document.py:1256-1268."""
+		return _core.doc_has_fieldlevel_read_restrictions(self)
+
+	def mask_fields(self):
+		"""document.py:550-575."""
+		_core.doc_mask_fields(self)
+
+	def get_permlevel_access(self, permission_type="write"):
+		"""document.py:1327-1335."""
+		return _core.doc_get_permlevel_access(self, permission_type)
+
+	def has_permlevel_access_to(self, fieldname, df=None, permission_type="read"):
+		"""document.py:1337-1341."""
+		return _core.doc_has_permlevel_access_to(self, fieldname, df, permission_type)
+
+	def get_permissions(self):
+		"""document.py:1343-1350."""
+		return _core.doc_get_permissions(self)
+
+	def reset_values_if_no_permlevel_access(self, has_access_to, high_permlevel_fields, mask_fields=None):
+		"""document.py:3621-3665."""
+		_core.doc_reset_values_if_no_permlevel_access(self, has_access_to, high_permlevel_fields, mask_fields)
 
 	def __json__(self):
 		return self.as_dict(no_nulls=True)
@@ -673,6 +775,8 @@ def bulk_insert(doctype, documents, ignore_duplicates=False, chunk_size=1000, co
 	return _core.model_bulk_insert(doctype, documents, ignore_duplicates, chunk_size, commit_chunks)
 
 CACHED_PROPERTIES = tuple(prop for prop, value in vars(Document).items() if isinstance(value, cached_property))
+UNPICKLABLE_KEYS = frozenset(("_parent_doc", *CACHED_PROPERTIES))
+
 RESERVED_KEYWORDS = frozenset(
 	("doctype", "flags", "_parent_doc", "_doc_before_save", "_action", "dont_update_if_missing", *CACHED_PROPERTIES)
 )
@@ -716,3 +820,53 @@ def _filter(data, filters, limit=None):
 			if limit and len(out) >= limit:
 				break
 	return out
+
+
+# Methods of stock's Document that RFrappe has not built, with their line in
+# frappe:frappe/model/document.py: a call says so instead of raising AttributeError.
+_NOT_BUILT = {
+	"add_tag": 2300,
+	"copy_attachments_from_amended_from": 868,
+	"db_get": 1907,
+	"db_set": 1846,
+	"db_update_all": 2973,
+	"get_assigned_users": 2286,
+	"get_document_share_key": 2156,
+	"get_field_name_by_key_name": 2999,
+	"get_formatted": 3548,
+	"get_label_from_fieldname": 3027,
+	"get_liked_by": 2180,
+	"get_password": 3508,
+	"get_tags": 2312,
+	"get_url": 2069,
+	"get_valid_columns": 2726,
+	"in_format_data": 3610,
+	"is_child_table_same": 1185,
+	"is_dummy_password": 3516,
+	"is_print_hide": 3581,
+	"is_whitelisted": 1996,
+	"precision": 3519,
+	"remove_tag": 2306,
+	"round_floats_in": 2043,
+	"set_fetch_from_value": 3209,
+	"update_modified": 3040,
+	"validate_from_to_dates": 2259,
+	"validate_table_has_rows": 2035,
+	"validate_value": 2003,
+}
+
+
+def _not_built(name, line):
+	def method(self, *args, **kwargs):
+		raise NotImplementedError(
+			f"Document.{name} (frappe:frappe/model/document.py:{line}) is not implemented in RFrappe yet"
+		)
+
+	method.__name__ = name
+	method.__qualname__ = f"Document.{name}"
+	return method
+
+
+for _name, _line in _NOT_BUILT.items():
+	if not hasattr(Document, _name):
+		setattr(Document, _name, _not_built(_name, _line))

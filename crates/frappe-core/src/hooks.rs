@@ -213,7 +213,6 @@ pub const NOT_BUILT: &[&str] = &[
     "calendars",
     "code_only_modules",
     "default_log_clearing_doctypes",
-    "doctype_js",
     "email_append_to",
     "email_css",
     "export_python_type_annotations",
@@ -442,7 +441,9 @@ const FRAPPE_PERMISSION_QUERY_CONDITIONS: &[(&str, &str)] = &[
 /// frappe:frappe/core/doctype/communication/communication.py:539-560,
 /// frappe:frappe/workflow/doctype/workflow_action/workflow_action.py:59-81,
 /// frappe:frappe/contacts/address_and_contact.py:92-139; batch 5b: Notification Log,
-/// Notification Settings, Document Follow and Tag Link, frappe:frappe/hooks.py:145-194).
+/// Notification Settings, Document Follow and Tag Link, frappe:frappe/hooks.py:145-194; batch 5c:
+/// Kanban Board, frappe:frappe/desk/doctype/kanban_board/kanban_board.py:255-272, and Comment,
+/// frappe:frappe/core/doctype/comment/comment.py:127-184).
 pub const BUILT_PERMISSION_HANDLERS: &[&str] = &[
     "frappe.core.doctype.user.user.get_permission_query_conditions",
     "frappe.core.doctype.user.user.has_permission",
@@ -461,6 +462,10 @@ pub const BUILT_PERMISSION_HANDLERS: &[&str] = &[
     "frappe.email.doctype.document_follow.document_follow.get_permission_query_conditions",
     "frappe.email.doctype.document_follow.document_follow.has_permission",
     "frappe.desk.doctype.tag_link.tag_link.get_permission_query_conditions",
+    "frappe.desk.doctype.kanban_board.kanban_board.get_permission_query_conditions",
+    "frappe.desk.doctype.kanban_board.kanban_board.has_permission",
+    "frappe.core.doctype.comment.comment.get_permission_query_conditions",
+    "frappe.core.doctype.comment.comment.has_permission",
 ];
 
 /// `has_permission` doctypes of `frappe:frappe/hooks.py:174-204`.
@@ -630,6 +635,14 @@ pub fn frappe_hooks(version: &str) -> Vec<(String, HookValue)> {
         ("app_version".into(), H::str(version)),
         ("develop_version".into(), H::str("15.x.x-develop")),
         ("doc_events".into(), dict(events)),
+        (
+            "doctype_js".into(),
+            dict(
+                ["Web Page", "Website Settings"]
+                    .map(|d| (d, H::str("public/js/frappe/utils/web_template.js")))
+                    .to_vec(),
+            ),
+        ),
         (
             "has_permission".into(),
             dict(

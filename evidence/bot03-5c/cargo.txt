@@ -1,0 +1,12 @@
+BOT-03 batches 5c and 1b, merged, with the fix for nested and oversized input: this file covers both batches.
+Tree fdf165ef20cb051ff1878f8ce84ef0e1ad4e02f4, 2026-12-24, from the same source right after the final run; x86-64 under WSL2, debug build.
+Ran on Bench 3. The run was split: Bench 1 desk5c; Bench 3 cargo, deep-values, maturin, p3-serve, proto-test; Bench 7 cache-0005, cross1b, cross1b-control, db, docs, utils1b; Bench 8 desk5a, desk5b, docs4b, form-cross, m5-lifecycle, meta-invalidation, query-diff, utils-diff, walk.
+A release build was tested by the security review only: docs/catalog/deep-values.txt says what ran on it.
+
+cargo fmt --all --check: exit 0
+cargo clippy -q --workspace --all-targets: exit 0, 0 warnings
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 123 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+cargo test -q --workspace: exit 0

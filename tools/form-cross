@@ -1,0 +1,230 @@
+#!/usr/bin/env python3
+"""tools/form-cross: stock and RFrappe workers on one site and one Redis, for what a form load keeps
+between requests (decision 0007, A, B1 and B2; BOT-03 batch 5c).
+
+    tools/form-cross --stock-python P --rfrappe-python P --bench DIR [--site m5b.localhost]
+        [--only TEXT ...] [--out DIR]
+
+The cases are QA's (internal/qa5c-cases.md in Rbench, section 1.7, labels `qa5c X`), copied verbatim
+into tools/form_cross_cases.py, which also has the builder's (`b5c X`). Each is a list of steps `(worker, code[, option])` with the value every
+step must print. Workers: `S`, `S2` long-lived stock processes, `R`, `R2` long-lived RFrappe processes,
+`s`, `r` a fresh process per step. A step is one request (init, connect, the code, `frappe.destroy()`)
+unless its option is "hold": then the transaction stays open and that worker's next step continues in
+it. The pid of a long-lived worker must not change. `CLEAN` runs after every case, by stock; then the
+jobs and the log rows the case left are removed, so that the site is as it was.
+
+An expected value that starts with "RECORD" is reported and not judged: stock is not of one mind there,
+or 0007 lists the difference. The few that QA describes in words are judged by JUDGE below. X9 also runs
+with a stock worker in RFrappe's place, as QA asks, to show what stock itself answers.
+
+Run it alone on the bench: it holds transactions open and clears the whole site's caches.
+"""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import form_cross_cases as C  # noqa: E402
+
+WORKER = r"""
+import json, os, sys, traceback
+site, pre = sys.argv[1], sys.stdin.readline()
+pre = json.loads(pre)
+import frappe
+open_txn = False
+for line in sys.stdin:
+	step = json.loads(line)
+	box = {}
+	try:
+		if not open_txn:
+			frappe.init(site)
+			frappe.connect()
+			frappe.flags.mute_emails = True
+		scope = {"frappe": frappe, "out": lambda v: box.update(v=v)}
+		exec(pre, scope)
+		exec(step["code"], scope)
+		open_txn = step["hold"]
+		if not open_txn:
+			frappe.destroy()
+		answer = {"v": box.get("v")}
+	except BaseException as e:
+		answer = {"error": f"{type(e).__name__}: {e}", "traceback": traceback.format_exc()}
+		open_txn = False
+		try:
+			frappe.db.rollback()
+		finally:
+			frappe.destroy()
+	print("\x01" + json.dumps({"pid": os.getpid(), **answer}, default=str), flush=True)
+"""
+
+
+class Worker:
+	def __init__(self, python, site, cwd, env=None):
+		self.p = subprocess.Popen(
+			[python, "-c", WORKER, site],
+			stdin=subprocess.PIPE,
+			stdout=subprocess.PIPE,
+			stderr=subprocess.DEVNULL,
+			text=True,
+			cwd=cwd,
+			env={**os.environ, "PYTHONHASHSEED": "0", **(env or {})},
+		)
+		self.pid = None
+		self.send(C.CROSS_PRE)
+
+	def send(self, value):
+		self.p.stdin.write(json.dumps(value) + "\n")
+		self.p.stdin.flush()
+
+	def step(self, code, hold=False):
+		self.send({"code": code, "hold": hold})
+		for line in self.p.stdout:
+			if line.startswith("\x01"):
+				answer = json.loads(line[1:])
+				if self.pid not in (None, answer["pid"]):
+					sys.exit("form-cross: a long-lived worker was replaced")
+				self.pid = answer["pid"]
+				return answer
+		sys.exit(f"form-cross: a worker ended (exit {self.p.wait()})")
+
+	def close(self):
+		self.p.stdin.close()
+		self.p.wait(60)
+
+
+def stored(v):
+	"""X14, step 2: RFrappe leaves stock's copy alone and stores builtins, `frappe._dict` and date types."""
+	same, classes, ttl, names = v
+	known = {"frappe.utils._dict", "frappe._dict", "frappe.utils.dict._dict", "frappe.types.frappedict._dict"}
+	other = [c for c in classes if c not in known and not c.startswith(("builtins.", "datetime.", "copyreg."))]
+	# doctype_meta::{dt}::rfrappe for each DocType the form reads, doctype_form_meta only for the form's own
+	bad = [n for n in names if n != "doctype_form_meta::M5 Form Doc::rfrappe" and not (n.startswith("doctype_meta::M5 ") and n.endswith("::rfrappe"))]
+	return same is True and not other and ttl == -1 and not bad
+
+
+JOBS = """
+import json, redis
+from rq.job import Job
+c = redis.Redis.from_url(frappe.conf.redis_queue)
+queues = [f"rq:queue:{frappe.conf.bench_id}:{q}" for q in ("default", "short", "long")]
+now = {q: [j.decode() for j in c.lrange(q, 0, -1)] for q in queues}
+before = BEFORE
+if before is not None:
+    for q in queues:
+        for j in now[q]:
+            if j not in before.get(q, []):
+                c.lrem(q, 0, j); Job.fetch(j, connection=c).delete()
+out(v=now)
+"""
+# The trail stock's controllers write beside the documents (a "Deleted" Comment, a Permission Log, ...).
+TRAIL = """
+now = {t: [r[0] for r in frappe.db.sql(f"select name from `tab{t}`")] for t in
+    ("Activity Log", "Comment", "Deleted Document", "Error Log", "Notification Log", "Permission Log", "Version")}
+before = BEFORE
+if before is not None:
+    for t, names in now.items():
+        if new := [n for n in names if n not in before[t]]:
+            frappe.db.delete(t, {"name": ("in", new)})
+    frappe.db.commit(); frappe.clear_cache()
+out(v=now)
+"""
+JUDGE = {
+	("qa5c X14 what each side stores", 1): stored,
+	("qa5c X14 what each side stores", 2): lambda v: not [k for k in v if k.startswith(("doctype_meta", "doctype_form_meta"))],
+	("qa5c X16 the reverse: RFrappe saves, stock serves", 1): lambda v: all(
+		(name == "NotImplementedError") == (rows == 0) for name, rows in zip(v[0], v[1:], strict=True)
+	),
+}
+
+
+def x16_seen(values):
+	"""X16, step 3: what RFrappe saved, stock serves; what it refused, stock does not."""
+	(saved, properties, scripts), (js, label) = values[1], values[2]
+	return js == bool(scripts) and label == ("Q5C" if properties else "Amount")
+
+
+def main():
+	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+	ap.add_argument("--stock-python", required=True)
+	ap.add_argument("--rfrappe-python", required=True)
+	ap.add_argument("--bench", required=True)
+	ap.add_argument("--site", default="m5b.localhost")
+	ap.add_argument("--only", action="append", default=[])
+	ap.add_argument("--out")
+	args = ap.parse_args()
+	cwd = os.path.join(args.bench, "sites")
+	python = {"s": args.stock_python, "r": args.rfrappe_python}
+
+	cases = list(C.CROSS)
+	x9 = next(c for c in cases if c[0].startswith("qa5c X9 "))
+	cases.append((x9[0] + " [S2 in R's place]", [("S2" if w == "R" else w, *rest) for w, *rest in x9[1]], ["RECORD: stock"] * len(x9[2])))
+	cases = [c for c in cases if not args.only or any(t in c[0] for t in args.only)]
+
+	def once(code):
+		worker = Worker(python["s"], args.site, cwd)
+		answer = worker.step(code)
+		worker.close()
+		if "error" in answer:
+			sys.exit(f"form-cross: {answer['error']}")
+		return answer["v"]
+
+	queued, trail = once(JOBS.replace("BEFORE", "None")), once(TRAIL.replace("BEFORE", "None"))
+	records, failed = [], 0
+	for label, steps, expected in cases:
+		workers, values, bad = {}, [], []
+		try:
+			for i, (who, code, *option) in enumerate(steps):
+				option = option[0] if option else ""
+				env = dict(x.split("=", 1) for x in option.split()[1:]) if option.startswith("env ") else None
+				if who in ("s", "r"):
+					worker = Worker(python[who], args.site, cwd, env)
+				else:
+					worker = workers.get(who) or workers.setdefault(who, Worker(python[who[0].lower()], args.site, cwd))
+				answer = worker.step(code, option == "hold")
+				if who in ("s", "r"):
+					worker.close()
+				value = answer.get("v", answer.get("error"))
+				values.append(value)
+				want = expected[i]
+				judge = JUDGE.get((label, i))
+				if "error" in answer:
+					bad.append(f"step {i + 1} ({who}) raised {answer['error']}")
+				elif label.startswith("qa5c X16") and i == 2:
+					bad += [] if x16_seen(values) else [f"step 3 (S): {value!r} does not match what was saved"]
+				elif judge:
+					bad += [] if judge(value) else [f"step {i + 1} ({who}): {value!r}, QA: {want}"]
+				elif isinstance(want, str) and want.startswith("RECORD"):
+					pass
+				elif value != want:
+					bad.append(f"step {i + 1} ({who}): {value!r}, expected {want!r}")
+		finally:
+			for worker in workers.values():
+				worker.close()
+			once(C.CLEAN)
+			# what stock's own controllers queued (delete_dynamic_links, rebuild_for_doctype)
+			once(JOBS.replace("BEFORE", repr(queued)))
+			once(TRAIL.replace("BEFORE", repr(trail)))
+		recorded = [
+			f"step {i + 1} ({steps[i][0]}) {values[i]!r}"
+			for i, want in enumerate(expected[: len(values)])
+			if isinstance(want, str) and want.startswith("RECORD")
+		]
+		failed += bool(bad)
+		records.append({"label": label, "values": values, "failures": bad, "recorded": recorded})
+		print(f"{'FAIL' if bad else 'ok  '} {label}" + (f"   recorded: {'; '.join(recorded)}" if recorded else ""))
+		for line in bad:
+			print(f"       {line}")
+	if args.out:
+		os.makedirs(args.out, exist_ok=True)
+		with open(os.path.join(args.out, "form-cross.json"), "w") as f:
+			json.dump(records, f, indent=1)
+	print(f"{len(records) - failed}/{len(records)} cases pass")
+	return bool(failed)
+
+
+if __name__ == "__main__":
+	sys.exit(main())

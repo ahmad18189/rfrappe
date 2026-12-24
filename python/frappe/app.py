@@ -30,7 +30,16 @@ def application(environ, start_response):
 	except BaseException:
 		frappe.destroy()
 		raise
-	return ClosingIterator(body, (_core.after_response, frappe.destroy))
+	return ClosingIterator(body, _after_response)
+
+
+def _after_response():
+	"""One callback, so that whatever stops the after-response functions still leaves the request's
+	connection closed (decision 0007, C; ARC-03)."""
+	try:
+		_core.after_response()
+	finally:
+		frappe.destroy()
 
 
 def serve(*args, **kwargs):

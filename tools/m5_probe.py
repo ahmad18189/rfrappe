@@ -19,6 +19,7 @@ import traceback
 import warnings
 
 import frappe
+import queued_jobs
 
 SITE, OUT = sys.argv[1], sys.argv[2]
 TABLES = ("tabM5 Order", "tabM5 Order Item", "tabM5 Note")
@@ -233,8 +234,10 @@ def main():
 
 	frappe.init(SITE, sites_path=".")
 	frappe.connect()
+	jobs = queued_jobs.queued(frappe)
 	for table in reversed(TABLES):
-		frappe.db.sql(f"delete from `{table}`")
+		# not the fixture's own rows (tools/perm_fixture.py FORM5C_ROWS), which other cases link to
+		frappe.db.sql(f"delete from `{table}` where name not like 'm5f-%%'")
 	frappe.db.sql("delete from `tabDeleted Document` where deleted_doctype like 'M5 %%'")
 	frappe.db.commit()
 
@@ -291,6 +294,7 @@ def main():
 	deleted = normal(deleted)
 	with open(OUT, "w") as f:
 		json.dump({"provider": provider(), "steps": STEPS, "deleted_documents": deleted, "connection_id": frappe.db.sql("select connection_id()")[0][0]}, f, indent=1, default=str)
+	queued_jobs.drop_new(frappe, jobs)
 	frappe.destroy()
 
 

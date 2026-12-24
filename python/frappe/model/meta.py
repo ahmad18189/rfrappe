@@ -9,6 +9,7 @@ from functools import cached_property
 
 import frappe
 from frappe import _core
+from frappe.modules import load_doctype_module  # noqa: F401
 
 TABLE_FIELDTYPES = ("Table", "Table MultiSelect")
 DEFAULT_FIELD_LABELS = {
@@ -26,14 +27,15 @@ DEFAULT_FIELD_LABELS = {
 
 
 class Meta:
-	def __init__(self, doctype):
-		data = _core.get_meta(doctype)
-		self.__dict__.update(data["row"])
-		self.doctype = "DocType"
-		self.name = doctype
-		self.fields = [frappe._dict(f) for f in data["fields"]]
-		self.permissions = [frappe._dict(p) for p in data["permissions"]]
-		self._valid_columns = list(data["valid_columns"])
+	special_doctypes = frozenset(
+		("DocField", "DocPerm", "DocType", "Module Def", "DocType Action", "DocType Link", "DocType State")
+	)
+
+	def __init__(self, doctype, cached=False):
+		data = _core.get_meta(doctype, cached)
+		self.__dict__.update(data["attributes"])
+		self._data_columns = data["valid_columns"]
+		self._table_order = data["table_order"]
 
 	def __getattr__(self, name):
 		raise AttributeError(f"Meta of {self.__dict__.get('name')!r} has no attribute {name!r}")
@@ -55,6 +57,14 @@ class Meta:
 	def has_field(self, fieldname):
 		return fieldname in self._fields
 
+	def set(self, key, value, as_value=False):
+		"""frappe:frappe/model/document.py:2449-2462, for a name that is no table's."""
+		self.__dict__[key] = value
+
+	def as_dict(self, no_nulls=False):
+		"""frappe:frappe/model/meta.py:180-181 (BOT-03 batch 5c)."""
+		return _core.meta_as_dict(self, no_nulls)
+
 	def get_label(self, fieldname):
 		"""frappe:frappe/model/meta.py:301-309."""
 		if df := self.get_field(fieldname):
@@ -62,7 +72,10 @@ class Meta:
 		return DEFAULT_FIELD_LABELS.get(fieldname, "No Label")
 
 	def get_table_fields(self, include_computed=False):
-		return [f for f in self.fields if f.fieldtype in TABLE_FIELDTYPES and (include_computed or not f.is_virtual)]
+		"""frappe:frappe/model/meta.py:244-245, 519-530: in the order before `sort_fields`."""
+		found = [f for f in self.fields if f.fieldtype in TABLE_FIELDTYPES and (include_computed or not f.is_virtual)]
+		order = {name: i for i, name in enumerate(self._table_order)}
+		return sorted(found, key=lambda f: order.get(f.fieldname, len(order)))
 
 	@cached_property
 	def _table_doctypes(self):
@@ -73,7 +86,16 @@ class Meta:
 		return {f.fieldname: f.options for f in self.get_table_fields()}
 
 	def get_valid_columns(self):
-		return list(self._valid_columns)
+		"""frappe:frappe/model/meta.py:255-256."""
+		return self._valid_columns
+
+	@cached_property
+	def _valid_columns(self):
+		"""frappe:frappe/model/meta.py:258-273: the table's own columns for the special DocTypes."""
+		if self.name in self.special_doctypes and frappe.db.table_exists(self.name):
+			# `_comments` is a cache column, never a readable field
+			return [c for c in frappe.db.get_table_columns(self.name) if c != "_comments"]
+		return self._data_columns
 
 	def get_search_fields(self):
 		"""frappe:frappe/model/meta.py:330-336."""
@@ -102,6 +124,22 @@ class Meta:
 	def get_link_fields(self):
 		"""frappe:frappe/model/meta.py:183-184."""
 		return [f for f in self.fields if f.fieldtype == "Link" and f.options != "[Select]"]
+
+	def get_dynamic_link_fields(self):
+		"""frappe:frappe/model/meta.py:192-193."""
+		return [f for f in self.fields if f.fieldtype == "Dynamic Link"]
+
+	def get_image_fields(self):
+		"""frappe:frappe/model/meta.py:223-224."""
+		return [f for f in self.fields if f.fieldtype == "Attach Image"]
+
+	def get_dashboard_data(self):
+		"""frappe:frappe/model/meta.py:765-787 (BOT-03 batch 5c)."""
+		return _core.meta_get_dashboard_data(self)
+
+	def add_doctype_links(self, data):
+		"""frappe:frappe/model/meta.py:789-844 (BOT-03 batch 5c)."""
+		_core.meta_add_doctype_links(self, data)
 
 	def get_permissions(self, parenttype=None):
 		"""frappe:frappe/model/meta.py:755-762."""
@@ -156,6 +194,17 @@ class Meta:
 		return bool(self.__dict__.get("is_submittable"))
 
 
+# frappe:frappe/model/meta.py:1066: what `as_dict` leaves out, with the two lists Rust gives.
+CACHE_PROPERTIES = frozenset(
+	(*(prop for prop, value in vars(Meta).items() if isinstance(value, cached_property)), "_data_columns", "_table_order")
+)
+
+
+def get_parent_dt(dt):
+	"""frappe:frappe/model/meta.py:870-881 (BOT-03 batch 5c)."""
+	return _core.meta_get_parent_dt(dt)
+
+
 def _get_fetch_from_link_fieldname(df):
 	"""frappe:frappe/model/meta.py:1069-1074."""
 	from frappe.model import no_value_fields
@@ -168,12 +217,11 @@ def _get_fetch_from_link_fieldname(df):
 
 def get_meta(doctype, cached=True):
 	"""frappe:frappe/model/meta.py:68-89. The metadata is kept by Rust per process (decision 0005:
-	stock's pickled `doctype_meta::` entries are not shared); `cached=False` reads it again."""
+	stock's pickled `doctype_meta::` entries are not shared) under a token every worker compares
+	(decision 0007); `cached=False` reads the rows again, for all of them."""
 	if not isinstance(doctype, str):
-		raise NotImplementedError("get_meta of a DocType document is not implemented in RFrappe yet")
-	if not cached:
-		_core.model_meta_forget(doctype)
-	return Meta(doctype)
+		return Meta(_core.meta_doctype_of(doctype), cached=False)
+	return Meta(doctype, cached)
 
 
 def get_field_precision(df, doc=None, currency=None):

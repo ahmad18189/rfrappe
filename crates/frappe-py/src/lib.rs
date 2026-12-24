@@ -12,48 +12,71 @@
 
 use frappe_core::txn::{QueryKind, TxnError, TxnState};
 use pyo3::create_exception;
-use pyo3::exceptions::{PyRuntimeError, PyValueError};
+use pyo3::exceptions::{PyAttributeError, PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::{PyDict, PyList, PyTuple, PyType};
+use pyo3::types::{PyBool, PyDict, PyList, PyTuple, PyType};
 use pyo3::IntoPyObjectExt;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 
+mod after_response;
+mod bulk_update;
 mod cache;
+mod cache_manager;
 mod comment;
 mod context;
 mod db;
 mod delete;
 mod desk;
 mod desk_assign;
+mod desk_counts;
 mod desk_event;
 mod desk_form;
+mod desk_linked;
+mod desk_load;
 mod desk_search;
 mod desk_user;
 mod doc;
 mod engine;
 mod engine_perm;
+mod fieldlevel;
+mod form_meta;
+mod formatters;
+mod global_search;
+mod goal;
 mod jobs;
 mod links;
 mod mapper;
+mod meta_cache;
 mod model;
 mod model_utils;
 mod naming;
+mod nestedset;
 mod notifications;
+mod password;
 mod permissions;
 mod pyval;
 mod qb;
+mod queues;
+mod recursion;
+mod redis_wrapper;
 mod rename;
+mod scheduler;
 mod serve;
+mod sessions;
+mod shared_value;
 mod site;
 mod sync;
 mod trace;
 mod translate;
 mod typing_validations;
+mod user_utils;
 mod utils;
 mod utils_date;
+mod utils_misc;
 mod version;
 mod workflow;
+mod xlsx;
 
 /// `TRANSACTION_DISABLED_MSG` (frappe:frappe/database/database.py:81-83).
 const TRANSACTION_DISABLED_MSG: &str =
@@ -88,6 +111,13 @@ where
         Ok(value) => PyErr::from_value(value),
         Err(err) => err,
     }
+}
+
+/// Whether an error that stock drops with `except Exception` may be dropped here. Everything but
+/// NotImplementedError: a part RFrappe has not built must never look like an empty answer.
+pub(crate) fn may_swallow(py: Python<'_>, err: &PyErr) -> bool {
+    err.is_instance_of::<pyo3::exceptions::PyException>(py)
+        && !err.is_instance_of::<pyo3::exceptions::PyNotImplementedError>(py)
 }
 
 pub(crate) fn quote_identifier(name: &str) -> PyResult<String> {
@@ -152,6 +182,8 @@ pub(crate) struct Database {
     last_query: Mutex<Option<String>>,
     unbuffered: Mutex<Option<Unbuffered>>,
     type_map: Py<PyDict>,
+    /// What this connection's transaction knows about metadata (decision 0007, B1).
+    meta_txn: Mutex<site::MetaTxn>,
 }
 
 /// The driver's connection id, from its handshake (no statement is sent).
@@ -220,6 +252,31 @@ fn type_map<'py>(py: Python<'py>, pymysql: bool) -> PyResult<Bound<'py, PyDict>>
 }
 
 impl Database {
+    /// The metadata state of this connection's transaction; no Python runs under its lock.
+    pub(crate) fn meta_txn<T>(&self, f: impl FnOnce(&mut site::MetaTxn) -> T) -> T {
+        f(&mut self
+            .meta_txn
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner()))
+    }
+
+    /// RFrappe's own `clear_cache`: metadata is checked again.
+    pub(crate) fn forget_meta_txn(&self) {
+        drop(self.meta_txn(|t| {
+            let uncached = std::mem::take(&mut t.uncached);
+            let old = std::mem::take(t);
+            t.uncached = uncached;
+            old
+        }));
+    }
+
+    /// The transaction ended: metadata is checked again, and what it read uncached gets a new
+    /// token for every worker (decision 0007, B1).
+    fn end_meta_txn(&self, py: Python<'_>) -> PyResult<()> {
+        let ended = self.meta_txn(std::mem::take);
+        crate::meta_cache::renew(py, &ended.uncached)
+    }
+
     fn with_state<T>(&self, f: impl FnOnce(&mut TxnState) -> T) -> T {
         let mut guard = self
             .state
@@ -589,12 +646,14 @@ impl Database {
         let link = self.link(py)?;
         let cursor = self.cursor(py, &link)?;
         let text = pyo3::types::PyString::new(py, query).into_any();
-        let check = self.check_transaction_status(py, &db::query_type(query), &text);
+        let qtype = db::query_type(query);
+        let check = self.check_transaction_status(py, &qtype, &text);
         if let Err(e) = check {
             cursor.call_method0("close")?;
             return Err(e);
         }
-        let result = fetch(py, &cursor, query, values, as_dict);
+        let result = db::send(self, py, &cursor, &text, values, &qtype, false, false)
+            .and_then(|()| fetch(py, &cursor, as_dict));
         let closed = cursor.call_method0("close");
         let rows = result?;
         closed?;
@@ -693,14 +752,8 @@ impl Database {
     }
 }
 
-fn fetch<'py>(
-    py: Python<'py>,
-    cursor: &Bound<'py, PyAny>,
-    query: &str,
-    values: Option<&Bound<'py, PyAny>>,
-    as_dict: bool,
-) -> PyResult<Py<PyAny>> {
-    cursor.call_method1("execute", (query, values))?;
+/// The rows of the raw path's statement.
+fn fetch<'py>(py: Python<'py>, cursor: &Bound<'py, PyAny>, as_dict: bool) -> PyResult<Py<PyAny>> {
     let description = cursor.getattr("description")?;
     if description.is_none() {
         return Ok(PyTuple::empty(py).into_any().unbind());
@@ -802,6 +855,7 @@ impl Database {
             last_query: Mutex::new(None),
             unbuffered: Mutex::new(None),
             type_map: type_map(py, pymysql)?.unbind(),
+            meta_txn: Mutex::default(),
         })
     }
 
@@ -992,6 +1046,7 @@ impl Database {
             self.sql_text(py, "commit")?;
             self.begin_txn(py, false)?;
         }
+        self.end_meta_txn(py)?;
         self.value_cache.bind(py).clear();
         self.run_after_transaction_callbacks(py, 1)
     }
@@ -1065,6 +1120,7 @@ impl Database {
                     self.sql_text(py, "rollback")?;
                     self.begin_txn(py, false)?;
                 }
+                self.end_meta_txn(py)?;
                 self.value_cache.bind(py).clear();
                 self.run_after_transaction_callbacks(py, 3)?;
             }
@@ -1080,6 +1136,33 @@ impl Database {
     #[setter(_disable_transaction_control)]
     fn set_txn_control(&self, value: i64) {
         self.txn_control.store(value, Ordering::SeqCst);
+    }
+
+    /// `get_descendants(doctype, name)` (database.py:1479-1487): the nodes under a tree's node
+    /// whatever the user's permissions; an empty list when the node does not exist (or on any
+    /// other error, as stock).
+    fn get_descendants<'py>(
+        &self,
+        py: Python<'py>,
+        doctype: Bound<'py, PyAny>,
+        name: Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let all = utils::kw(
+            py,
+            &[(
+                "ignore_permissions",
+                PyBool::new(py, true).to_owned().into_any(),
+            )],
+        )?;
+        let found = py.import("frappe.utils.nestedset")?.call_method(
+            "get_descendants_of",
+            (doctype, name),
+            Some(&all),
+        );
+        match found {
+            Err(e) if may_swallow(py, &e) => Ok(PyList::empty(py).into_any()),
+            other => other,
+        }
     }
 
     /// `exists(dt, dn=None, cache=False, *, debug=False)` (database.py:1315-1348).
@@ -1103,7 +1186,7 @@ impl Database {
     fn get_value<'py>(
         &self,
         py: Python<'py>,
-        doctype: String,
+        doctype: engine::TableArg<'py>,
         filters: Option<Bound<'py, PyAny>>,
         fieldname: Option<Bound<'py, PyAny>>,
         ignore: engine::Truth,
@@ -1148,7 +1231,7 @@ impl Database {
     fn get_values<'py>(
         &self,
         py: Python<'py>,
-        doctype: String,
+        doctype: engine::TableArg<'py>,
         filters: Option<Bound<'py, PyAny>>,
         fieldname: Option<Bound<'py, PyAny>>,
         ignore: engine::Truth,
@@ -1838,6 +1921,8 @@ impl Database {
         if let Some(link) = self.current_link() {
             if !was_closed && std::process::id() == link.pid {
                 link.handle.bind(py).call_method0("close")?;
+                // the server rolls an open transaction back
+                self.end_meta_txn(py)?;
             }
         }
         Ok(())
@@ -1893,7 +1978,7 @@ impl Database {
 #[allow(clippy::too_many_arguments)]
 fn values_args<'py>(
     py: Python<'py>,
-    doctype: String,
+    doctype: engine::TableArg<'py>,
     filters: Option<Bound<'py, PyAny>>,
     fieldname: Option<Bound<'py, PyAny>>,
     ignore: engine::Truth,
@@ -1911,7 +1996,8 @@ fn values_args<'py>(
     wait: engine::Truth,
 ) -> PyResult<engine::Values<'py>> {
     let mut v = engine::Values::default_for(py);
-    v.doctype = doctype;
+    v.doctype = doctype.name;
+    v.table = doctype.table;
     v.filters = filters;
     if let Some(f) = fieldname {
         v.fieldname = f;
@@ -1943,7 +2029,14 @@ pub(crate) fn current_db<'py>(py: Python<'py>) -> PyResult<Bound<'py, Database>>
     py.import("frappe")?
         .getattr("local")?
         .getattr("db")
-        .map_err(|_| not_connected())?
+        .map_err(|e| {
+            // RecursionError passes: it does not mean that there is no database.
+            if e.is_instance_of::<PyAttributeError>(py) {
+                not_connected()
+            } else {
+                e
+            }
+        })?
         .cast_into::<Database>()
         .map_err(|_| not_connected())
 }
@@ -2001,8 +2094,22 @@ fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     engine::register(module)?;
     serve::register(module)?;
     jobs::register(module)?;
+    queues::register(module)?;
+    scheduler::register(module)?;
+    nestedset::register(module)?;
+    password::register(module)?;
+    sessions::register(module)?;
+    user_utils::register(module)?;
+    formatters::register(module)?;
     trace::register(module)?;
     cache::register(module)?;
+    cache_manager::register(module)?;
+    utils_misc::register(module)?;
+    global_search::register(module)?;
+    goal::register(module)?;
+    xlsx::register(module)?;
+    redis_wrapper::register(module)?;
+    shared_value::register(module)?;
     permissions::register(module)?;
     model::register(module)?;
     links::register(module)?;
@@ -2020,6 +2127,13 @@ fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     desk_user::register(module)?;
     desk_assign::register(module)?;
     desk_form::register(module)?;
+    desk_linked::register(module)?;
+    desk_load::register(module)?;
+    desk_counts::register(module)?;
+    bulk_update::register(module)?;
+    after_response::register(module)?;
+    form_meta::register(module)?;
+    fieldlevel::register(module)?;
     version::register(module)?;
     typing_validations::register(module)?;
     let utils = PyModule::new(py, "utils")?;

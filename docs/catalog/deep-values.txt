@@ -1,0 +1,140 @@
+Values nested too deep, or that contain themselves, and sizes or numbers past their range: how RFrappe
+stops, what differs from stock, how it was compared. Pair C only (stock Frappe 16.66.0 on m5a.localhost, RFrappe on m5b.localhost, bench
+/benches/m5/b, fixture tools/m5-fixture). Nothing here is a claim about pairs A, B or D.
+
+A Python function that calls itself too often ends in RecursionError. A Rust function has no such
+check of its own, so each one here that calls itself over a value from outside asks for it
+(crates/frappe-py/src/recursion.rs, which says why CPython's own check is not enough):
+
+enter, at every level (RecursionError at sys.getrecursionlimit() levels, or when the stack is short):
+  engine.rs   convert_to_value, parse_function, parse_operator, parse_and_validate_argument,
+              build_criterion, parse_nested_filters, condition_to_criterion
+  pyval.rs    to_json (with dict_to_json), json_to_py, to_hook, hook_to_py
+  context.rs  to_py
+  desk.rs     reportview_delete_bulk
+room, only the check on the stack, where Rust asks for the `frappe` module or reads the site, so that a
+recursion through Python code and back ends too (a document saved in its own on_update, a permission
+handler that asks for permission):
+  frappe() in db.rs, jobs.rs, serve.rs, translate.rs, utils.rs; Ctx::new in site.rs
+A loop instead of a recursion: refused in shared_value.rs.
+RecursionError passes through current_db in lib.rs, which took any error for a missing connection.
+
+A new function that calls itself over a value from a request, JSON, a filter, Redis, a document or a
+script takes `let _level = crate::recursion::enter(py)?;` as its first statement.
+
+Bounded, and not guarded: parent_language with from_apps (3 calls: a language has at most two parents);
+has_child_permission (a child table as parent is refused); frappe_has_permission with
+check_doctype_permission, version_get_diff, get_user_settings with update_user_settings, apply_filters
+(2 each: the second call cannot make a third); run_job with execute_job (6: five retries);
+frappe_handler_check::holds (the predicates are written in the code); the serde_json values of
+frappe-core and what walks them (serde_json reads at most 128 levels); clone, eq and drop of a hook
+value (to_hook made it, so it is no deeper than that goes).
+
+Request bodies: a JSON body is read by orjson, as in stock (frappe:frappe/app.py make_form_dict), which
+refuses more than 1024 levels, NaN, Infinity and lone surrogates: 417 DataError "Invalid request body".
+RFrappe read it with `json` before.
+
+Difference from stock:
+1. RFrappe may still answer where stock already raises RecursionError. Stock has a limit of 1000 Python
+   frames for the whole request, those of the server and of the call itself included; RFrappe's Rust
+   functions take none of them and count to the same limit by themselves (two for each level of a
+   nested filter, so 498 levels are read). Just below stock's limit the value is therefore read as a
+   shallower one is. Example:
+   frappe.desk.search.search_link on ToDo with `filters` nested 480 levels: stock 500 RecursionError,
+   RFrappe 200 with the result. The other cases of tools/deep-values that differ are of this kind (a
+   value that is wrong at any depth gets its ordinary error, where stock gets RecursionError before it
+   sees that), but for 3. Not made alike: stock's depth depends on how many frames the call before it
+   used.
+2. On a thread with a small stack the check on the stack comes first. First depth of `filters` that is
+   refused, release build: 499 at 1 MB and more, 404 at 512 kB, 179 at 256 kB. A debug build has much
+   larger frames and refuses ordinary input there: 211 at 2 MB, 100 at 1 MB, 44 at 512 kB, everything
+   at 256 kB. The usual 8 MB (main thread and gunicorn's threads): 499 in both. Nothing in Frappe or
+   here sets a smaller one.
+Not of this change, found by the same cases:
+3. frappe.log_error takes a text only: a list or dict as title or message is a TypeError, at any depth.
+   Stock writes it as text.
+
+Compared by: deep-values = tools/deep-values: requests to `gunicorn --preload` with sync and with gthread
+workers, 3 to 20000 levels, sent as a JSON body, as text inside one and as a form, by a user and by Guest
+with read and with select; and child processes for values that contain themselves and for recursion
+through Python code, on the main thread and on another. Status, exception class, and that no worker or
+process is lost. python/tests/test_recursion.py keeps the checks that need no stock under proto-test.
+
+Result (2026-12-24), debug and release build alike:
+- deep-values: 1162 cases, 1138 the same, 24 differ (22 of 1, 2 of 3), no worker and no process lost.
+  The tree before the change: 858 the same, 212 differ, 92 lost.
+- test_recursion: 46 passed (23 tests, with each of the two MariaDB drivers).
+Debug build: proto-test 157 passed (111 before), cargo test 124 passed. Not regressed, the same cases
+as before the change: db_corpus 364/364, docs_corpus 276/276, docs4b_corpus 428/454, desk5a_corpus
+294/300, desk5b_corpus 340/350.
+
+Sizes and numbers from input
+A width, length, precision or number of days that a request, a naming series or a script gives can be larger
+than Rust's formatting, its integers or the memory allow. Rust then panics or ends the process where Python
+raises an ordinary error, and a sum past its type gives a wrong number in a build without overflow checks.
+Now, with stock's class (and its message where stock has one):
+  a width in Rust's format! ends at 65,535: a naming series of 65,536 or more digits (make_autoname,
+    NamingSeries.get_preview) and "%.{precision}f" of fmt_money and money_in_words go through frappe-core
+    utils/num.rs push_zeros and percent_f; getseries takes a negative number of digits as Python does
+  no memory for the result: MemoryError and no abort (getseries, generate_hash, random_string, the random name
+    of a document, xlsxutils' number format): these buffers are reserved with try_reserve_exact, or made by
+    Python's own function
+  a precision past C's int: OverflowError; a rounding step that is 0 or infinite: ZeroDivisionError or
+    OverflowError, for each of the three rounding methods; an integer past 128 bits: NotImplementedError
+  dates: get_first_day, add_days, add_to_date and format_duration at the ends of the range
+  search_widget and search_link: start and page_length stay Python integers, so a page past 64 bits reaches
+    MariaDB, or the slice, as in stock
+  frappe-core schema.rs normalize_time cuts a Time field's default by characters and not by bytes
+  Cargo.toml [profile.release] overflow-checks: a sum past its type is an error in a release build too. Eight
+    calls timed in release builds with and without it. The three that ask the database most (get_all, get_list
+    with nested filters, get_doc of a User): medians 3 to 6 % lower with it, where two runs of the same build
+    are 2 to 3 % apart. The five others (flt, fmt_money, get_first_day, get_meta, make_autoname): within 3 %.
+    So no cost was found.
+Not in a corpus: frappe.generate_hash(length=10**12). Where the system promises more memory than it has, stock
+is given it and fills it until the kernel ends the process; the cases ask for 2**62, which every system
+refuses.
+
+Compared by: tools/utils-diff (116 calls new: get_first_day, flt, rounded, fmt_money, random_string and others);
+docs_corpus "make_autoname long series", "NamingSeries long preview", "getseries digits", "getseries no memory",
+"random names of odd lengths", "random name of a negative length", "random name no memory", "generate_hash
+negative length", "generate_hash no memory"; desk5a_corpus "b5a sw a page past 64 bits", "b5a sw translated, a
+page past 64 bits", "b5a sw a page past MariaDB's range"; utils1b_corpus "b1b xlsx number format *"; cargo test
+"bot03_*".
+
+Result on the merged tree of batches 5c and 1b (evidence/bot03-5c, 2026-12-24, debug builds, x86-64 under WSL2):
+- deep-values: 1162 cases, 1138 the same, 24 differ (22 of 1, 2 of 3), no worker and no process lost.
+- utils-diff 4,869/4,869, docs_corpus 294/294; every new case of desk5a_corpus and utils1b_corpus the same.
+- Release build, same tree: the run above used debug builds. A release build (overflow-checks on) was tested by
+  the security review only, with its own requests; none of them lost a worker or panicked:
+  deep values: 13,380 requests, sync and threads, stacks of 256 kB to 2 MB. Of 1,410 cases beside stock 1,398
+    are the same or a 500 on both; most of the 12 others are difference 1 (depth 480) or other data on the two
+    sites, and one is get_events (e below).
+  endpoint sweep, signed in: 11,160 requests, not compared with stock.
+  oversized integers: 13,031 requests. Of 3,611 answers beside stock 2,547 are the same and 677 a 500 on both,
+    where RFrappe's page names no class; the rest are mostly endpoints that are not built and other data on
+    the two sites, and a to f below.
+  Guest sweep: 49,670 requests with `select` and 49,670 with `read` permission. A sample of the
+    answers with status 200 was compared: 3,564 of 3,564 the same in status, error class, number of rows and
+    field names.
+  functions called in process with odd values: 1,123, no process killed, one panic (h below).
+  tools/deep-values itself was not run on a release build of this tree (it was on the tree of the fix alone,
+  the result further up).
+
+Found by the review of this change and left for a later batch; none ends a worker:
+a. Insert or update with a docstatus of 2**63 or more, or below -2**63: RFrappe 500 (OverflowError), stock 417
+   ValidationError.
+b. naming_series given as a JSON number: RFrappe creates the document by its ordinary series (200), stock 500
+   TypeError. An answer without an error where stock has one.
+c. A text field given the float 1.7e308 or 5e-324: RFrappe writes it out in full and refuses it as too long (417
+   CharacterLengthExceededError), stock stores "1.7e+308".
+d. owner given as a number in an update: RFrappe 417 CannotChangeConstantError, stock 500 AttributeError.
+e. get_events with 0 or 5e-324 as start and end in JSON: RFrappe 200 with an empty list, stock 500
+   AttributeError.
+f. getdoc of a name that does not exist: `null` where stock has `[]`.
+g. fmt_money with a precision past 64 bits, negative or a text raises NotImplementedError.
+h. xlsxutils' number format with a precision of 2**31 under a memory limit panics ("PyObject pointer is null").
+   No request that reaches it is known.
+A naming_series longer than its field was compared on POST /api/resource only: the same as stock at 7 lengths
+from 4 to 300,000 characters. The other ways to send one end in RFrappe's NotImplementedError over HTTP:
+frappe.client.insert, whose function is built (batch-4a.txt) but which is not served as a route yet, and
+frappe.desk.form.save.savedocs, which is not built.

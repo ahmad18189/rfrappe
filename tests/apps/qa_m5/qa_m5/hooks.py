@@ -70,3 +70,23 @@ for _dt, _events in (
 	for _event in _events:
 		doc_events[_dt][_event] = "qa_m5.trace.qa5b_event"
 notification_self_notify_types = ["QA5B Self"]
+
+# BOT-03 batch 5c (tools/desk5c_corpus.py): the hooks a form load reads, on M5 Form Doc (qa_m5/form5c.py).
+additional_timeline_content = {
+	"*": ["qa_m5.form5c.any_timeline"],
+	"M5 Form Doc": ["qa_m5.form5c.form_timeline"],
+}
+override_doctype_dashboards = {"M5 Form Doc": "qa_m5.form5c.dashboard"}
+doctype_js = {"M5 Form Doc": "public/js/q5c_hook.js"}
+doctype_list_js = {"M5 Form Doc": "public/js/q5c_hook_list.js"}
+auto_cancel_exempted_doctypes = ["M5 Form Exempt"]
+has_permission["M5 Form Doc"] = "qa_m5.form5c.form_doc_has_permission"
+has_permission["Comment"] = "qa_m5.form5c.comment_has_permission"
+doc_events["View Log"] = {"after_insert": "qa_m5.form5c.view_log"}
+
+# BOT-03 batch 1c (tools/utils1c_corpus.py): what the jinja hook takes and what it drops.
+jinja = {
+	"methods": ["qa_m5.jinja_methods", "qa_m5.jinja_extra.one", "qa_m5.jinja_extra.alias", "qa_m5.jinja_extra.part",
+		"qa_m5.jinja_extra.Klass", "frappe.utils.cint"],
+	"filters": ["qa_m5.jinja_extra.shout", "qa_m5.jinja_extra.wordcount", "qa_m5.jinja_extra.part"],
+}

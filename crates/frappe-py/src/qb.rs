@@ -487,42 +487,92 @@ fn check_safe_sql_query(py: Python<'_>, query: &Bound<'_, PyAny>, throw: bool) -
     Ok(true)
 }
 
-/// `prepare_query(query)` (utils.py:229-256). `caller` is the index in `inspect.stack()` of the
-/// frame that called `run` or `walk`: stock's stack has `prepare_query` and `execute_query`
-/// above it, RFrappe's only the Python wrapper that was called.
+/// Who sends a query, for the check on server scripts.
+#[derive(Clone, Copy)]
+pub(crate) enum Caller {
+    /// Python called `run` or `walk`: the index of that frame in `inspect.stack()`. Stock's stack has
+    /// `prepare_query` and `execute_query` above it, RFrappe's only the Python wrapper.
+    Frame(usize),
+    /// Frappe's own code did. In stock that is a Python frame of the framework; in Rust there is no
+    /// frame, and the nearest Python one may be the script that called `frappe.db.set_value`.
+    Framework,
+}
+
+/// Stock's checks on what the query builder sends (utils.py:232-254), for a query it built and for a
+/// statement RFrappe writes as text where stock's builder sends it (`Ctx::builder_sql`): decision 0008.
+/// In a server script a write is refused if the script itself sends it; while a template renders, always.
+pub(crate) fn check_builder_sql(
+    py: Python<'_>,
+    text: &Bound<'_, PyAny>,
+    caller: Caller,
+) -> PyResult<()> {
+    let flags = frappe(py)?.getattr("local")?.getattr("flags")?;
+    let on =
+        |flag: &str| -> PyResult<bool> { flags.call_method1("get", (flag, false))?.is_truthy() };
+    if let Caller::Frame(index) = caller {
+        if on("in_safe_exec")?
+            && !check_safe_sql_query(py, text, false)?
+            && script_frame(py, index)?
+        {
+            return Err(crate::frappe_exception(
+                py,
+                "PermissionError",
+                ("Only SELECT SQL allowed in scripting",),
+            ));
+        }
+    }
+    if on("in_render_safe_exec")? {
+        check_safe_sql_query(py, text, true)?;
+    }
+    Ok(())
+}
+
+/// Whether frame `index` of the Python stack is a server script's (`SERVER_SCRIPT_FILE_PREFIX`,
+/// frappe:frappe/utils/safe_exec.py:52).
+fn script_frame(py: Python<'_>, index: usize) -> PyResult<bool> {
+    let stack = py.import("inspect")?.call_method0("stack")?;
+    if stack.len()? <= index {
+        return Ok(false);
+    }
+    let filename: String = stack.get_item(index)?.getattr("filename")?.extract()?;
+    Ok(filename.contains("<serverscript>"))
+}
+
+/// `run` for Rust, which is Frappe's own code (`Caller::Framework`).
+pub(crate) trait RunQuery<'py> {
+    fn run_query(&self) -> R<'py>;
+    fn run_query_with(&self, kwargs: Option<&Bound<'py, PyDict>>) -> R<'py>;
+}
+
+impl<'py> RunQuery<'py> for Bound<'py, PyAny> {
+    fn run_query(&self) -> R<'py> {
+        self.run_query_with(None)
+    }
+
+    fn run_query_with(&self, kwargs: Option<&Bound<'py, PyDict>>) -> R<'py> {
+        let py = self.py();
+        let none = PyDict::new(py);
+        execute(
+            py,
+            self,
+            &PyTuple::empty(py),
+            kwargs.unwrap_or(&none),
+            Caller::Framework,
+        )
+    }
+}
+
+/// `prepare_query(query)` (utils.py:229-256).
 fn prepare<'py>(
     py: Python<'py>,
     query: &Bound<'py, PyAny>,
-    caller: usize,
+    caller: Caller,
 ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
     let collector = Py::new(py, NamedParameterWrapper::new(py))?;
     let kw = PyDict::new(py);
     kw.set_item("param_wrapper", &collector)?;
     let text = query.call_method("get_sql", (), Some(&kw))?;
-    let flags = frappe(py)?.getattr("local")?.getattr("flags")?;
-    if flags
-        .call_method1("get", ("in_safe_exec", false))?
-        .is_truthy()?
-        && !check_safe_sql_query(py, &text, false)?
-    {
-        let stack = py.import("inspect")?.call_method0("stack")?;
-        if stack.len()? > caller {
-            let filename: String = stack.get_item(caller)?.getattr("filename")?.extract()?;
-            if filename.contains("<serverscript>") {
-                return Err(crate::frappe_exception(
-                    py,
-                    "PermissionError",
-                    ("Only SELECT SQL allowed in scripting",),
-                ));
-            }
-        }
-    }
-    if flags
-        .call_method1("get", ("in_render_safe_exec", false))?
-        .is_truthy()?
-    {
-        check_safe_sql_query(py, &text, true)?;
-    }
+    check_builder_sql(py, &text, caller)?;
     let params = collector
         .bind(py)
         .borrow()
@@ -538,7 +588,7 @@ fn qb_prepare_query<'py>(
     py: Python<'py>,
     query: Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    let (text, params) = prepare(py, &query, 2)?;
+    let (text, params) = prepare(py, &query, Caller::Frame(2))?;
     PyTuple::new(py, [text, params])
 }
 
@@ -641,6 +691,16 @@ fn qb_execute_query<'py>(
     args: Bound<'py, PyTuple>,
     kwargs: Bound<'py, PyDict>,
 ) -> R<'py> {
+    execute(py, &query, &args, &kwargs, Caller::Frame(1))
+}
+
+fn execute<'py>(
+    py: Python<'py>,
+    query: &Bound<'py, PyAny>,
+    args: &Bound<'py, PyTuple>,
+    kwargs: &Bound<'py, PyDict>,
+    caller: Caller,
+) -> R<'py> {
     let attrs = query.getattr("__dict__")?;
     let dt = dict_get(&attrs, "_doctype")?;
     let fields = dict_get(&attrs, "_fields_list")?;
@@ -649,7 +709,7 @@ fn qb_execute_query<'py>(
         .map(|v| v.is_truthy())
         .transpose()?
         .unwrap_or(false);
-    let (text, params) = prepare(py, &query, 1)?;
+    let (text, params) = prepare(py, query, caller)?;
     if conf_db_type(py)?.as_deref() == Some("sqlite") {
         return Err(not_built("frappe.qb on SQLite"));
     }
@@ -659,7 +719,7 @@ fn qb_execute_query<'py>(
         .getattr("local")?
         .getattr("db")?
         .getattr("sql")?
-        .call(PyTuple::new(py, all)?, Some(&kwargs))?;
+        .call(PyTuple::new(py, all)?, Some(kwargs))?;
 
     if child_queries.is_truthy()?
         && child_queries.is_instance_of::<PyList>()
@@ -769,7 +829,7 @@ fn qb_aggregate<'py>(
         .getattr("get_query")?
         .call((dt,), Some(&kw))?;
     let v = query
-        .call_method("run", (), Some(&kwargs))?
+        .run_query_with(Some(&kwargs))?
         .get_item(0)?
         .get_item(0)?;
     if v.is_truthy()? {

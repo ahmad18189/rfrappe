@@ -1,0 +1,208 @@
+Batch 5c (desk: form load, docinfo, linked documents, open counts, bulk submit/cancel/update,
+BOT-03): what is not built, what differs from stock, what the comparison normalises and warms.
+Compared on pair C only (stock Frappe 16.66.0 on m5a.localhost, RFrappe on m5b.localhost; m5c/m5d
+for the second tenant of p3-serve; bench /benches/m5/b, fixture tools/m5-fixture with
+tools/perm_fixture.py qa5c_fixture). Nothing here is a claim about pairs A, B or D.
+
+Closed by the merge with batch 1b:
+1. Six cases and three calls waited for functions of frappe.utils that batch 1b built:
+   scheduler.is_scheduler_inactive (asked before a document of a DocType with queue_in_background is
+   cancelled or submitted, frappe:frappe/desk/doctype/bulk_update/bulk_update.py:80-140,
+   frappe:frappe/desk/form/linked_with.py process_linked_docs) and
+   background_jobs.enqueue(deduplicate=True) with is_job_enqueued (the cancel-all and delete-all jobs).
+   On the merged tree they are the same as stock: "qa5c CA22 root that queues its cancellations",
+   "qa5c B2 C submit drafts", "qa5c B6 wrong docstatus", "qa5c B18 submit with the scheduler on",
+   "qa5c C5 cancel-all job on the queue, twice", "qa5c C6 discovery job run from the queue"; p3
+   "q5c-bulk-submit", "q5c-bulk-cancel" and "q5c-cancel-discovery", with the run of its job by the other
+   side's worker in both directions.
+
+Not resolved or not built; each raises NotImplementedError naming what is missing:
+2. The form files of Frappe's own DocTypes (frappe/<module>/doctype/<name>/*.js, *.css, *.html):
+   RFrappe ships no such file, so FormMeta of a DocType of Frappe's that has one in stock is refused
+   and not served without its script: "qa5c M4 core DocTypes", "qa5c M5 core assets text". Apps'
+   DocTypes, custom DocTypes and Frappe's DocTypes without such a file are built. On a site, a desk
+   form or list of those core DocTypes (ToDo, User, DocType, ...) does not open through getdoctype. They
+   are 196 of Frappe's 212 DocTypes that are not child tables, so the route getdoctype and the name
+   frappe.desk.form.load.get_meta_bundle are built and not counted.
+3. Smaller parts: ViewLog.clear_old_logs and SubmissionQueue.clear_old_logs; deferred_insert's rows
+   without Redis (frappe:frappe/deferred_insert.py); frappe.deferred_insert.save_to_db, which the
+   scheduler calls; the EmailAccount controller (get_automatic_email_link reads the row, and a site
+   with an automatic linking account gets its address); the rest of frappe.modules.utils,
+   frappe.bundler, frappe.share and the desk modules, from each module's `__getattr__`; /api/v2 (5a
+   deviation 25: p3 "q5c-getdoc-v2"; stock's answer marks the document as seen, so `_seen` differs in
+   the state after the calls that follow it, all of them known: 15).
+   The controllers of Role, DocType, File, Module Def, Country and Language are not built, or not
+   whole: getdoc of such a document raises NotImplementedError for every user, before the permission
+   check, where stock shows it to who may read it and answers PermissionError to the others.
+
+Differences:
+4. New shared Redis keys (decision 0005; stock deletes each of them):
+   `linked_doctypes` and `linked_doctypes_without_ignore_user_permissions_enabled` (hashes, stock's
+   own format, read and written as stock), `automatic_linking_email` (as stock, except an empty
+   answer: 6), `insert_queue_for_{doctype}` (deferred inserts, stock's JSON, emptied by stock's
+   scheduler), and decision 0007's `doctype_meta::{dt}::rfrappe` and
+   `doctype_form_meta::{dt}::rfrappe`, which only RFrappe reads. Stock's
+   `masked_fields::{dt}::{parenttype}::{user}` is neither read nor written: RFrappe works the list
+   out on each call. Stock keeps it until the DocType's caches are cleared, so after a change of the
+   user's roles stock can still mask by the old ones (frappe:frappe/model/meta.py:195-214).
+5. Meta and FormMeta (decision 0007): the children of a bundle come from RFrappe's metas, checked by
+   their token, where stock reads each again from the database when it fills its FormMeta; and an
+   RFrappe process that has not loaded System Settings in this request reads it for the first lookup.
+   Statements only: "qa5c M1 A every asset", "qa5c M3 whole bundle", "qa5c T1 getdoctype A", "qa5c I4
+   patched get_meta seen by the bundle". Their [warm] runs differ for the harness's reason: the case
+   before them read a meta uncached and was rolled back, which makes every RFrappe process read that
+   one again (0007, B1), once. The known differences of 0007 (stock writes without a clear, then
+   repairs its own keys: cross X5, X6) are recorded by tools/form-cross and are not failures there.
+6. A negative answer is not shared (decision 0005): "no tag on this DocType" (`doctype_has_tags`) and
+   "no automatic linking address" are kept for the request, where stock keeps them in Redis. So
+   RFrappe reads `tabTag Link` or `tabEmail Account` once more per request: statements of "qa5c P1 A
+   every field [warm]", "qa5c P2 C fields removed and masked [warm]", "qa5c D1 A everything [warm]",
+   "qa5c D3 empty document", "qa5c D4 DocType without tracking [warm]", "qa5c D18 child tables are
+   not loaded". And one value: "qa5c D19 tags cold and after a tag": a Tag Link written without
+   Tag's own code shows at once in RFrappe's docinfo, and in stock's only after its key is cleared.
+7. The request's documents: RFrappe keeps no pickled document (0005, item 2; 0007, A). "qa5c P2 C
+   fields removed and masked": stock loads the whole User for its document cache, RFrappe the
+   fields it asks for. getdoc deletes a `document_cache` key where stock writes the live document.
+   ERPNext frees memory by looking for `|document_cache::` in frappe.local.cache
+   (erpnext:erpnext/stock/stock_ledger.py:582-594); RFrappe keeps the request's documents in
+   frappe.local.rfrappe_document_cache, so that loop finds nothing to free there. No value depends
+   on it.
+8. The View Log's insert reads (hooks, Server Scripts, Flow Trigger, Webhook, ...) are those of
+   RFrappe's document lifecycle (batch-4a-deviations.txt), not stock's: "qa5c S1 view log and seen,
+   direct call", "qa5c I3 patched docinfo seen by getdoc". The rows written are the same.
+9. NotImplementedError in a bulk action is not swallowed: stock's _bulk_action catches Exception and
+   lists the name as failed (bulk_update.py:137-140); RFrappe raises a NotImplementedError again, so
+   that a missing feature is not reported as a document that failed. The same in
+   frappe.model.document.execute_action (the job of queue_action), whose "Action Failed" comment
+   shows the last message of the document and not the error. Two handlers keep it, with its text, as
+   stock keeps any Exception: a Submission Queue row that failed (`exception`), and the Error Log of a
+   callback after the response.
+10. After the response (decision 0007, C): a callback that raises something other than an Exception
+   ends the queue on both sides and nothing it did is committed. Stock leaves its connection open
+   (its own ARC-03 check fails: p3 "q5c-late-base"); RFrappe closes it.
+   A callback that calls frappe.db.close(): stock's next statement opens a new connection
+   (frappe:frappe/database/database.py:267), so the callbacks after it run and write. In RFrappe a closed
+   connection stays closed (ClosedConnectionError), so they do not run, and no Error Log says so. What
+   the callback itself had written is lost on both sides, and the next request is served as usual.
+11. A FormMeta whose dashboard data holds an object of a type that is not shared with stock (decision
+   0005, crates/frappe-py/src/shared_value.rs) is built for each call and not stored; stock pickles
+   it. No app does this.
+12. A misspelled DocType name (another case, as MariaDB compares names) resolves for the rest of the
+   transaction only; stock keeps a second meta under the misspelled key.
+13. get_open_count's timeline of a DocType in Frappe's own modules: get_timeline_data comes from the
+   DocType's module (desk/notifications.py:306-309), which RFrappe has only for the controllers it
+   has built.
+14. The error for a DocType that does not exist is not translated while the DocType Translation is
+   itself missing (a site without it: a stock site always has it).
+15. Over HTTP, a call whose stock answer is a 5xx: RFrappe's worker refuses it (the Error Log
+   snapshot is not built, batch-5a-deviations.txt 25) and gunicorn answers its own 500 page:
+   "q5c-getdoc-empty-name", "q5c-getdoc-no-args", "q5c-getdoc-missing-doctype",
+   "q5c-info-doc-string", "q5c-info-doc-dict", "q5c-info-doc-and-name", "q5c-doctype-no-args",
+   "q5c-count-items-junk", "q5c-count-items-empty", "q5c-count-no-name", "q5c-bulk-names-text",
+   "q5c-bulk-no-names" (p3_scenario.KNOWN_5C, run last, counted as differences with their failed
+   checks). None of the three "info-doc" calls returns a document's info.
+
+Changes to QA's cases (internal/qa5c-cases.md), each recorded at the case too:
+16. "qa5c D16 permissions object": d-a is refused to m5-clerk on stock too (its second child row
+    links ref-c, outside the clerk's User Permissions), so the case takes None there. For the same
+    reason p3 "q5c-getdoc-perm-fields" is 403 and not 200.
+17. Expected statuses corrected after stock's answer: p3 "q5c-getdoc-missing-doctype" 500 (QA: 404;
+    get_doc imports the controller first, ImportError), "q5c-doctype-missing" 403 (QA: 404;
+    handle_does_not_exist_error answers "missing" only to who may read the DocType,
+    frappe:frappe/permissions.py:941-957).
+18. Expectations the text states and stock does not meet, with the case unchanged: P20 (a child
+    row's hidden Currency field stays in the answer as 0), P37 (the document cached before getdoc is
+    whole again afterwards on M5 Form Doc: add_seen clears the copy), and cross X11's last step
+    (stock's own long worker keeps the old label, so it is recorded, not judged).
+19. Helpers of the prelude: `ins` takes its two arguments by position only (a Custom Field row has a
+    `dt` of its own); `jobview` also gives the class of each item of a job's `docs`, as QA's text
+    asks; `forget_hash` also drops RFrappe's request copy of a document (7), without which a case
+    starts from what the one before it loaded. `metas5c()` runs before each case that is not [warm]:
+    it loads the cases' metas again after the rollback of the case before (5). `bulk5c` and "qa5c C8"
+    also put back the rows of M5 Form Multi, which a save of q5c-f1 writes, and `assert_clean5c`, which
+    now runs before "qa5c C11 nothing left" too, fails when a row of the fixture is not as it was made:
+    what both sides leave behind is no difference, so C11 alone does not show it.
+    frappe.flags.currently_saving and frappe.local.locked_documents are emptied between cases.
+20. tools/form_cross_cases.py: X9 has a second run with a stock worker in RFrappe's place, recorded
+    only; X15 does not let stock queue a preview of its Print Format (it would print a PDF, and
+    download a browser for it); X6's column is dropped at the end. X21 is the builder's: the renewal of a
+    token after a commit that finds no Redis (0007, Known differences). The jobs a case leaves on the
+    queue are removed.
+
+What the comparison normalises (tools/desk5c_corpus.py normalise; tools/p3-serve), nothing else:
+21. As batch 5b, plus: the order of the names in the IN lists stock builds from a set (the users of
+    add_user_info, frappe:frappe/desk/form/load.py:521-541; linked_with's DocTypes, frappe:frappe/
+    desk/form/linked_with.py:187-191); in an Error Log row and in the comment of a queued action that
+    failed, the traceback's frames (the exception, its last lines, is compared), and the Error Log's
+    fingerprint, a hash of them; the random name of a
+    Submission Queue row in the message that links it, and rq's random job id in that row.
+22. p3-serve: of Error Log and View Log rows and of docstatus values, what each call added or changed
+    and not the state after it, so that one missing write is one difference and not one in every
+    later call; an Error Log by its title.
+
+Route calls (tools/p3-serve, p3_scenario.CALLS_5C, QA's 91 calls and 7 of the builder):
+23. The builder's: "q5c-alt-0" to "-3" (two tenants in turn), "q5c-late-base" and "q5c-late-after" (a
+    callback that raises BaseException after changing a row, then a write to that row),
+    "q5c-bulk-cross" (a bulk job for the other side's worker). Whether the callback of "q5c-late-base"
+    ended its worker is checked on each side (`worker_gone`; it does on neither): a worker that ended is
+    a failed check of its own, not part of the known difference of that call. "q5c-view-hookfail" also
+    checks the time: the answer is there before the failing hook, which sleeps a second, has ended.
+24. A job of "q5c-bulk-cross" and of "q5c-cancel-discovery" is moved, payload untouched, to the cross
+    queue and run by the other implementation's worker, as the user who made the call; the rows it
+    writes and the job it pushes in turn are compared between the two directions.
+25. p3-serve now deletes only its own bench's rq keys at the start; it used to delete every key of
+    the queue Redis, which other benches share. It also takes back the Error Logs stock put aside in
+    Redis for its scheduler (one for each 5xx answer), and tools/form-cross the log rows stock's
+    controllers wrote, so that a run changes no later comparison.
+
+Not compared:
+26. printing: no path of this batch prints (the print formats of a bundle are read as rows). A site
+    whose Print Settings name the generator "chrome" makes stock download a browser at the first PDF,
+    so no case may end in get_pdf.
+27. realtime delivery to a browser (the messages on the Redis channel are compared), a Redis restart
+    during a request, PostgreSQL and SQLite, and the desk page itself.
+
+Earlier tools and fixtures changed:
+28. tools/meta-invalidation has a held-transaction check (decision 0007, B1; 3 checks more).
+    tools/desk5a_corpus.py's WARM also loads this batch's fixture DocTypes, which get_can_read and
+    get_notifications walk. tools/m5_probe.py (m5-lifecycle) no longer deletes the fixture's own
+    rows of M5 Order (names "m5f-"), which "q5c-f1" links to. tools/docs_corpus.py
+    "get_dynamic_link_map" gives both sites the same delete feed first: which DocTypes a site's
+    "Deleted" Comments name is part of the map (frappe:frappe/model/dynamic_links.py:62-84), and a
+    tool that deletes on one site only (tools/form-cross) left two on m5b. Stock with those two rows
+    gives RFrappe's answer, and without them stock's, so the rows were the difference.
+    Test helpers changed with the merge: what each one waits for or cleans, why stock needs it too, and
+    why it cannot hide a difference:
+    a. The queues (tools/queued_jobs.py). tools/db_diff_worker.py and tools/m5_probe.py take the jobs
+       their own run pushed off the queues, tools/m5-fixture all that wait there for its sites. Stock is
+       the side that needs it: it queues `delete_dynamic_links` after a delete that commits
+       (frappe:frappe/model/delete_doc.py:209-224), no worker runs on the bench, and ten cases of
+       tools/utils1b_corpus.py ask for an empty queue and stop on both sides when it is not. The clean-up
+       is the last thing a run does, after its results are written. A job that a case pushes is read by
+       the case (`jobs_since`, `jobview`), and those of a delete by tools/m5-lifecycle and p3-serve's
+       "default queue".
+    b. System Settings (`with_setting`, tools/desk5b_qa_prelude.py) are dropped with
+       `frappe.client_cache.delete_value` in place of a raw UNLINK in Redis. It waits for nothing. After
+       the UNLINK stock's process kept its own copy until its invalidation thread had run
+       (frappe:frappe/utils/redis_wrapper.py:501-502), which on a busy machine came after the read, and
+       stock answered with the old setting. RFrappe keeps no such copy (decision 0005, item 2), so for it
+       the two are the same. The read after it is what is compared. That a delete by another process is
+       seen is not this helper's to show: tools/cache-0005 (arc06) and tools/meta-invalidation do.
+    c. The fixture's rows. `bulk5c` and "qa5c C8" put M5 Form Doc, M5 Form Item and M5 Form Multi back as
+       they were before the case, on both sites, because the functions they call commit; they do so after
+       the rows, logs and jobs of the case are read, and the case's statements, every write among them,
+       are compared too. tools/perm_fixture.py writes the 5c rows again as it made them, and p3-serve does
+       before and after its 5c calls: older versions of the cases had left another `modified` on both
+       sites. A case that saves a row and leaves it so still fails: `changed5c` is asked before and after
+       the corpus ("qa5c C11 nothing left"), and neither the fixture nor p3-serve runs in between. It
+       looks at the number of rows, `modified_by` and `modified`, and `wipe5c` puts M5 Form Doc's
+       `modified` back before: a value changed by SQL alone is seen in the case's statements only.
+
+Earlier batches:
+29. batch-5b-deviations.txt 27 (Comment's permission handlers) is closed: "qa5c D8 comment type
+    refused by a hook", "qa5c D9 docinfo of a Comment". batch-5a-deviations.txt 3 (get_open_count) is
+    closed.
+30. batch-4b-deviations.txt 25 and 27 are closed: "qa4b fx apply_workflow masked return", "qa4b
+    rename_field list settings and property setter" and "qa4b rename property setter link" are the
+    same in both passes (docs4b_corpus 428/454, was 422/454): permission levels on a read document and
+    Meta's Property Setter rules are built.

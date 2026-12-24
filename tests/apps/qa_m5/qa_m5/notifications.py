@@ -13,7 +13,8 @@ class QaDDLError(Exception):
 
 def get_notification_config():
 	config = {
-		"for_doctype": {"M5 Order": {"docstatus": 0}, "M5 Note": "qa_m5.notifications.count_notes"},
+		"for_doctype": {"M5 Order": {"docstatus": 0}, "M5 Note": "qa_m5.notifications.count_notes",
+			"M5 Form Link": {"status": "Open"}},  # batch 5c: get_open_count's open filter
 		"for_module": {"QA M5": "qa_m5.notifications.count_notes"},
 	}
 	if frappe.flags.qa5a_targets:

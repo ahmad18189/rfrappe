@@ -1,0 +1,48 @@
+BOT-03 batches 5c and 1b, merged, with the fix for nested and oversized input: this file covers both batches.
+Tree fdf165ef20cb051ff1878f8ce84ef0e1ad4e02f4, 2026-12-24, final run, 14:13 to 14:20 UTC; x86-64 under WSL2, debug build.
+Ran on Bench 8. The run was split: Bench 1 desk5c; Bench 3 cargo, deep-values, maturin, p3-serve, proto-test; Bench 7 cache-0005, cross1b, cross1b-control, db, docs, utils1b; Bench 8 desk5a, desk5b, docs4b, form-cross, m5-lifecycle, meta-invalidation, query-diff, utils-diff, walk.
+A release build was tested by the security review only: docs/catalog/deep-values.txt says what ran on it.
+
+M5 lifecycle: M5 Order (qa_m5) under stock Frappe 16.66.0 (m5a) and RFrappe (m5b)
+
+stock   imported /benches/upd/b/apps/frappe/frappe/__init__.py (frappe._core: None)
+rfrappe imported /benches/merge/snap/f2/src/python/frappe/__init__.py (frappe._core: /benches/merge/snap/f2/src/python/frappe/_core.cpython-314-x86_64-linux-gnu.so; RFrappe 0.1.0, target 16.66.0)
+
+ 1 same      insert O-1
+ 2 same      save O-1: change a field, edit, drop and add rows
+ 3 same      stale save of O-1
+ 4 same      submit O-1
+ 5 same      save a submitted O-1 without changes
+ 6 same      cancel O-1
+ 7 same      save a cancelled O-1
+ 8 same      delete the cancelled O-1
+ 9 same      insert O-2
+10 same      insert O-2 again (duplicate)
+11 same      insert with no title
+12 same      insert with a party that does not exist
+13 same      insert with a negative amount
+14 same      insert an item with no item
+15 same      cancel a draft O-2
+16 same      insert O-4, whose hook reads it and inserts a note (ARC-04)
+17 same      delete O-4 while a note links to it
+18 same      commit inside a doc_events hook, then roll back
+19 same      commit inside a controller hook, then roll back
+20 same      delete the M5 Note rows and O-2
+21 same      clerk inserts O-7
+22 same      clerk saves O-7
+23 same      clerk's save of O-7 denied by the has_permission hook
+24 same      clerk submits O-7
+25 same      clerk deletes a submitted O-7
+26 same      clerk cancels O-7
+27 same      clerk deletes O-7
+28 same      Guest inserts O-8
+29 same      clerk inserts O-10, whose hook checks user, site and connection (ARC-04)
+30 same      insert O-9 through a run_before_save_methods override that sets the amount
+31 same      save O-9 through a check_if_latest override that sets the amount
+32 same      submit O-9 through the submit override
+33 same      cancel O-9 through the cancel override
+
+Deleted Document rows: same
+
+33 of 33 steps the same
+m5-lifecycle: exit 0

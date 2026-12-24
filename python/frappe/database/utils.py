@@ -29,6 +29,14 @@ def is_query_type(query: str, query_type: str | tuple[str, ...]) -> bool:
 	return get_query_type(query).startswith(query_type)
 
 
+CommitAfterResponseManager = _core.CommitAfterResponseManager
+
+
+def commit_after_response(func):
+	"""utils.py:220-239 (decision 0007, C)."""
+	return _core.db_commit_after_response(func)
+
+
 def drop_index_if_exists(table: str, index: str):
 	"""utils.py:242-265."""
 	return _core.db_drop_index_if_exists(table, index)

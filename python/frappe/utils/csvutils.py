@@ -8,6 +8,8 @@ from frappe import _core
 
 _u = _core.utils
 
+FORMULA_TRIGGER_CHARS = ("=", "+", "-", "@", "\t", "\r")  # csvutils.py:15
+
 
 def read_csv_content(fcontent, use_sniffer=False, delimiter=None):
 	"""frappe:frappe/utils/csvutils.py:71-136."""

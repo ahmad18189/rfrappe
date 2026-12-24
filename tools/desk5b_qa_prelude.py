@@ -71,7 +71,9 @@ def with_setting(field, value, fn):
 	cached copies are not, so they are dropped before and after."""
 	def drop():
 		forget_hash("document_cache::System Settings::System Settings")
-		rraw().unlink(f"{frappe.conf.db_name}|document_cache::System Settings::System Settings")
+		# Stock's own delete, which drops this process's copy at once. After a raw UNLINK that copy goes when the
+		# invalidation thread runs (frappe:frappe/utils/redis_wrapper.py:501-502): too late on a busy machine.
+		forget("document_cache::System Settings::System Settings")
 		frappe.local.system_settings = None
 	frappe.db.sql("update tabSingles set value=%s where doctype='System Settings' and field=%s", (value, field))
 	drop()

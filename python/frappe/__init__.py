@@ -11,6 +11,7 @@ import importlib
 import json
 import os
 import sys
+import threading
 import warnings
 from collections import defaultdict
 
@@ -104,8 +105,7 @@ def init(site, sites_path=".", new_site=False, force=False, *, is_request=False,
 	"""Initialize frappe for the current site. Reset thread locals `frappe.local`.
 
 	Stock's steps and attribute order (frappe:frappe/__init__.py:144-226). Rust checks the site
-	name, reads the config and builds the module map. `frappe.cache` is a plain redis-py client of
-	`redis_cache` (no RedisWrapper methods; the few the request cycle uses are in Rust).
+	name, reads the config and builds the module map.
 	"""
 	if force:
 		release_local(local)
@@ -174,25 +174,29 @@ def init(site, sites_path=".", new_site=False, force=False, *, is_request=False,
 	local.dev_server = _dev_server
 	local.qb = get_query_builder(local.conf.db_type)
 
-	# frappe.cache: the redis-py client of `redis_cache` (frappe:frappe/__init__.py:341-352),
-	# made once per process and connecting on first use, before the module map reads it
-	# (frappe:frappe/__init__.py:221-223). Only the RedisWrapper methods the
-	# request cycle needs are built, in Rust (`_core` cache).
-	global cache
+	# Before the module map, which reads it (frappe:frappe/__init__.py:221-223).
 	if cache is None and local.conf.redis_cache:
-		import redis
-
-		cache = redis.Redis.from_url(local.conf.redis_cache)
-	# frappe.client_cache (frappe:frappe/__init__.py:346-352): the part RFrappe builds.
-	global client_cache
-	if client_cache is None and cache is not None:
-		from frappe.utils.redis_wrapper import ClientCache
-
-		client_cache = ClientCache()
+		setup_redis_cache_connection()
 
 	setup_module_map(include_all_apps=not (is_request or is_job or flags.in_migrate))
 
 	local.initialised = True
+
+
+_redis_init_lock = threading.Lock()
+
+
+def setup_redis_cache_connection():
+	"""`frappe.cache` (a RedisWrapper) and `frappe.client_cache` (the part RFrappe builds), made once
+	per process and connecting on first use (frappe:frappe/__init__.py:338-352)."""
+	from frappe.utils.redis_wrapper import ClientCache, setup_cache
+
+	global cache, client_cache
+
+	with _redis_init_lock:
+		if cache is None:
+			cache = setup_cache()
+			client_cache = ClientCache()
 
 
 def connect(site=None, db_name=None, set_admin_as_user=True):
@@ -325,6 +329,14 @@ def get_module(modulename):
 def scrub(txt):
 	"""`Sales Order` becomes `sales_order` (frappe:frappe/__init__.py:861-863)."""
 	return ("" if txt is None else str(txt)).replace(" ", "_").replace("-", "_").lower()
+
+
+def get_module_path(module, *joins):
+	"""frappe:frappe/__init__.py:871-879 (BOT-03 batch 5c)."""
+	from frappe.modules.utils import get_module_app
+
+	app = get_module_app(module)
+	return get_pymodule_path(app + "." + scrub(module), *joins)
 
 
 def get_app_path(app_name, *joins):
@@ -511,6 +523,13 @@ def new_doc(doctype, *, parent_doc=None, parentfield=None, as_dict=False, **kwar
 	from frappe.model.document import new_doc as _new_doc
 
 	return _new_doc(doctype, parent_doc=parent_doc, parentfield=parentfield, as_dict=as_dict, **kwargs)
+
+
+def get_meta_module(doctype):
+	"""frappe:frappe/__init__.py:750-753 (BOT-03 batch 5c)."""
+	import frappe.modules
+
+	return frappe.modules.load_doctype_module(doctype)
 
 
 def delete_doc(
@@ -927,14 +946,28 @@ def clear_last_message():
 
 
 def clear_cache(user=None, doctype=None):
-	"""`frappe.clear_cache` (frappe:frappe/cache_manager.py:297-339), everything form only.
+	"""`frappe.clear_cache` (frappe:frappe/cache_manager.py:297-339), of one user or of everything.
 
-	Redis: every key of the site but the `persistent_cache_keys`, the bench's shared keys and a
+	Everything, in Redis: every key of the site but the `persistent_cache_keys`, the bench's shared keys and a
 	new `metadata_version`, as stock deletes them, so stock workers sharing the Redis see the
-	change (decision 0005). Then RFrappe's own metadata, hook and controller caches, and the
-	`frappe.local` state stock resets. The user and doctype forms are not built."""
-	if user or doctype:
-		raise NotImplementedError("frappe.clear_cache(user=, doctype=) is not implemented in RFrappe yet")
+	change (decision 0005). Then RFrappe's own metadata and hook caches, and the `frappe.local` state
+	stock resets. `frappe.controllers` stays, as in stock: only the doctype form, which is not built,
+	clears it (cache_manager.py:202-212)."""
+	if doctype:
+		raise NotImplementedError("frappe.clear_cache(doctype=) is not implemented in RFrappe yet")
+	if user:
+		from frappe.cache_manager import clear_user_cache
+
+		clear_user_cache(user)
+		# cache_manager.py:331-339, which every form ends with.
+		local.role_permissions = {}
+		if hasattr(local, "request_cache"):
+			local.request_cache.clear()
+		for attr in ("system_settings", "website_settings"):
+			if hasattr(local, attr):
+				delattr(local, attr)
+		_core.cache_clear_routing_cache()
+		return
 	_core.clear_site_cache()
 	local.cache = {}
 	local.valid_columns = {}
@@ -947,7 +980,6 @@ def clear_cache(user=None, doctype=None):
 
 	frappe.utils.caching._SITE_CACHE.clear()
 	_core.clear_cache()
-	controllers.pop(getattr(local, "site", None), None)
 	local.doc_events_hooks = None
 	local.role_permissions = {}
 	if hasattr(local, "request_cache"):
@@ -1070,6 +1102,13 @@ def enqueue(*args, **kwargs):
 	return _core.enqueue(*args, **kwargs)
 
 
+def enqueue_doc(*args, **kwargs):
+	"""frappe:frappe/utils/background_jobs.py:261-281 (stock re-exports it, frappe:frappe/__init__.py)."""
+	from frappe.utils.background_jobs import enqueue_doc as _enqueue_doc
+
+	return _enqueue_doc(*args, **kwargs)
+
+
 def log_error(title=None, message=None, reference_doctype=None, reference_name=None, *, defer_insert=False):
 	"""frappe:frappe/utils/error.py:39-100, run by Rust."""
 	return _core.log_error(title, message, reference_doctype, reference_name, defer_insert=defer_insert)
@@ -1110,6 +1149,18 @@ def rename_doc(
 		ignore_if_exists=ignore_if_exists,
 		show_alert=show_alert,
 		rebuild_search=rebuild_search,
+	)
+
+
+def publish_progress(percent, title=None, doctype=None, docname=None, description=None, task_id=None):
+	"""frappe:frappe/realtime/__init__.py:19-27 (BOT-03 batch 5c)."""
+	publish_realtime(
+		"progress",
+		{"percent": percent, "title": title, "description": description},
+		user=None if doctype and docname else session.user,
+		doctype=doctype,
+		docname=docname,
+		task_id=task_id,
 	)
 
 
@@ -1253,3 +1304,55 @@ def validate_and_sanitize_search_inputs(fn):
 		return fn(**kwargs)
 
 	return wrapper
+
+
+# -- frappe:frappe/__init__.py:1634, 1640
+from frappe.utils.formatters import format_value  # noqa: E402
+
+format = format_value
+
+# The submodules that stock's own imports leave as attributes of `frappe` (frappe:frappe/__init__.py:
+# 1608-1637 and what those modules import), so that an app that wrote only `import frappe` finds them.
+# `__getattr__` below names the ones that are not built.
+import frappe.cache_manager  # noqa: E402
+import frappe.config  # noqa: E402
+import frappe.core.doctype.domain_settings.domain_settings  # noqa: E402
+import frappe.core.doctype.permission_type.permission_type  # noqa: E402
+import frappe.core.doctype.system_settings.system_settings  # noqa: E402
+import frappe.database.utils  # noqa: E402
+import frappe.desk.doctype.notification_log.notification_log  # noqa: E402
+import frappe.desk.form.document_follow  # noqa: E402
+import frappe.email  # noqa: E402
+import frappe.locale  # noqa: E402
+import frappe.model.docstatus  # noqa: E402
+import frappe.model.document  # noqa: E402
+import frappe.model.dynamic_links  # noqa: E402
+import frappe.model.meta  # noqa: E402
+import frappe.model.naming  # noqa: E402
+import frappe.model.utils  # noqa: E402
+import frappe.model.workflow  # noqa: E402
+import frappe.modules.utils  # noqa: E402
+import frappe.permissions  # noqa: E402
+import frappe.share  # noqa: E402
+import frappe.utils.background_jobs  # noqa: E402
+import frappe.utils.deprecations  # noqa: E402
+import frappe.utils.file_lock  # noqa: E402
+import frappe.utils.file_manager  # noqa: E402
+import frappe.utils.logger  # noqa: E402
+import frappe.utils.user  # noqa: E402
+
+_NOT_BUILT = (
+	"_optimizations",
+	"automation_engine",
+	"concurrency_limiter",
+	"defaults",
+	"integrations",
+	"monitor",
+	"realtime",
+)
+
+
+def __getattr__(name):
+	if name in _NOT_BUILT:
+		raise NotImplementedError(f"frappe.{name} is not implemented in RFrappe yet")
+	raise AttributeError(f"module 'frappe' has no attribute {name!r}")

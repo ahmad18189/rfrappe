@@ -1,0 +1,110 @@
+BOT-03 batch 5c (desk: form load, docinfo, linked documents, open counts, bulk submit/cancel/update):
+the names resolved, with stock's source, RFrappe's home and how each was compared. Pair C only (SRS
+p.3): stock Frappe 16.66.0 on m5a.localhost, RFrappe on m5b.localhost (m5c/m5d as the second tenant
+of p3-serve), bench /benches/m5/b, fixture tools/m5-fixture with tools/perm_fixture.py qa5c_fixture
+(qa_m5's twelve M5 Form DocTypes with their rows, form5c.py's hooks, form assets under public/ and
+templates/, all from QA's list).
+
+Compared by: desk5c = tools/db-diff --corpus desk5c_corpus (tools/desk5c_corpus.py with
+tools/desk5c_qa_cases.py and tools/desk5c_qa_prelude.py): QA's 209 cases (internal QA list
+internal/qa5c-cases.md in Rbench, labels "qa5c "), 10 of them run again warm ("[warm]"), and 36 of
+the builder ("b5c ", one of them also warm), 256 in all, in a cold and a warm pass, as
+Administrator, m5-clerk, m5-other and Guest; typed values, exception class and args, message log,
+Redis state, RQ jobs with their payload, realtime messages, every statement by full text (cases that
+write, desk5c_corpus.LIFECYCLE: writes, locking reads and transaction control). The bulk and queue
+groups commit and clean up after themselves; "qa5c C11 nothing left" is the last case. Request-mode
+cases use string arguments with frappe.local.request set.
+p3 = tools/p3-serve with QA's 91 route calls and 7 of the builder (p3_scenario.CALLS_5C): status,
+normalised body with the order of its keys, headers, each call's writes, the 5c rows of both
+tenants, the jobs pushed onto `default`, `short` and `long` and the realtime messages, with gunicorn
+and the ARC-03 probes; a View Log hook that sleeps and fails after the response, a callback that
+raises BaseException, two tenants in turn in one worker; and the jobs of the bulk and the cancel-all
+route run by the other implementation's worker.
+cross = tools/form-cross with tools/form_cross_cases.py: QA's X1-X20, the builder's X21 and a second run
+of X9 (a stock worker in RFrappe's place, recorded only), stock and RFrappe processes on one site and one Redis
+(decision 0007).
+walk = tools/bot03-walk resolves it. Stock lines are frappe:frappe/<path>:<line> at the pinned
+commit (baseline.json). A name is counted only through cases that are the same.
+
+Imports (13 resolved, 12 counted: not get_meta_bundle, deviation 2; tools/bot03-walk imports 511 -> 524
+of 805; the first 9 are the batch's scope):
+
+name | stock | RFrappe | compared
+frappe.desk.form.load.getdoc | desk/form/load.py:24 (whitelisted) | python/frappe/desk/form/load.py -> crates/frappe-py/src/desk_load.rs load_getdoc | desk5c "qa5c P*", "qa5c S*", "qa5c C1"-"C4", "b5c route getdoc *", "b5c getdoc replaces the cached document"; p3 "q5c-getdoc-*", "q5c-view-*"; cross X1-X4
+frappe.desk.form.load.get_docinfo | load.py:94 (whitelisted; a truthy `doc` skips the check and then fails, as stock) | desk_load.rs load_get_docinfo | desk5c "qa5c D*", "qa5c P30"-"P34", "b5c route get_docinfo *"; p3 "q5c-info-*"
+frappe.desk.form.load.get_attachments | load.py:191 (not whitelisted: 403 over HTTP) | desk_load.rs load_get_attachments | desk5c "qa5c D20"-"D22"; p3 "q5c-attachments-not-public"
+frappe.desk.form.load.get_meta_bundle | load.py:82 (not whitelisted) | desk_load.rs load_get_meta_bundle -> form_meta.rs | desk5c "qa5c M*", "qa5c PS13", "qa5c PS15"; p3 "q5c-bundle-not-public"; cross X5-X20
+frappe.desk.form.linked_with.get_submitted_linked_docs | desk/form/linked_with.py:21 (whitelisted) | python/frappe/desk/form/linked_with.py -> crates/frappe-py/src/desk_linked.rs linked_with_get_submitted_linked_docs, SubmittableDocumentTree | desk5c "qa5c L1"-"L13", "qa5c L17", "b5c route get_submitted_linked_docs strings"; p3 "q5c-linked-*"
+frappe.desk.form.linked_with.get_child_tables_of_doctypes | linked_with.py:204 | desk_linked.rs linked_with_get_child_tables_of_doctypes | desk5c "qa5c L16"
+frappe.desk.form.linked_with.cancel_all_linked_docs | linked_with.py:425 (whitelisted; more than 50, or a root alone: a job on `long` as the caller) | desk_linked.rs linked_with_cancel_all_linked_docs, process_linked_docs | desk5c "qa5c CA*", "qa5c C5", "qa5c C6", "qa5c C9", "qa5c C10", "b5c route cancel_all_linked_docs strings"; p3 "q5c-cancel-*"
+frappe.desk.form.linked_with.get_linked_fields | linked_with.py:996 | desk_linked.rs linked_with_get_linked_fields | desk5c "qa5c L14", "qa5c L15"
+frappe.desk.notifications.get_open_count | desk/notifications.py:243 (whitelisted, read_only) | python/frappe/desk/notifications.py -> crates/frappe-py/src/desk_counts.rs | desk5c "qa5c O*", "b5c route get_open_count strings"; p3 "q5c-count-*"
+frappe.core.doctype.submission_queue.submission_queue.queue_submission | core/doctype/submission_queue/submission_queue.py:166 | python/frappe/core/doctype/submission_queue/ -> crates/frappe-py/src/bulk_update.rs submission_queue_queue_submission | desk5c "b5c queued submission runs", "b5c get_latest_submissions", "b5c queued action that fails"
+frappe.get_module_path | __init__.py:871 | python/frappe/__init__.py, python/frappe/modules/utils.py | desk5c "b5c module helpers"
+frappe.modules.utils.get_module_app | modules/utils.py:335 | python/frappe/modules/utils.py -> desk_assign.rs get_module_app | desk5c "b5c module helpers"
+frappe.publish_progress | realtime/__init__.py:19 | python/frappe/__init__.py | desk5c "b5c publish_progress", "qa5c B20"
+
+Routes (4 resolved, 3 counted: not getdoctype, deviation 2; tools/bot03-walk routes 20 -> 24 of 65): frappe.desk.form.load.getdoc (load.py:24),
+frappe.desk.form.load.getdoctype (load.py:63: desk5c "qa5c T*", "b5c route getdoctype strings"; p3
+"q5c-doctype-*"), frappe.desk.notifications.get_open_count (notifications.py:243) and
+frappe.desk.doctype.bulk_update.bulk_update.submit_cancel_or_update_docs
+(desk/doctype/bulk_update/bulk_update.py:52, _bulk_action :80 -> crates/frappe-py/src/bulk_update.rs:
+desk5c "qa5c B*", "qa5c C7", "qa5c C8", "b5c bulk *", "b5c route bulk update strings", "b5c Bulk Update document";
+p3 "q5c-bulk-*"): each in serve.rs BUILT_METHODS, compared with string arguments in a request and
+over HTTP. Also built and served, not walk routes: load.get_docinfo, get_filtered_attachments (:209),
+get_communications (:256), get_user_info_for_viewers (:545); linked_with.get_submitted_linked_docs,
+cancel_all_linked_docs, get_linked_docs_to_delete (:478), delete_all_linked_docs (:522), get (:911),
+get_linked_doctypes (:918); submission_queue.get_latest_submissions (:195);
+frappe.model.document.unlock_document (model/document.py:3837).
+
+Prerequisites built with this batch and compared through the names above (not walk names): FormMeta
+(form_meta.rs: the scripts, templates, print formats, dashboard with get_dashboard_data, workflow
+documents, Kanban fields, masked fields, and the shared copy of decision 0007 B2), Meta.as_dict and
+the Property Setter and Custom Field rules of Meta (site.rs, frappe-core meta.rs), Meta's tokens of
+decision 0007 B1 (meta_cache.rs); permission levels and masks on a document
+(apply_fieldlevel_read_permissions, mask_fields, get_permissions: fieldlevel.rs); add_viewed,
+add_seen, commit_after_response and deferred_insert (after_response.rs, decision 0007 C);
+get_document_comments and the permission handlers of Comment and Kanban Board (permissions.rs; 5b
+deviation 27 is closed); add_user_info, share._get_users, desk.link_title, get_dashboard_data;
+frappe.modules (load_doctype_module, get_module_name, get_doc_path, ...), frappe.bundler's
+bundled_asset path of a form script; markdown, get_html_format and get_bench_path in frappe.utils;
+utils/file_lock.py and Document.lock, unlock, is_locked, queue_action; Document.__getstate__ (a
+document in a job's arguments travels without its meta); database.multisql and execution_timeout;
+the controllers of View Log, Submission Queue and Bulk Update, and User Type's dashboard file; the
+"none configured" path of EmailAccount.find_one_by_filters for the automatic linking address; the
+linked_with side effects taken back after a failed attempt (jobs, realtime messages, message log).
+New shared Redis keys: deviation 4.
+
+Result (evidence/bot03-5c, 2026-12-24): one run over batches 5c and 1b, merged, with the fix for nested
+and oversized input (deep-values.txt). The run used debug builds, on x86-64 under WSL2:
+- desk5c: 256 cases in each pass; cold 237 the same, warm 237 the same (474 of 512), 0 harness errors, 0
+  NotImplementedError. The 19 that differ are the same in both passes: 2 need Frappe's own form files
+  (deviation 2: "qa5c M4", "qa5c M5"), 16 differ in statements only (5 to 8) and one in a value
+  ("qa5c D19", 6). Before the merge 25 of 250 differed; the six that waited for frappe.utils are the same now
+  (1).
+- p3: of the 98 calls of this batch 84 are the same and 14 known: 12 calls stock answers with a 5xx (15),
+  "q5c-getdoc-v2" (3) and "q5c-late-base" (10). The three that waited for frappe.utils are the same, with the
+  run of "q5c-cancel-discovery" by the other side's worker (1). In all: 227 lines the same, 71 counted
+  differences or failed checks: 32 known calls (14 of this batch, 5 of 1b, 5 of 5b, 7 of 5a and
+  "arc03-500") and 39 failed checks on them (status, no X-QA-Pid on gunicorn's own 500, and stock's own
+  open connection after "q5c-late-base").
+  In a trial run before it, two ARC-03 checks failed on stock's side ("q5b-add-args-string" and
+  "q1b-rebuild-not-a-tree": connections not back at the baseline). They were not there in the run before
+  that nor in this one. Likely cause, not proven: a probe outside the run that filled this machine's memory
+  at that time.
+- cross: 22 of 22 cases pass; X5, X6, X8, X9, X11, X20 and X21 also record a value that decision 0007 leaves
+  open.
+- Not regressed: db_corpus 364/364, docs_corpus 294/294 (was 276: 9 cases new), docs4b_corpus 428/454 (was
+  422: deviation 30), desk5a_corpus 300/306 (was 292 of 300: 3 cases new), desk5b_corpus 340/350 (was 338),
+  utils1b_corpus 604/636 (batch-1b.txt), cross1b 24 of 25, query-diff 498/498, utils-diff 4,869/4,869,
+  m5-lifecycle 33/33, meta-invalidation 6/6 (3 checks new), cache-0005 all but arc06 (known), deep-values
+  1,138/1,162 (deep-values.txt), proto-test 157 passed, cargo test 127 passed.
+- Walk: imports 805 required, 212 unresolved (593 resolved, was 511); routes 65 required, 40 unresolved (25
+  resolved, was 20); BOT-03 still fails. Counted: 586 of 805 and 24 of 65, that is 511 and 20 before, 63
+  names and 1 route of batch 1b, 12 names and 3 routes of this batch. Resolved and not counted, because
+  their main use is not built: frappe.desk.form.load.get_meta_bundle and the route getdoctype (deviation 2),
+  and six names of batch-1b.txt: frappe.utils.user.add_role, frappe.utils.telemetry.capture,
+  frappe.utils.background_jobs.FrappeWorker, frappe.core.doctype.file.file.File,
+  frappe.cache_manager.clear_defaults_cache and frappe.sessions.
+- Not in this run: a release build (what the security review ran on one: deep-values.txt), pairs A, B
+  and D, and what deviations 26 and 27 name.

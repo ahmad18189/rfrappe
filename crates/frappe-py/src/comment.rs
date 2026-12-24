@@ -514,12 +514,11 @@ fn emit_via_redis(
     payload.set_item("room", room)?;
     payload.set_item("namespace", local(py)?.getattr("site")?)?;
     let text = frappe(py)?.getattr("as_json")?.call1((payload,))?;
-    let connection_error = py.import("redis.exceptions")?.getattr("ConnectionError")?;
     let sent =
         crate::jobs::redis_conn(py).and_then(|r| r.call_method1("publish", ("events", text)));
     match sent {
         Ok(_) => Ok(()),
-        Err(e) if e.is_instance(py, &connection_error) => Ok(()),
+        Err(e) if crate::cache::connection_error(py, &e) => Ok(()),
         Err(e) => Err(e),
     }
 }

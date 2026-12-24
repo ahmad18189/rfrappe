@@ -19,3 +19,7 @@ serde_json = { version = "1", features = ["preserve_order"] }
 md-5 = "0.10"
 sha2 = "0.10"
 bench-protocol = { path = "crates/bench-protocol" }
+
+[profile.release]
+# A sum past its type ends in an error, as in a debug build, not in a wrong number.
+overflow-checks = true

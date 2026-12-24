@@ -14,6 +14,7 @@
 //! and workflow action emails (`send_email_alert`).
 
 use crate::links::{and, db, eq, py_eq, qb, qdts, run_dict, t, R};
+use crate::qb::RunQuery;
 use crate::utils::{frappe, kw, local, s};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PySet};
@@ -623,7 +624,7 @@ fn update_completed_workflow_actions<'py>(
             "where",
             (eq(&wa.getattr("name")?, first.getattr("name")?)?,),
         )?
-        .call_method0("run")?;
+        .run_query()?;
     Ok(())
 }
 

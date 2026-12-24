@@ -27,7 +27,11 @@ pub const SITE_DIRS: &[&str] = &[
 ];
 
 pub fn random_bytes(n: usize) -> Result<Vec<u8>, String> {
-    let mut bytes = vec![0u8; n];
+    let mut bytes = Vec::new();
+    bytes
+        .try_reserve_exact(n)
+        .map_err(|e| format!("{n} random bytes: {e}"))?;
+    bytes.resize(n, 0);
     File::open("/dev/urandom")
         .and_then(|mut f| f.read_exact(&mut bytes))
         .map_err(|e| format!("/dev/urandom: {e}"))?;
@@ -39,7 +43,7 @@ pub fn random_string(length: usize) -> Result<String, String> {
     const ALPHABET: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     let mut out = String::new();
     while out.len() < length {
-        for b in random_bytes(length * 2)? {
+        for b in random_bytes(length.saturating_mul(2))? {
             // 248 = 4 * 62: larger bytes would favour the first letters.
             if b < 248 && out.len() < length {
                 out.push(ALPHABET[(b % 62) as usize] as char);
@@ -614,6 +618,8 @@ mod tests {
 
     #[test]
     fn random_values_have_stock_shapes() {
+        assert!(random_bytes(usize::MAX).is_err());
+        assert!(random_string(usize::MAX).is_err());
         let s = random_string(16).unwrap();
         assert_eq!(s.len(), 16);
         assert!(s.chars().all(|c| c.is_ascii_alphanumeric()));

@@ -57,7 +57,7 @@ pub fn from_ordinal(n: i64) -> Ymd {
 
 /// `date + timedelta(days)`; `None` where Python raises `OverflowError("date value out of range")`.
 pub fn add_days(d: Ymd, days: i64) -> Option<Ymd> {
-    let n = to_ordinal(d) + days;
+    let n = to_ordinal(d).checked_add(days)?;
     let max = to_ordinal((MAXYEAR, 12, 31));
     if n < 1 || n > max {
         None
@@ -73,12 +73,13 @@ pub fn weekday(d: Ymd) -> i64 {
 }
 
 /// `get_first_day` (frappe:frappe/utils/data.py:471-487) before the date is built: the year and
-/// month of the first day, after `divmod(dt.month + d_months - 1, 12)`.
-pub fn first_day(dt: Ymd, d_years: i64, d_months: i64) -> (i64, i64) {
-    let total = dt.1 + d_months - 1;
+/// month of the first day, after `divmod(dt.month + d_months - 1, 12)`. `None` past 64 bits.
+pub fn first_day(dt: Ymd, d_years: i64, d_months: i64) -> Option<(i64, i64)> {
+    let total = (dt.1 - 1).checked_add(d_months)?;
     let overflow_years = total.div_euclid(12);
     let month = total.rem_euclid(12);
-    (dt.0 + d_years + overflow_years, month + 1)
+    let year = dt.0.checked_add(d_years)?.checked_add(overflow_years)?;
+    Some((year, month + 1))
 }
 
 /// `get_quarter_start` (frappe:frappe/utils/data.py:499-508).
@@ -249,11 +250,12 @@ pub const GUESS_TIME_FORMATS: [&str; 6] = [
 /// and months first, the day clipped to the month, then the days). `Err` carries Python's
 /// exception class and message.
 pub fn add_ymd(d: Ymd, years: i64, months: i64, days: i64) -> Result<Ymd, (&'static str, String)> {
-    let total = d.0 * 12 + (d.1 - 1) + years * 12 + months;
-    let (y, m) = (total.div_euclid(12), total.rem_euclid(12) + 1);
-    if !(MINYEAR..=MAXYEAR).contains(&y) {
-        return Err(("ValueError", format!("year {y} is out of range")));
-    }
+    let total = i128::from(d.0 * 12 + (d.1 - 1)) + i128::from(years) * 12 + i128::from(months);
+    let (y, m) = (total.div_euclid(12), total.rem_euclid(12) as i64 + 1);
+    let y = match i64::try_from(y) {
+        Ok(y) if (MINYEAR..=MAXYEAR).contains(&y) => y,
+        _ => return Err(("ValueError", format!("year {y} is out of range"))),
+    };
     let day = d.2.min(days_in_month(y, m));
     add_days((y, m, day), days).ok_or(("OverflowError", "date value out of range".to_string()))
 }
@@ -281,9 +283,21 @@ mod tests {
 
     #[test]
     fn bot03_first_day_and_quarters_as_stock() {
-        assert_eq!(first_day((2024, 11, 15), 0, 1), (2024, 12));
-        assert_eq!(first_day((2024, 12, 15), 0, 1), (2025, 1));
-        assert_eq!(first_day((2024, 1, 15), 0, -1), (2023, 12));
+        assert_eq!(first_day((2024, 11, 15), 0, 1), Some((2024, 12)));
+        assert_eq!(first_day((2024, 12, 15), 0, 1), Some((2025, 1)));
+        assert_eq!(first_day((2024, 1, 15), 0, -1), Some((2023, 12)));
+        assert_eq!(first_day((2024, 3, 1), i64::MAX, 0), None);
+        assert_eq!(first_day((2024, 3, 1), 0, i64::MAX), None);
+        assert_eq!(add_days((2024, 3, 1), i64::MAX), None);
+        assert_eq!(add_days((2024, 3, 1), i64::MIN), None);
+        for n in [i64::MIN, i64::MAX] {
+            assert_eq!(add_ymd((2024, 3, 1), n, 0, 0).unwrap_err().0, "ValueError");
+            assert_eq!(add_ymd((2024, 3, 1), 0, n, 0).unwrap_err().0, "ValueError");
+            assert_eq!(
+                add_ymd((2024, 3, 1), 0, 0, n).unwrap_err().0,
+                "OverflowError"
+            );
+        }
         assert_eq!(quarter_start((2024, 8, 9)), (2024, 7, 1));
         assert_eq!(week_start_offset_days((2024, 3, 1), 0), 5);
         assert_eq!(week_start_offset_days((2024, 3, 1), 1), 4);

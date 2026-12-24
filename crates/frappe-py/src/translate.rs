@@ -18,6 +18,7 @@ const USER: &str = "lang_user_translations";
 type R<'py> = PyResult<Bound<'py, PyAny>>;
 
 fn frappe(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
+    crate::recursion::room()?;
     py.import("frappe")
 }
 
@@ -245,7 +246,7 @@ fn merge<'py>(py: Python<'py>, lang: &str) -> PyResult<Bound<'py, PyDict>> {
         Ok(())
     };
     if let Err(e) = rest() {
-        if !e.is_instance_of::<pyo3::exceptions::PyException>(py) {
+        if !crate::may_swallow(py, &e) {
             return Err(e);
         }
     }
@@ -268,7 +269,7 @@ pub(crate) fn all_translations<'py>(py: Python<'py>, lang: &Bound<'py, PyAny>) -
     };
     match attempt() {
         Ok(v) => Ok(v),
-        Err(e) if e.is_instance_of::<pyo3::exceptions::PyException>(py) => {
+        Err(e) if crate::may_swallow(py, &e) => {
             // frappe.logger().error("Unable to load translations", exc_info=True)
             if let Ok(logger) = frappe(py)?.getattr("logger").and_then(|l| l.call0()) {
                 let _ = logger.call_method(

@@ -66,6 +66,20 @@ def drop_link_map(key="dynamic_link_map::M5 Series Doc::ref_type"):
 	frappe.local.dynamic_link_map = None
 
 
+def delete_feed(*doctypes):
+	"""The delete feed (the "Deleted" Comment each delete leaves, frappe:frappe/model/delete_doc.py:
+	595-616) as one row for each DocType given, in the case's own transaction: which DocTypes a
+	site's feed names depends on what other tools deleted on that site before."""
+	frappe.db.sql("delete from `tabComment` where comment_type='Deleted'")
+	for i, dt in enumerate(doctypes):
+		frappe.db.sql(
+			"insert into `tabComment` (name, creation, modified, comment_type, reference_doctype, reference_name)"
+			" values (%s, now(), now(), 'Deleted', %s, 'gone')",
+			(f"m5d-feed-{i}", dt),
+		)
+	drop_link_map("dynamic_link_map::Comment::reference_doctype")
+
+
 def as_user(user, fn):
 	frappe.set_user(user)
 	try:
@@ -139,10 +153,11 @@ SETUP = {
 	"get_cached_doc twice": 'D = fmt("c1")',
 	# the metadata and each Dynamic Link field's shared `dynamic_link_map::` key, so the window
 	# holds the map's own two statements
-	"get_dynamic_link_map": "drop_link_map(); get_dynamic_link_map(); frappe.local.dynamic_link_map = None",
+	"get_dynamic_link_map": 'delete_feed("Print Format", "M5 Note"); drop_link_map(); get_dynamic_link_map(); frappe.local.dynamic_link_map = None',
 	# the shared map key warm and this request's map built, before a save checks a Dynamic Link
 	# (invalidate_distinct_link_doctypes, frappe:frappe/model/dynamic_links.py:87-100)
-	"dynamic link map after insert with a new linked DocType": 'F = fmt("dl"); drop_link_map(); get_dynamic_link_map(); frappe.local.dynamic_link_map = None',
+	# (and Comment's key, which the case above wrote from rows it rolled back)
+	"dynamic link map after insert with a new linked DocType": 'F = fmt("dl"); drop_link_map("dynamic_link_map::Comment::reference_doctype"); drop_link_map(); get_dynamic_link_map(); frappe.local.dynamic_link_map = None',
 	"dynamic link shared key after insert with a new linked DocType": 'F = fmt("dk"); drop_link_map(); get_dynamic_link_map(); frappe.local.dynamic_link_map = None',
 	"dynamic link shared key after an invalid link": "drop_link_map(); get_dynamic_link_map(); frappe.local.dynamic_link_map = None",
 	"qa dynamic link shared key after save": "drop_link_map()",
@@ -205,6 +220,17 @@ CASES = [
 	("make_autoname invalid", 'make_autoname("M5 bad!-.###")', "run"),
 	("make_autoname ignore_validate", 'make_autoname("M5 bad!-.###", ignore_validate=True)', "run"),
 	("make_autoname empty", 'make_autoname("")', "run"),
+	# sizes from input: a width in Rust's format! ends at 65,535
+	("make_autoname long series", '[(len(n), n[:8], n[-3:]) for n in (make_autoname("M5W-." + "#" * d) for d in (65535, 65536, 100000))]', "run"),
+	("NamingSeries long preview", '[(len(n), n[:8], n[-3:]) for n in NamingSeries("M5W-." + "#" * 65536).get_preview()]', "run"),
+	("getseries digits", 'from frappe.model.naming import getseries\n[getseries("M5W-", d) for d in (0, 3, -4)]', "run"),
+	("getseries no memory", 'from frappe.model.naming import getseries\ngetseries("M5W-", 2**62)', "run"),
+	("random names of odd lengths", '[_generate_random_string(0), len(_generate_random_string(3)), frappe.generate_hash(length=0), frappe.generate_hash(length=-1)]', "run"),
+	("random name of a negative length", '_generate_random_string(-1)', "run"),
+	("random name no memory", '_generate_random_string(2**62)', "run"),
+	("generate_hash negative length", 'frappe.generate_hash(length=-3)', "run"),
+	# not 10**12: where memory is overcommitted stock is given it, and fills it until the kernel ends it
+	("generate_hash no memory", 'frappe.generate_hash(length=2**62)', "run"),
 	("parse_naming_series", '[parse_naming_series("M5P-.###"), parse_naming_series(["M5Q", "##"]), parse_naming_series("M5R-.MM.-.##", doc=frappe._dict())]', "run"),
 	(
 		"NamingSeries",

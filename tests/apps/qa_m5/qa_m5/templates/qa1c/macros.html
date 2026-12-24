@@ -1,0 +1,1 @@
+{% macro who() %}{{ frappe.session.user }}/{{ "full" if "get_print" in frappe else "render only" }}{% endmacro %}

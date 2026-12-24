@@ -830,7 +830,9 @@ fn kernel<'py>(
             a(1, "set_name")?,
             a(2, "set_child_names")?,
         )),
-        "validate_higher_perm_levels" => unit(validate_higher_perm_levels(&ctx, &doc)),
+        "validate_higher_perm_levels" => {
+            unit(crate::fieldlevel::validate_higher_perm_levels(&doc.0))
+        }
         "_validate_links" => unit(validate_links(&ctx, &doc)),
         "get_invalid_links" => {
             get_invalid_links(&ctx, &doc, arg_true(&args, &kw, 0, "is_submittable")?)
@@ -1085,23 +1087,7 @@ fn kernel<'py>(
         }
         "check_if_locked" => unit(check_if_locked(&ctx, &doc)),
         "_restore_masked_fields_from_db" => {
-            if ctx.flag_on("in_install")? || ctx.user()? == "Administrator" || doc.is_new()? {
-                return Ok(none(py));
-            }
-            let meta = doc_meta(&ctx, &doc)?;
-            let mut masked = meta.meta.fields.iter().any(|f| f.mask);
-            for t in meta.meta.table_fields(false) {
-                masked |= ctx
-                    .meta(t.options.as_deref().unwrap_or(""))?
-                    .meta
-                    .fields
-                    .iter()
-                    .any(|f| f.mask);
-            }
-            if masked {
-                return Err(ctx.not_built("masked fields", &meta.meta.name));
-            }
-            Ok(none(py))
+            unit(crate::fieldlevel::restore_masked_fields_from_db(&doc.0))
         }
         "_submit" | "_cancel" => {
             let ds = if name == "_submit" { 1 } else { 2 };
@@ -1928,37 +1914,6 @@ pub(crate) fn set_new_name(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
     Ok(())
 }
 
-/// `validate_higher_perm_levels` (:1302-1325).
-fn validate_higher_perm_levels(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
-    if doc.flag("ignore_permissions")?
-        || ctx.flag_on("in_install")?
-        || ctx.user()? == "Administrator"
-    {
-        return Ok(());
-    }
-    let meta = doc_meta(ctx, doc)?;
-    if !meta.meta.high_permlevel_fields().is_empty() {
-        return Err(ctx.not_built("fields with a permission level above 0", &meta.meta.name));
-    }
-    if doc.is_new()? {
-        return Ok(());
-    }
-    for df in meta.meta.table_fields(false) {
-        if !ctx
-            .meta(df.options.as_deref().unwrap_or(""))?
-            .meta
-            .high_permlevel_fields()
-            .is_empty()
-        {
-            return Err(ctx.not_built(
-                "child fields with a permission level above 0",
-                &meta.meta.name,
-            ));
-        }
-    }
-    Ok(())
-}
-
 /// `_validate_links` (:1496-1515). Stock prefetches link values used by two or more rows; that
 /// only changes how many reads are made, so RFrappe reads each link.
 fn validate_links(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
@@ -2281,27 +2236,60 @@ fn validate_mandatory(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
     Err(ctx.exc("MandatoryError", (msg,)))
 }
 
-/// `_validate_data_fields` (:3262-3306): the data-field checks are not rebuilt yet, so a value
-/// one of them would check fails visibly.
+/// `_validate_data_fields` (:3262-3306). The checks are `frappe.utils`' own; one that is not built
+/// there yet fails visibly.
 fn validate_data_fields(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
+    let py = ctx.py;
     let meta = doc_meta(ctx, doc)?;
+    let utils = py.import("frappe.utils")?;
     for df in meta.meta.fields_of_type("Phone") {
         if doc.truthy(&df.fieldname)? {
             return Err(ctx.not_built("Phone field validation", &meta.meta.name));
         }
     }
+    let throw = PyDict::new(py);
+    throw.set_item("throw", true)?;
     for df in meta.meta.fields_of_type("Data") {
-        if !doc.truthy(&df.fieldname)? {
+        let data = doc.get(&df.fieldname)?;
+        if !data.is_truthy()? {
             continue;
         }
-        if df.oldfieldtype.as_deref().is_some_and(|t| t != "Data") {
+        if df
+            .oldfieldtype
+            .as_deref()
+            .is_some_and(|t| !t.is_empty() && t != "Data")
+        {
             continue;
         }
-        if let Some(opt @ ("Email" | "Name" | "Phone" | "URL" | "IBAN")) = df.options.as_deref() {
-            return Err(ctx.not_built(
-                &format!("validation of Data fields with options {opt}"),
-                &meta.meta.name,
-            ));
+        match df.options.as_deref() {
+            Some("Email") => {
+                let standard = ctx.frappe.getattr("STANDARD_USERS")?;
+                if standard.contains(doc.get("owner")?)? && standard.contains(&data)? {
+                    continue;
+                }
+                for address in utils.getattr("split_emails")?.call1((data,))?.try_iter()? {
+                    utils
+                        .getattr("validate_email_address")?
+                        .call((address?,), Some(&throw))?;
+                }
+            }
+            Some("Phone") => {
+                utils
+                    .getattr("validate_phone_number")?
+                    .call((data,), Some(&throw))?;
+            }
+            Some(opt @ ("Name" | "URL" | "IBAN")) => {
+                let Some(check) =
+                    utils.getattr_opt(format!("validate_{}", opt.to_lowercase()).as_str())?
+                else {
+                    return Err(ctx.not_built(
+                        &format!("validation of Data fields with options {opt}"),
+                        &meta.meta.name,
+                    ));
+                };
+                check.call((data,), Some(&throw))?;
+            }
+            _ => {}
         }
     }
     Ok(())
@@ -2859,7 +2847,7 @@ fn update_child_table(ctx: &Ctx<'_>, doc: &Doc<'_>, fieldname: &str) -> PyResult
             ));
             params.extend(existing);
         }
-        ctx.sql(&query, params)?;
+        ctx.builder_sql(&query, params)?;
     }
     for d in rows {
         d.call0("db_update")?;
@@ -3054,13 +3042,54 @@ fn check_if_locked(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
     let path = std::path::Path::new(&site_path)
         .join("locks")
         .join(format!("{}.lock", digest.to_lowercase()));
-    if path.exists() {
-        return Err(ctx.not_built("document locks (check_if_locked)", &doc.doctype()?));
+    if path.exists() && doc.0.getattr("is_locked")?.is_truthy()? {
+        return Err(crate::bulk_update::locked_error(ctx.py, &doc.0)?);
     }
     Ok(())
 }
 
+/// `Document.has_value_changed` (frappe:frappe/model/document.py:941-960): the field's value now
+/// against the document read before the save, a date or time compared as one; True without that
+/// document (an insert).
+#[pyfunction]
+fn doc_has_value_changed(doc: &Bound<'_, PyAny>, fieldname: &Bound<'_, PyAny>) -> PyResult<bool> {
+    let py = doc.py();
+    let before = doc.call_method0("get_doc_before_save")?;
+    if !before.is_truthy()? {
+        return Ok(true);
+    }
+    let old = before.call_method1("get", (fieldname,))?;
+    let mut now = doc.call_method1("get", (fieldname,))?;
+    let datetime = py.import("datetime")?;
+    for (class, cast) in [
+        ("datetime", "get_datetime"),
+        ("date", "getdate"),
+        ("timedelta", "get_timedelta"),
+    ] {
+        if old.is_instance(&datetime.getattr(class)?)? {
+            now = py.import("frappe.utils")?.getattr(cast)?.call1((now,))?;
+            break;
+        }
+    }
+    old.ne(now)
+}
+
+/// `Document.get_value_before_save` (frappe:frappe/model/document.py:962-972).
+#[pyfunction]
+fn doc_get_value_before_save<'py>(
+    doc: &Bound<'py, PyAny>,
+    fieldname: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let before = doc.call_method0("get_doc_before_save")?;
+    if !before.is_truthy()? {
+        return Ok(doc.py().None().into_bound(doc.py()));
+    }
+    before.call_method1("get", (fieldname,))
+}
+
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(doc_has_value_changed, module)?)?;
+    module.add_function(wrap_pyfunction!(doc_get_value_before_save, module)?)?;
     module.add_function(wrap_pyfunction!(run_action, module)?)?;
     module.add_function(wrap_pyfunction!(run_method, module)?)?;
     module.add_function(wrap_pyfunction!(kernel, module)?)?;

@@ -7,7 +7,8 @@ RFrappe (m5b + m5d), tenants interleaved by Host. Each call is a dict:
   method, path, body
   expect  the status the contract gives (docs/contracts/p3-requests-jobs.md); checked on both sides
   kind    "die" for the ARC-05 call that kills its worker (no response expected); "arc04" for the
-          ARC-04 nested save (10 s limit, one commit, connection and site/user checks)
+          ARC-04 nested save (10 s limit, one commit, connection and site/user checks); "late" for
+          the 5c call whose after-response callback may end its worker
   seek_new_pid  repeat the (read-only) call until a worker that was not alive before "die"
           serves it (ARC-05); each attempt has its own marker, the compared one is the hit
   timeout seconds the call may take; a timeout is a failure
@@ -52,11 +53,14 @@ CALLS = [
 	{"step": "enqueue", "site": "X", "user": "admin", "method": "POST", "path": "/api/method/qa_m5.p3.enqueue_jobs", "body": {"step": "jobs"}, "expect": 200},
 	{"step": "enqueue-trace", "site": "Y", "user": "clerk", "method": "POST", "path": "/api/method/qa_m5.p3.enqueue_one", "body": {"step": "trace", "title": "p3-o1", "amount": 8, "trace": "TRACE", "method": "save"}, "expect": 200},
 	{"step": "enqueue-cross", "site": "X", "user": "clerk", "method": "POST", "path": "/api/method/qa_m5.p3.enqueue_one", "body": {"step": "cross", "title": "p3-job-cross", "amount": 9, "queue": "CROSS"}, "expect": 200},
+	# The same job asked for twice with `deduplicate`: one is made, and the other side's worker runs it (batch 1b).
+	{"step": "enqueue-cross-dedupe", "site": "X", "user": "clerk", "method": "POST", "path": "/api/method/qa_m5.p3.enqueue_one", "body": {"step": "cross-dedupe", "title": "p3-job-cross-dedupe", "amount": 9, "queue": "CROSS", "dedupe": True}, "expect": 200},
 ]
 
 # Job ids the scenario enqueues (qa_m5.p3.enqueue_jobs / enqueue_one), without the "{site}||" prefix.
+CROSS = ("p3-cross", "p3-cross-dedupe")  # run by the other side's worker
 JOBS = {
-	"X": ["p3-jobs-0-insert", "p3-jobs-1-reentry", "p3-jobs-2-fail", "p3-jobs-3-die", "p3-jobs-4-insert", "p3-jobs-after-commit", "p3-arc04-job", "p3-cross"],
+	"X": ["p3-jobs-0-insert", "p3-jobs-1-reentry", "p3-jobs-2-fail", "p3-jobs-3-die", "p3-jobs-4-insert", "p3-jobs-after-commit", "p3-arc04-job", "p3-cross", "p3-cross-dedupe"],
 	"Y": ["p3-trace"],
 }
 
@@ -199,10 +203,238 @@ KNOWN_5B = {
 	"q5b-like-nocol": "5a deviation 25: a 5xx response (Error Log snapshot) not built",
 	"q5b-comment-missing-arg": "5a deviation 25: a 5xx response (Error Log snapshot) not built",
 	}
-KNOWN = KNOWN_5A | KNOWN_5B
+
+
+# ---- BOT-03 batch 5c (QA's route calls, internal/qa5c-cases.md in Rbench, section 2) --------------
+# Run after CALLS_5B on the same servers. p3-serve seeds the X site before the calls (SEED5C: the rows
+# docinfo reads on q5c-f1, two submitted orders, a submitted M5 Sub Link and drafts of M5 Form Submit)
+# and wipes every q5c row of both sites before and after. Y has the fixture only. Per call p3-serve also
+# compares the rows of both tenants (rows5c: views, `_seen`, docstatus, subjects, new Error Logs,
+# Submission Queue), the order of the answer's keys, the jobs pushed onto `default`, `short` and `long`
+# and the realtime messages.
+LOAD = "/api/method/frappe.desk.form.load."
+LINKED = "/api/method/frappe.desk.form.linked_with."
+COUNT = "/api/method/frappe.desk.notifications.get_open_count"
+BULK = "/api/method/frappe.desk.doctype.bulk_update.bulk_update.submit_cancel_or_update_docs"
+F1 = "doctype=M5 Form Doc&name=q5c-f1"
+
+def c5(step, user, method, path, expect, site="X", **kw):
+	return {"step": f"q5c-{step}", "site": site, "user": user, "method": method, "path": path, "expect": expect, **kw}
+
+CALLS_5C = [
+ # getdoc: desk's GET, form-encoded POST, JSON POST; every argument as a string; an extra argument
+ c5("getdoc-desk", "clerk", "GET", LOAD + "getdoc?" + F1, 200),
+ c5("getdoc-form", "clerk", "POST", LOAD + "getdoc", 200, form={"doctype": "M5 Form Doc", "name": "q5c-f1"}),
+ c5("getdoc-json", "admin", "POST", LOAD + "getdoc", 200, body={"doctype": "M5 Form Doc", "name": "q5c-f1"}),
+ c5("getdoc-extra", "clerk", "GET", LOAD + "getdoc?" + F1 + "&cached_timestamp=1&ignore_permissions=1&flags={}", 200),
+ c5("getdoc-put", "clerk", "PUT", LOAD + "getdoc", 200, body={"doctype": "M5 Form Doc", "name": "q5c-f1"}),
+ # 403, not the case list's 200: d-a is refused to the clerk on stock too (desk5c_qa_cases.py D16)
+ c5("getdoc-perm-fields", "clerk", "GET", LOAD + "getdoc?doctype=M5 Perm Doc&name=d-a", 403),
+ c5("getdoc-denied", "clerk", "GET", LOAD + "getdoc?doctype=M5 Perm Doc&name=hp-denied", 403),
+ c5("getdoc-denied-ignore", "clerk", "POST", LOAD + "getdoc", 403, body={"doctype": "M5 Perm Doc", "name": "hp-denied", "ignore_permissions": True}),
+ c5("getdoc-denied-case", "clerk", "GET", LOAD + "getdoc?doctype=M5 Perm Doc&name=HP-DENIED", 403),
+ c5("getdoc-pq-hidden", "clerk", "GET", LOAD + "getdoc?doctype=M5 Perm Doc&name=pq-hidden", 200),
+ c5("getdoc-select-only", "clerk", "GET", LOAD + "getdoc?doctype=M5 Select Doc&name=s-1", 403),
+ c5("getdoc-missing", "clerk", "GET", LOAD + "getdoc?doctype=M5 Perm Doc&name=q5c-nope", 200),
+ c5("getdoc-missing-other", "clerk", "GET", LOAD + "getdoc?doctype=M5 Form Hidden&name=q5c-nope", 403),
+ # 500, not the case list's 404: get_doc imports the controller of the unknown DocType first (ImportError)
+ c5("getdoc-missing-doctype", "clerk", "GET", LOAD + "getdoc?doctype=M5 Nope&name=x", 500),
+ c5("getdoc-guest", "guest", "GET", LOAD + "getdoc?doctype=M5 Perm Doc&name=d-a", 403),
+ c5("getdoc-bad-key", "bad", "GET", LOAD + "getdoc?" + F1, 401),
+ c5("getdoc-name-dict", "clerk", "POST", LOAD + "getdoc", 417, body={"doctype": "M5 Perm Doc", "name": {"title": "hp-denied"}}),
+ c5("getdoc-name-list", "clerk", "POST", LOAD + "getdoc", 417, body={"doctype": "M5 Perm Doc", "name": ["d-a"]}),
+ c5("getdoc-name-null", "clerk", "POST", LOAD + "getdoc", 417, body={"doctype": "M5 Perm Doc", "name": None}),
+ c5("getdoc-int", "admin", "POST", LOAD + "getdoc", 200, body={"doctype": "M5 Auto Doc", "name": 900001}),
+ c5("getdoc-int-string", "admin", "GET", LOAD + "getdoc?doctype=M5 Auto Doc&name=900001", 200),
+ c5("getdoc-v2", "clerk", "GET", "/api/v2/method/frappe.desk.form.load.getdoc?" + F1, 200),
+ c5("getdoc-y-tenant", "admin", "GET", LOAD + "getdoc?doctype=M5 Form Doc&name=q5c-f1", 200, site="Y"),
+ c5("getdoc-empty-name", "admin", "GET", LOAD + "getdoc?doctype=M5 Form Doc&name=", 500),
+ c5("getdoc-no-args", "admin", "GET", LOAD + "getdoc", 500),
+ # after-response writes: the view is not in its own answer, but in the next one (poll, do not sleep once)
+ c5("view-first", "clerk2", "GET", LOAD + "getdoc?doctype=M5 Form Doc&name=q5c-f2", 200),
+ c5("view-second", "clerk2", "GET", LOAD + "getdoc?doctype=M5 Form Doc&name=q5c-f2", 200),
+ c5("view-poll", "admin", "QUERY", LOAD + "get_docinfo", 200, form={"doctype": "M5 Form Doc", "name": "q5c-f2"}),
+ c5("view-then-fail", "admin", "GET", LOAD + "getdoc?doctype=M5 Form Doc&name=q5c-fail", 417),
+ c5("view-hookfail", "clerk", "GET", LOAD + "getdoc?doctype=M5 Form Doc&name=q5c-hookfail", 200),
+ c5("view-refused", "clerk", "GET", LOAD + "getdoc?doctype=M5 Form Doc&name=q5c-denied", 403),
+ # get_docinfo: not in the walk, but whitelisted and polled by desk's sidebar
+ c5("info-query", "clerk", "QUERY", LOAD + "get_docinfo", 200, form={"doctype": "M5 Form Doc", "name": "q5c-f1"}),
+ c5("info-get", "clerk", "GET", LOAD + "get_docinfo?" + F1, 200),
+ c5("info-json", "clerk", "POST", LOAD + "get_docinfo", 200, body={"doctype": "M5 Form Doc", "name": "q5c-f1", "doc": ""}),
+ c5("info-denied", "clerk", "QUERY", LOAD + "get_docinfo", 403, form={"doctype": "M5 Perm Doc", "name": "hp-denied"}),
+ c5("info-missing", "clerk", "GET", LOAD + "get_docinfo?doctype=M5 Perm Doc&name=q5c-nope", 404),
+ c5("info-guest", "guest", "GET", LOAD + "get_docinfo?" + F1, 403),
+ c5("info-doc-string", "clerk", "GET", LOAD + 'get_docinfo?doc={"doctype":"M5 Perm Doc","name":"hp-denied"}', 500),
+ c5("info-doc-dict", "clerk", "POST", LOAD + "get_docinfo", 500, body={"doc": {"doctype": "M5 Perm Doc", "name": "hp-denied"}}),
+ c5("info-doc-and-name", "clerk", "POST", LOAD + "get_docinfo", 500, body={"doc": "x", "doctype": "M5 Perm Doc", "name": "hp-denied"}),
+ c5("attachments-not-public", "clerk", "GET", LOAD + "get_attachments?dt=M5 Form Doc&dn=q5c-f1", 403),
+ c5("bundle-not-public", "clerk", "GET", LOAD + "get_meta_bundle?doctype=M5 Form Doc", 403),
+ # getdoctype: desk GET, crm JSON POST with a null timestamp, erpnext banking
+ c5("doctype-desk", "clerk", "GET", LOAD + "getdoctype?doctype=M5 Form Doc&with_parent=1&cached_timestamp=2026-01-02 00:00:00", 200),
+ c5("doctype-crm", "clerk", "POST", LOAD + "getdoctype", 200, body={"doctype": "M5 Form Doc", "with_parent": 1, "cached_timestamp": None}),
+ c5("doctype-child", "clerk", "POST", LOAD + "getdoctype", 200, body={"doctype": "M5 Form Item", "with_parent": True}),
+ c5("doctype-child-string", "clerk", "POST", LOAD + "getdoctype", 200, form={"doctype": "M5 Form Item", "with_parent": "1"}),
+ c5("doctype-child-zero", "clerk", "POST", LOAD + "getdoctype", 200, form={"doctype": "M5 Form Item", "with_parent": "0"}),
+ c5("doctype-parent-junk", "clerk", "POST", LOAD + "getdoctype", 417, form={"doctype": "M5 Form Item", "with_parent": "yes please"}),
+ c5("doctype-noperm", "clerk", "GET", LOAD + "getdoctype?doctype=M5 Form Hidden", 200),
+ c5("doctype-guest", "guest", "GET", LOAD + "getdoctype?doctype=M5 Form Doc", 403),
+ # 403, not the case list's 404: stock says that a document is missing only to who may read its DocType
+ c5("doctype-missing", "clerk", "GET", LOAD + "getdoctype?doctype=M5 Nope", 403),
+ c5("doctype-list", "clerk", "POST", LOAD + "getdoctype", 417, body={"doctype": ["M5 Form Doc"]}),
+ c5("doctype-y-tenant", "admin", "GET", LOAD + "getdoctype?doctype=M5 Form Doc", 200, site="Y"),
+ c5("doctype-no-args", "admin", "GET", LOAD + "getdoctype", 500),
+ # get_open_count: desk GET with items as JSON; the child-table path as clerk
+ c5("count-desk", "clerk", "GET", COUNT + '?' + F1 + '&items=["M5 Form Link","M5 Sub Link"]', 200),
+ c5("count-no-items", "admin", "GET", COUNT + "?" + F1, 200),
+ c5("count-json-list", "admin", "POST", COUNT, 200, body={"doctype": "M5 Form Doc", "name": "q5c-f1", "items": ["M5 Form Link"]}),
+ c5("count-hidden", "clerk", "GET", COUNT + '?' + F1 + '&items=["M5 Form Hidden"]', 403),
+ c5("count-extra", "admin", "GET", COUNT + "?" + F1 + "&cached_timestamp=1", 200),
+ c5("count-denied", "clerk", "GET", COUNT + "?doctype=M5 Form Doc&name=q5c-denied", 403),
+ c5("count-guest", "guest", "GET", COUNT + "?" + F1, 403),
+ c5("count-items-dict", "admin", "POST", COUNT, 417, body={"doctype": "M5 Form Doc", "name": "q5c-f1", "items": {"a": 1}}),
+ c5("count-missing", "admin", "GET", COUNT + "?doctype=M5 Form Doc&name=q5c-nope", 404),
+ c5("count-items-junk", "admin", "GET", COUNT + "?" + F1 + "&items=M5 Form Link", 500),
+ c5("count-items-empty", "admin", "GET", COUNT + "?" + F1 + "&items=", 500),
+ c5("count-no-name", "admin", "GET", COUNT + "?doctype=M5 Form Doc", 500),
+ # linked documents: not walked as routes, but these are what the form's Cancel sends
+ c5("linked-desk", "admin", "POST", LINKED + "get_submitted_linked_docs", 200, form={"doctype": "M5 Order", "name": "q5c-o1"}),
+ c5("linked-ignore", "admin", "POST", LINKED + "get_submitted_linked_docs", 200, form={"doctype": "M5 Order", "name": "q5c-o1", "ignore_doctypes_on_cancel_all": '["M5 Sub Link"]'}),
+ c5("linked-noread", "clerk", "POST", LINKED + "get_submitted_linked_docs", 403, form={"doctype": "M5 Form Exempt", "name": "q5c-x1"}),
+ c5("linked-guest", "guest", "POST", LINKED + "get_submitted_linked_docs", 403, form={"doctype": "M5 Order", "name": "q5c-o1"}),
+ c5("cancel-clerk", "clerk", "POST", LINKED + "cancel_all_linked_docs", 403, form={"docs": '[{"doctype":"M5 Sub Link","name":"q5c-sl1","docstatus":1}]', "root_doctype": "M5 Order", "root_name": "q5c-o1"}),
+ c5("cancel-no-root", "admin", "POST", LINKED + "cancel_all_linked_docs", 417, form={}),
+ c5("cancel-get", "admin", "GET", LINKED + "cancel_all_linked_docs?docs=[]", 200),
+ c5("cancel-desk", "admin", "POST", LINKED + "cancel_all_linked_docs", 200, form={"docs": '[{"doctype":"M5 Sub Link","name":"q5c-sl1","docstatus":1}]', "ignore_doctypes_on_cancel_all": "[]", "root_doctype": "M5 Order", "root_name": "q5c-o1"}),
+ c5("cancel-discovery", "clerk", "POST", LINKED + "cancel_all_linked_docs", 200, body={"root_doctype": "M5 Order", "root_name": "q5c-o2"}),
+ # bulk: crm JSON, desk form-encoded with docnames as JSON text
+ c5("bulk-crm", "clerk", "POST", BULK, 200, body={"doctype": "M5 Form Doc", "docnames": ["q5c-f1", "q5c-f2"], "action": "update", "data": {"subject": "q5c bulk"}}),
+ c5("bulk-desk", "clerk", "POST", BULK, 200, form={"doctype": "M5 Form Doc", "docnames": '["q5c-f1"]', "action": "update", "data": '{"subject": "q5c desk"}', "freeze": "true", "task_id": "q5c-task"}),
+ c5("bulk-permlevel", "clerk", "POST", BULK, 200, body={"doctype": "M5 Form Doc", "docnames": ["q5c-f1"], "action": "update", "data": {"secret": "stolen"}}),
+ c5("bulk-denied", "clerk", "POST", BULK, 200, body={"doctype": "M5 Form Doc", "docnames": ["q5c-denied", "q5c-f2"], "action": "update", "data": {"subject": "q5c no"}}),
+ c5("bulk-submit", "clerk", "POST", BULK, 200, form={"doctype": "M5 Form Submit", "docnames": '["q5c-s1", "q5c-s2"]', "action": "submit"}),
+ c5("bulk-cancel", "clerk", "POST", BULK, 200, form={"doctype": "M5 Form Submit", "docnames": '["q5c-s1", "q5c-s3"]', "action": "cancel"}),
+ c5("bulk-20", "clerk", "POST", BULK, 200, body={"doctype": "M5 Form Doc", "docnames": [f"q5c-n{i}" for i in range(20)], "action": "update", "data": {"subject": "x"}}),
+ c5("bulk-501", "clerk", "POST", BULK, 417, body={"doctype": "M5 Form Doc", "docnames": [f"q5c-n{i}" for i in range(501)], "action": "update"}),
+ c5("bulk-guest", "guest", "POST", BULK, 403, body={"doctype": "M5 Form Doc", "docnames": ["q5c-f1"], "action": "update"}),
+ c5("bulk-get", "admin", "GET", BULK + '?doctype=M5 Form Doc&docnames=["q5c-f1"]', 403),
+ c5("bulk-put", "admin", "PUT", BULK, 403, body={"doctype": "M5 Form Doc", "docnames": ["q5c-f1"]}),
+ c5("bulk-delete", "admin", "DELETE", BULK + '?doctype=M5 Form Doc&docnames=["q5c-f1"]', 403),
+ c5("bulk-missing", "admin", "POST", BULK, 404, body={"doctype": "M5 Form Doc", "docnames": ["q5c-f1", "q5c-nope", "q5c-f2"], "action": "update", "data": {"subject": "q5c partial"}}),
+ c5("bulk-names-int", "admin", "POST", BULK, 417, body={"doctype": "M5 Form Doc", "docnames": [1], "action": "update"}),
+ c5("bulk-names-text", "admin", "POST", BULK, 500, form={"doctype": "M5 Form Doc", "docnames": "q5c-f1", "action": "update"}),
+ c5("bulk-no-names", "admin", "POST", BULK, 500, form={"doctype": "M5 Form Doc", "action": "update"}),
+]
+
+# The builder's calls (decision 0007, C, and the jobs of both implementations).
+CALLS_5C += [
+ # two tenants in turn, each with a view and a `_seen` of its own after the response
+ *[c5(f"alt-{i}", "admin", "GET", LOAD + "getdoc?doctype=M5 Form Doc&name=q5c-f2", 200, site="XY"[i % 2]) for i in range(4)],
+ # a callback of commit_after_response that ends with a BaseException after it locked and changed a row:
+ # the connection is gone and the row is free for the next call, which has 10 s
+ c5("late-base", "admin", "GET", "/api/method/qa_m5.p3.late_callback?name=q5c-f1", 200, kind="late"),
+ c5("late-after", "admin", "POST", BULK, 200, body={"doctype": "M5 Form Doc", "docnames": ["q5c-f1"], "action": "update", "data": {"subject": "q5c after"}}, timeout=10),
+ # the job runs in the other implementation's worker (FORWARD_5C)
+ c5("bulk-cross", "clerk", "POST", BULK, 200, body={"doctype": "M5 Form Doc", "docnames": ["q5c-f1", "q5c-f2"] * 10, "action": "update", "data": {"subject": "q5c cross"}}),
+]
+
+# Stock answers 5xx (an Error Log snapshot, not built: batch-5a-deviations.txt 25). Run last, as KNOWN_5A.
+LAST_5C = {f"q5c-{s}" for s in ("getdoc-empty-name", "getdoc-no-args", "info-doc-string", "info-doc-dict", "info-doc-and-name",
+	"doctype-no-args", "count-items-junk", "count-items-empty", "count-no-name", "bulk-names-text", "bulk-no-names",
+	"getdoc-missing-doctype", "getdoc-v2")}
+KNOWN_5C = {s: "5a deviation 25: a 5xx response (Error Log snapshot) not built" for s in sorted(LAST_5C)}
+KNOWN_5C["q5c-getdoc-v2"] = "5a deviation 25: /api/v2 not built"
+KNOWN_5C["q5c-late-base"] = "stock leaves the connection open after a BaseException; RFrappe closes it (decision 0007, C)"
+# The jobs run by the other implementation's worker: step -> (queue, job name).
+FORWARD_5C = {
+	"q5c-bulk-cross": ("short", "frappe.desk.doctype.bulk_update.bulk_update._bulk_action"),
+	"q5c-cancel-discovery": ("long", "frappe.desk.form.linked_with.process_linked_docs_in_background"),
+}
+
+
+# ---- batch 1b: QA's independent route calls (internal/qa1b-cases.md section 2), copied verbatim ----
+from json import dumps as _dumps
+
+GOAL_ROUTE = "/api/method/frappe.utils.goal.get_monthly_goal_graph_data"
+SEARCH_ROUTE = "/api/method/frappe.utils.global_search.search"
+REBUILD_ROUTE = "/api/method/frappe.utils.nestedset.rebuild_tree_for_doctype"
+
+
+def goal_args(**over):
+	"""The dashboard's arguments; a value of None leaves the argument out."""
+	args = {"doctype": "M5 Goal", "docname": "q1b-g1", "title": "Sales", "goal_value_field": "target",
+		"goal_total_field": "total", "goal_history_field": "history", "goal_doctype": "M5 Goal Entry",
+		"goal_doctype_link": "goal", "goal_field": "amount", "date_field": "posting_date", "aggregation": "count"} | over
+	return {k: v for k, v in args.items() if v is not None}
+
+
+def goal_get(**over):
+	return GOAL_ROUTE + "?" + "&".join(f"{k}={v}" for k, v in goal_args(**over).items())
+
+
+CALLS_1B = [
+ # the desk's own form
+ {"step": "q1b-goal-desk", "site": "X", "user": "admin", "method": "GET", "path": goal_get(aggregation="sum", filters=_dumps({"docstatus": 0, "kind": ["!=", "B"]})), "expect": 200},   # sum of a quoted name: 0.0 per month (0.1)
+ {"step": "q1b-goal-desk-count", "site": "X", "user": "clerk", "method": "GET", "path": goal_get(filters=_dumps({"kind": "A"})), "expect": 200},   # the real numbers: count is right
+ {"step": "q1b-goal-query", "site": "X", "user": "clerk", "method": "QUERY", "path": GOAL_ROUTE, "form": goal_args(), "expect": 200},   # the desk's other reads use QUERY (auth.py:28)
+ {"step": "q1b-goal-form", "site": "X", "user": "clerk", "method": "POST", "path": GOAL_ROUTE, "form": goal_args(filters=_dumps({"kind": "B"})), "expect": 200},
+ {"step": "q1b-goal-json", "site": "X", "user": "clerk", "method": "POST", "path": GOAL_ROUTE, "body": goal_args(filters={"kind": ["in", ["A"]]}), "expect": 200},   # an object: used as it is
+ {"step": "q1b-goal-json-text-filters", "site": "X", "user": "clerk", "method": "POST", "path": GOAL_ROUTE, "body": goal_args(filters='{"kind": "B"}'), "expect": 200},
+ {"step": "q1b-goal-json-null-filters", "site": "X", "user": "clerk", "method": "POST", "path": GOAL_ROUTE, "body": goal_args() | {"filters": None}, "expect": 200},
+ {"step": "q1b-goal-junk-filters", "site": "X", "user": "clerk", "method": "GET", "path": goal_get(filters="{kind"), "expect": 200},   # ignored, no message
+ {"step": "q1b-goal-link-overrides", "site": "X", "user": "clerk", "method": "POST", "path": GOAL_ROUTE, "body": goal_args(filters={"goal": "q1b-g3"}), "expect": 200},   # goal.py:100-101 replaces the client's own link filter: g1's rows
+ {"step": "q1b-goal-extra-args", "site": "X", "user": "clerk", "method": "GET", "path": goal_get(nonsense="1", ignore_permissions="1"), "expect": 200},   # unknown names are dropped
+ # the stored history
+ {"step": "q1b-goal-history", "site": "X", "user": "clerk", "method": "GET", "path": goal_get(docname="q1b-g2"), "expect": 200},   # no goal: no yMarkers, one summary entry
+ {"step": "q1b-goal-history-bad-aggregation", "site": "X", "user": "clerk", "method": "GET", "path": goal_get(docname="q1b-g2", aggregation="nope"), "expect": 200},   # never looked at
+ {"step": "q1b-goal-junk-history", "site": "X", "user": "clerk", "method": "GET", "path": goal_get(docname="q1b-g3"), "expect": 200},   # falls back to the query
+ # refused
+ {"step": "q1b-goal-bad-aggregation", "site": "X", "user": "clerk", "method": "GET", "path": goal_get(aggregation="sleep"), "expect": 417},
+ {"step": "q1b-goal-bad-field", "site": "X", "user": "clerk", "method": "GET", "path": goal_get(goal_field="amount) from tabUser -- "), "expect": 417},
+ {"step": "q1b-goal-bad-date-field", "site": "X", "user": "clerk", "method": "GET", "path": goal_get(date_field="nope"), "expect": 417},
+ {"step": "q1b-goal-filter-field", "site": "X", "user": "clerk", "method": "GET", "path": goal_get(filters=_dumps({"nope": 1})), "expect": 403},   # an unknown filter field is a PermissionError naming it, not 417 or a database error
+ {"step": "q1b-goal-filter-field-admin", "site": "X", "user": "admin", "method": "GET", "path": goal_get(filters=_dumps({"nope": 1})), "expect": 403},
+ {"step": "q1b-goal-int-aggregation", "site": "X", "user": "clerk", "method": "POST", "path": GOAL_ROUTE, "body": goal_args(aggregation=5), "expect": 417},
+ {"step": "q1b-goal-int-docname", "site": "X", "user": "clerk", "method": "POST", "path": GOAL_ROUTE, "body": goal_args(docname=5), "expect": 417},
+ {"step": "q1b-goal-list-filters", "site": "X", "user": "clerk", "method": "POST", "path": GOAL_ROUTE, "body": goal_args(filters=[["kind", "=", "A"]]), "expect": 417},
+ {"step": "q1b-goal-missing-doc", "site": "X", "user": "clerk", "method": "GET", "path": goal_get(docname="q1b-none", aggregation="nope"), "expect": 404},
+ # access
+ {"step": "q1b-goal-doc-refused", "site": "X", "user": "clerk", "method": "GET", "path": goal_get(doctype="Role", docname="M5 Clerk"), "expect": 403},   # the document itself
+ # the builder's: the same refusal of a document whose controller RFrappe has
+ {"step": "b1b-goal-doc-refused", "site": "X", "user": "clerk", "method": "GET", "path": goal_get(doctype="System Settings", docname="System Settings"), "expect": 403},
+ {"step": "q1b-goal-entries-refused", "site": "X", "user": "clerk", "method": "GET", "path": goal_get(goal_doctype="Error Log", goal_doctype_link="name", goal_field="name", date_field="creation"), "expect": 403},   # SECURITY: may read the goal, not the rows counted
+ {"step": "q1b-goal-entries-refused-history", "site": "X", "user": "clerk", "method": "GET", "path": goal_get(docname="q1b-g2", goal_doctype="Error Log", goal_doctype_link="name", goal_field="name", date_field="creation"), "expect": 200},   # answered from the stored history
+ {"step": "q1b-goal-guest", "site": "X", "user": "guest", "method": "GET", "path": goal_get(), "expect": 403},
+ {"step": "q1b-goal-guest-no-args", "site": "X", "user": "guest", "method": "POST", "path": GOAL_ROUTE, "body": {}, "expect": 403},   # not the 500 of a missing argument
+ {"step": "q1b-goal-y-tenant", "site": "Y", "user": "admin", "method": "GET", "path": goal_get(), "expect": 200},   # Y's own rows
+ # the two other routes among the 46 names' modules
+ {"step": "q1b-search-desk", "site": "X", "user": "admin", "method": "QUERY", "path": SEARCH_ROUTE, "form": {"start": "0", "limit": "20", "text": "quokkaword", "doctype": ""}, "expect": 200},   # search_utils.js:518-521
+ {"step": "q1b-search-clerk", "site": "X", "user": "clerk", "method": "QUERY", "path": SEARCH_ROUTE, "form": {"start": "0", "limit": "20", "text": "quokkaword", "doctype": ""}, "expect": 200},   # SECURITY: fewer rows than the admin's answer
+ {"step": "q1b-search-clerk-doctype", "site": "X", "user": "clerk", "method": "QUERY", "path": SEARCH_ROUTE, "form": {"start": "0", "limit": "20", "text": "quokkaword", "doctype": "M5 Perm Doc"}, "expect": 200},   # SECURITY: the admin's answer has two rows of it
+ {"step": "q1b-search-bad-limit", "site": "X", "user": "clerk", "method": "GET", "path": SEARCH_ROUTE + "?text=quokkaword&limit=abc", "expect": 417},
+ {"step": "q1b-search-guest", "site": "X", "user": "guest", "method": "GET", "path": SEARCH_ROUTE + "?text=quokkaword", "expect": 403},
+ {"step": "q1b-rebuild-clerk", "site": "X", "user": "clerk", "method": "POST", "path": REBUILD_ROUTE, "form": {"doctype": "M5 Tree"}, "expect": 403},   # SECURITY: only_for before anything is read
+ {"step": "q1b-rebuild-guest", "site": "X", "user": "guest", "method": "POST", "path": REBUILD_ROUTE, "form": {"doctype": "M5 Tree"}, "expect": 403},
+ {"step": "q1b-rebuild-not-a-tree", "site": "X", "user": "admin", "method": "POST", "path": REBUILD_ROUTE, "form": {"doctype": "M5 Goal"}, "expect": 417},
+ {"step": "q1b-rebuild-desk", "site": "X", "user": "admin", "method": "POST", "path": REBUILD_ROUTE, "form": {"doctype": "M5 Tree"}, "expect": 200},   # treeview.js:484-488
+ # 5xx: run last (KNOWN_1B)
+ {"step": "q1b-goal-missing-args", "site": "X", "user": "clerk", "method": "POST", "path": GOAL_ROUTE, "body": {"doctype": "M5 Goal", "docname": "q1b-g1"}, "expect": 500},   # a TypeError naming the missing arguments
+ {"step": "q1b-goal-list-text-filters", "site": "X", "user": "clerk", "method": "GET", "path": goal_get(filters='[["kind","=","A"]]'), "expect": 500},   # valid JSON, not an object: TypeError at goal.py:101
+ {"step": "q1b-goal-missing-doctype", "site": "X", "user": "clerk", "method": "GET", "path": goal_get(doctype="M5 Nope"), "expect": 500},   # an ImportError, not 404
+ {"step": "q1b-search-no-text", "site": "X", "user": "admin", "method": "GET", "path": SEARCH_ROUTE, "expect": 500},
+]
+KNOWN_1B = {
+	"q1b-goal-doc-refused": "the controller of Role (frappe:frappe/core/doctype/role/role.py) is not built: RFrappe refuses to load the document",
+	"q1b-goal-missing-args": "5a deviation 25: the same TypeError is raised, but the answer to a 5xx (Error Log snapshot) is not built",
+	"q1b-goal-list-text-filters": "5a deviation 25: the same TypeError is raised, but the answer to a 5xx (Error Log snapshot) is not built",
+	"q1b-goal-missing-doctype": "5a deviation 25: the same ImportError is raised, but the answer to a 5xx (Error Log snapshot) is not built",
+	"q1b-search-no-text": "5a deviation 25: the same TypeError is raised, but the answer to a 5xx (Error Log snapshot) is not built",
+}
+
+KNOWN = KNOWN_5A | KNOWN_5B | KNOWN_5C | KNOWN_1B
 # The order p3-serve sends them in: every known call after every other one.
-ALL_CALLS = (CALLS + [c for c in CALLS_5A if c["step"] not in KNOWN_5A] + [c for c in CALLS_5B if c["step"] not in KNOWN_5B]
-	+ [c for c in CALLS_5A if c["step"] in KNOWN_5A] + [c for c in CALLS_5B if c["step"] in KNOWN_5B])
+_BATCHES = ((CALLS_5A, KNOWN_5A), (CALLS_5B, KNOWN_5B), (CALLS_5C, LAST_5C), (CALLS_1B, KNOWN_1B))
+ALL_CALLS = (CALLS + [c for calls, known in _BATCHES for c in calls if c["step"] not in known]
+	+ [c for calls, known in _BATCHES for c in calls if c["step"] in known])
 # The stock make_notification_logs job of this step is forwarded to RFrappe's worker, and RFrappe's
 # to stock's (p3-serve: forward5b, on the cross queue).
 FORWARD_5B = "q5b-add-desk"

@@ -8,6 +8,7 @@
 //! same result here, whatever its type.
 
 use crate::doc::Doc;
+use crate::qb::RunQuery;
 use crate::site::Ctx;
 use crate::utils::{frappe, kw, local};
 use pyo3::basic::CompareOp;
@@ -49,7 +50,7 @@ pub(crate) fn t(py: Python<'_>) -> Bound<'_, PyAny> {
 /// `query.run(as_dict=True)`.
 pub(crate) fn run_dict<'py>(query: &Bound<'py, PyAny>) -> R<'py> {
     let py = query.py();
-    query.call_method("run", (), Some(&kw(py, &[("as_dict", t(py))])?))
+    query.run_query_with(Some(&kw(py, &[("as_dict", t(py))])?))
 }
 
 /// `frappe.db`.

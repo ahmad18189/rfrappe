@@ -17,6 +17,16 @@ def sanitize_html(html, linkify=False, always_sanitize=False, disallowed_tags=No
 	return _u.sanitize_html(html, linkify, always_sanitize, disallowed_tags)
 
 
+def has_html_tags(html: str) -> bool:
+	"""frappe:frappe/utils/html_utils.py:138-140."""
+	return _u.has_html_tags(html)
+
+
 def get_icon_html(icon, small=False):
 	"""frappe:frappe/utils/html_utils.py:239-254."""
 	return _u.get_icon_html(icon, small)
+
+
+def unescape_html(value):
+	"""frappe:frappe/utils/html_utils.py:257-260."""
+	return _core.html_unescape_html(value)

@@ -12,8 +12,14 @@ process on the same site changes ToDo's sort_field/sort_order and calls
 306-308: clear_doctype_cache, then reset_metadata_version), and later restores them the same way.
 RFrappe's next request must order by the new meta, and by the old one again after the restore;
 within one request the meta may stay (stock's own invalidation is asynchronous,
-frappe:frappe/utils/redis_wrapper.py:501-502). Nothing here writes doctype_meta::* (0005). Stock's clear_cache(doctype="ToDo") also drops the
+frappe:frappe/utils/redis_wrapper.py:501-502). Stock's clear_cache(doctype="ToDo") also drops the
 site's other ToDo keys (table_columns::tabToDo among them), which the next reader refills.
+
+The held transaction (decision 0007, B1): stock saves a Property Setter, which clears the caches
+while the row is still uncommitted (frappe:frappe/custom/doctype/property_setter/
+property_setter.py:40-49, frappe:frappe/cache_manager.py:306-308), and waits; an RFrappe request
+loads the meta, the old one; stock commits, which only deletes the keys again (:141-144).
+RFrappe's next request must see the Property Setter.
 """
 
 import argparse
@@ -30,6 +36,42 @@ frappe.clear_cache(doctype="ToDo")
 frappe.db.commit()
 frappe.destroy()
 """
+
+
+# One Property Setter on ToDo's default order, held open between "ready" and the line on stdin.
+HELD = """
+import sys, frappe
+frappe.init(sys.argv[1]); frappe.connect()
+from frappe.custom.doctype.property_setter.property_setter import delete_property_setter, make_property_setter
+if sys.argv[2] == "make":
+	make_property_setter("ToDo", None, "sort_field", "idx", "Data", for_doctype=True)
+else:
+	start = frappe.utils.now()
+	delete_property_setter("ToDo", "sort_field")
+	# the trail of the deletion, so that the site keeps the rows it had
+	frappe.db.delete("Deleted Document", {"deleted_doctype": "Property Setter", "deleted_name": "ToDo-main-sort_field"})
+	frappe.db.delete("Comment", {"reference_doctype": "Property Setter", "comment_type": "Deleted", "creation": (">=", start)})
+	frappe.cache.delete_value("dynamic_link_map::Comment::reference_doctype")
+print("ready", flush=True); sys.stdin.readline()
+frappe.db.commit(); frappe.destroy(); print("committed", flush=True)
+"""
+
+
+class Held:
+	"""A stock process that has changed a Property Setter and keeps its transaction open."""
+
+	def __init__(self, python, site, action):
+		self.p = subprocess.Popen(
+			[python, "-c", HELD, site, action], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+		)
+		if self.p.stdout.readline().strip() != "ready":
+			sys.exit(f"meta-invalidation: the stock process failed to {action} the Property Setter")
+
+	def commit(self):
+		self.p.stdin.write("\n")
+		self.p.stdin.flush()
+		if self.p.stdout.readline().strip() != "committed" or self.p.wait(60):
+			sys.exit("meta-invalidation: the stock process failed to commit")
 
 
 def request(site):
@@ -70,8 +112,24 @@ def main():
 	request(a.site)
 	restored = query()
 	checks.append(("after the restore, the old meta again", restored == before))
+	held = Held(a.stock_python, a.site, "make")
+	try:
+		frappe.destroy()
+		request(a.site)
+		during = query()
+		checks.append(("while stock's transaction is open, the old meta", during == before))
+		frappe.destroy()
+		held.commit()
+		request(a.site)
+		committed = query()
+		checks.append(("after stock's commit, the Property Setter", committed.endswith("ORDER BY `idx` DESC")))
+	finally:
+		frappe.destroy()
+		Held(a.stock_python, a.site, "delete").commit()
+	request(a.site)
+	checks.append(("after it is deleted, the old meta again", query() == before))
 	frappe.destroy()
-	print(f"before:   {before}\nchanged:  {changed}\nrestored: {restored}")
+	print(f"before:   {before}\nchanged:  {changed}\nrestored: {restored}\nheld:     {during}\ncommitted: {committed}")
 	for label, ok in checks:
 		print(f"{'ok  ' if ok else 'FAIL'} {label}")
 	failed = sum(not ok for _, ok in checks)

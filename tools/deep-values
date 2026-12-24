@@ -1,0 +1,554 @@
+#!/usr/bin/env python3
+"""Values nested too deep, or that contain themselves: stock Frappe beside RFrappe.
+
+Usage (dev container, after tools/m5-fixture), with the stock interpreter:
+  /benches/m5/b/env/bin/python tools/deep-values [--only TEXT ...] [--workers sync,gthread] [--no-guest]
+
+HTTP cases: `gunicorn -w 2 --preload`, once with sync workers (a request runs on the main thread) and
+once with gthread workers (on another one). Each value is sent alone, as a JSON body, as text inside one
+and as a form. Compared: the status, the exception class, for the request bodies the parsed form and the
+message too, and that the two worker pids are the same after the request as before it.
+RFrappe leaves a 5xx to gunicorn (docs/catalog/batch-5c-deviations.txt 15), whose page names no class: it
+is read from the cause in that server's log.
+Guest cases: /api/resource without a sign-in, once with `read` and once with `select` for Guest on
+M5 Order. This is the only part that writes to the database: one Custom DocPerm row on each site, taken
+away again and looked for afterwards. What stock puts in Redis for a 5xx answer is taken away too.
+Process cases: what a request cannot send (a value that contains itself) and recursion through Python
+code. Each runs in a child process, on its main thread and on another, so that a crash fails the case and
+not the tool. Compared: the exception class, and that the process ends by itself.
+
+A lost worker or process is LOST and an answer other than stock's is DIFF; both make the exit code 1.
+The process cases that save roll back."""
+
+import argparse
+import contextlib
+import http.client
+import json
+import os
+import re
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlencode
+
+KEYS = "/benches/m5/.api-keys.json"
+CLERK = "m5-clerk@example.com"
+SIDES = {"stock": ("m5a.localhost", 8141), "rfrappe": ("m5b.localhost", 8142)}
+LEAF = '["name","=","x"]'
+MORE = ',"and",["name","=","y"]]'
+
+
+# ---- the values, as JSON text ------------------------------------------------------------------------
+
+
+def filters(n):
+	return "[" * n + LEAF + MORE * n
+
+
+def functions(n):
+	return "[" + '{"IFNULL":[' * n + '"name"' + ""","'x'"]}""" * n + "]"
+
+
+def operators(n):
+	return "[" + '{"ADD":[' * n + "1" + ',1]}' * n + "]"
+
+
+def children(n):
+	return '["name",' + '{"items":[' * n + '"name"' + "]}" * n + "]"
+
+
+def lists(n):
+	return "[" * n + "]" * n
+
+
+CALENDAR = {"doctype": "ToDo", "start": "2026-01-01", "end": "2026-12-31", "field_map": '{"start":"date","end":"date"}'}
+# method, the argument that carries the value, the others. get_list, reportview and /api/resource take
+# `filters` row by row (frappe.model.qb_query), so stock refuses a nested one there at any depth.
+CALLS = {
+	"search_link": ("frappe.desk.search.search_link", "filters", {"doctype": "ToDo", "txt": ""}),
+	"search_widget": ("frappe.desk.search.search_widget", "filters", {"doctype": "ToDo", "txt": ""}),
+	"calendar": ("frappe.desk.calendar.get_events", "filters", CALENDAR),
+	"event": ("frappe.desk.doctype.event.event.get_events", "filters", {"start": "2026-01-01", "end": "2026-12-31"}),
+	"get_list": ("frappe.client.get_list", "filters", {"doctype": "ToDo"}),
+	"get_list-or": ("frappe.client.get_list", "or_filters", {"doctype": "ToDo"}),
+	"reportview": ("frappe.desk.reportview.get", "filters", {"doctype": "ToDo", "fields": '["name"]'}),
+	"assign_to": ("frappe.desk.form.assign_to.add", "name", {"doctype": "ToDo", "assign_to": json.dumps([CLERK])}),
+	"assign_multiple": ("frappe.desk.form.assign_to.add_multiple", "name", {"doctype": "ToDo", "assign_to": json.dumps([CLERK])}),
+}
+FIELD_CALLS = {
+	"get_list": ("frappe.client.get_list", "fields", {"doctype": "ToDo"}),
+	"get_list-items": ("frappe.client.get_list", "fields", {"doctype": "M5 Order"}),
+	"reportview": ("frappe.desk.reportview.get", "fields", {"doctype": "ToDo"}),
+}
+BIG = 10**400
+BODIES = {
+	"empty": "", "object": '{"a": 1, "_": 2}', "empty-object": "{}", "list": "[1, 2]", "empty-list": "[]",
+	"number": "5", "text": '"x"', "null": "null", "true": "true", "broken": '{"a": ', "trailing": '{"a": 1} x',
+	"nan": '{"a": NaN}', "infinity": '{"a": Infinity}', "minus-infinity": '{"a": -Infinity}',
+	"big-integer": f'{{"a": {BIG}}}', "u64": '{"a": 18446744073709551615}', "over-u64": '{"a": 18446744073709551616}',
+	"big-float": '{"a": 1e999}', "surrogate": '{"a": "\\ud800"}', "surrogate-pair": '{"a": "\\ud83d\\ude00"}',
+	"twice": '{"a": 1, "a": 2}', "control": '{"a": "\t"}', "bom": "\ufeff{}", "bad-utf8": b'{"a": "\xff"}',
+	"deep-1000": lists(1000), "deep-1024": lists(1024), "deep-1025": lists(1025), "deep-100000": lists(100000),
+}
+
+
+DEPTHS = (3, 100, 480, 1010, 1300, 3000, 20000)
+JSON, FORM = "application/json", "application/x-www-form-urlencoded; charset=UTF-8"
+
+
+def resource_cases(who):
+	"""GET /api/resource with a JSON body, which `make_form_dict` reads as it does a POST's."""
+	for arg, kind, value in (("filters", "filters", filters), ("fields", "function", functions), ("fields", "operator", operators)):
+		for n in DEPTHS:
+			label, text = f"resource {who} {kind} {n}", value(n)
+			yield f"{label} json", "GET", "/api/resource/M5%20Order", f'{{"{arg}": {text}}}', JSON, False
+			yield f"{label} json-text", "GET", "/api/resource/M5%20Order", json.dumps({arg: text}), JSON, False
+
+
+def http_cases():
+	"""(label, verb, path, body, content type, whether the whole answer is compared)"""
+	for calls, make in ((CALLS, {"filters": filters}), (FIELD_CALLS, {"function": functions, "operator": operators, "children": children})):
+		for name, (method, arg, others) in calls.items():
+			for kind, value in make.items():
+				for n in DEPTHS:
+					text = value(n)
+					path = f"/api/method/{method}"
+					inline = json.dumps(others)[:-1] + f', "{arg}": {text}}}'
+					yield f"{name} {kind} {n} json", "POST", path, inline, JSON, False
+					yield f"{name} {kind} {n} json-text", "POST", path, json.dumps(others | {arg: text}), JSON, False
+					yield f"{name} {kind} {n} form", "POST", path, urlencode(others | {arg: text}), FORM, False
+	for name, body in BODIES.items():
+		yield f"body {name}", "POST", "/api/method/qa_m5.p3.probe", body, JSON, True
+	yield from resource_cases("clerk")
+
+
+# ---- the servers -------------------------------------------------------------------------------------
+
+
+def workers_of(master):
+	out = set()
+	for pid in os.listdir("/proc"):
+		if pid.isdigit():
+			try:
+				with open(f"/proc/{pid}/stat") as f:
+					if int(f.read().rsplit(")", 1)[1].split()[1]) == master:
+						out.add(int(pid))
+			except OSError:
+				pass
+	return out
+
+
+class Server:
+	def __init__(self, python, bench, port, worker, env, log):
+		self.port = port
+		cmd = [os.path.join(os.path.dirname(python), "gunicorn"), "-b", f"127.0.0.1:{port}", "-w", "2", "-t", "120",
+			   "frappe.app:application", "--preload", "-k", worker]
+		if worker == "gthread":
+			cmd += ["--threads", "4"]
+		self.log = open(log, "w")
+		self.proc = subprocess.Popen(cmd, cwd=os.path.join(bench, "sites"), env=env, stdout=self.log, stderr=subprocess.STDOUT)
+		self.settled()
+
+	def settled(self):
+		"""The two worker pids, once both are there and the port answers."""
+		for _ in range(300):
+			if self.proc.poll() is not None:
+				sys.exit(f"deep-values: gunicorn exited; see {self.log.name}")
+			pids = workers_of(self.proc.pid)
+			if len(pids) == 2:
+				try:
+					socket.create_connection(("127.0.0.1", self.port), 1).close()
+					return pids
+				except OSError:
+					pass
+			time.sleep(0.05)
+		sys.exit(f"deep-values: gunicorn did not start; see {self.log.name}")
+
+	def stop(self):
+		self.proc.send_signal(signal.SIGTERM)
+		self.proc.wait(60)
+		self.log.close()
+
+
+def ask(port, host, auth, verb, path, body, content_type, whole):
+	conn = http.client.HTTPConnection("127.0.0.1", port, timeout=120)
+	headers = {"Host": host, "Accept": "application/json", "Connection": "close", "Content-Type": content_type}
+	if auth:
+		headers["Authorization"] = f"token {auth}"
+	try:
+		conn.request(verb, path, body=body.encode() if isinstance(body, str) else body, headers=headers)
+		r = conn.getresponse()
+		raw = r.read()
+	except (OSError, http.client.HTTPException) as e:
+		return {"no answer": type(e).__name__}
+	finally:
+		conn.close()
+	try:
+		answer = json.loads(raw)
+	except ValueError:
+		answer = {}
+	out = {"status": r.status, "class": answer.get("exc_type")}
+	if whole:
+		message = answer.get("message")
+		out["form"] = json.dumps(message.get("form_dict") if isinstance(message, dict) else message)
+		out["messages"] = [json.loads(m).get("message") for m in json.loads(answer.get("_server_messages") or "[]")]
+	return out
+
+
+def class_in_log(path, start):
+	"""The class of the request's own exception, from what the server logged after `start`: the cause of
+	RFrappe's refusal, or, where stock could not write its own answer either, the last one."""
+	with open(path, "rb") as f:
+		f.seek(start)
+		text = f.read().partition(b"\nThe above exception was the direct cause")[0]
+	names = re.findall(rb"^([A-Za-z_][\w.]*(?:Error|Exception))(?::|$)", text, re.M)
+	return names[-1].decode().rsplit(".", 1)[-1] if names else None
+
+
+def run_http(side, python, bench, worker, env, auth, cases, out):
+	site, port = SIDES[side]
+	server = Server(python, bench, port, worker, env, os.path.join(out, f"gunicorn-{side}-{worker}.log"))
+	results = {}
+	try:
+		for _ in range(6):
+			ask(port, site, auth, "POST", "/api/method/qa_m5.p3.probe", "{}", JSON, False)
+		for label, *call in cases:
+			before, start = server.settled(), os.path.getsize(server.log.name)
+			answer = ask(port, site, auth, *call)
+			time.sleep(0.02)
+			if answer.get("status") == 500 and not answer["class"]:
+				answer["class"] = class_in_log(server.log.name, start)
+			results[label] = (answer, "no answer" not in answer and workers_of(server.proc.pid) == before)
+	finally:
+		server.stop()
+	return results
+
+
+def grant(site, bench, right):
+	"""Guest's `right` on M5 Order, or none: the number of such rows that are left."""
+	import frappe
+
+	frappe.init(site, sites_path=os.path.join(bench, "sites"))
+	frappe.connect()
+	frappe.db.sql("delete from `tabCustom DocPerm` where name='deep-values'")
+	if right != "none":
+		frappe.db.sql(
+			"""insert into `tabCustom DocPerm` (name, creation, modified, owner, modified_by, parent, role, permlevel,
+			`read`, `select`) values ('deep-values', now(), now(), 'Administrator', 'Administrator', 'M5 Order', 'Guest', 0, %s, %s)""",
+			(int(right == "read"), int(right == "select")),
+		)
+	frappe.db.commit()
+	frappe.clear_cache(doctype="M5 Order")
+	left = frappe.db.sql("select count(*) from `tabCustom DocPerm` where name='deep-values' or (parent='M5 Order' and role='Guest')")
+	print("LEFT", left[0][0])
+	frappe.destroy()
+
+
+def grant_both(a, env, right):
+	"""With stock's interpreter on both sites: the row and the cache are the ones both sides share."""
+	for site, _ in SIDES.values():
+		cmd = [a.stock_python, os.path.abspath(__file__), "--grant", right, "--site", site, "--bench", a.bench]
+		out = subprocess.run(cmd, env=env, capture_output=True, text=True, check=True).stdout
+		if f"LEFT {int(right != 'none')}" not in out:
+			sys.exit(f"deep-values: Guest's permission on M5 Order of {site} is not as expected: {out.strip()}")
+
+
+def put_aside(bench, length=None):
+	"""The Error Logs stock keeps in Redis for its scheduler after a 5xx answer (frappe:frappe/utils/error.py:212):
+	how many there are, or cut back to `length`."""
+	import redis
+
+	def conf(*path):
+		with open(os.path.join(bench, "sites", *path)) as f:
+			return json.load(f)
+
+	cache = redis.from_url(conf("common_site_config.json")["redis_cache"])
+	key = conf(SIDES["stock"][0], "site_config.json")["db_name"] + "|insert_queue_for_Error Log"
+	if length == 0:
+		cache.delete(key)
+	elif length:
+		cache.ltrim(key, 0, length - 1)
+	return cache.llen(key)
+
+
+# ---- the process cases -------------------------------------------------------------------------------
+
+
+def nest(n, make=lambda x: [x], leaf="x"):
+	value = leaf
+	for _ in range(n):
+		value = make(value)
+	return value
+
+
+def loop_list(*before):
+	value = list(before)
+	value.append(value)
+	return value
+
+
+def loop_dict(key, *before):
+	value = {}
+	value[key] = [*before, value]
+	return value
+
+
+DEEP = 100000
+
+
+def process_cases():
+	import frappe
+	from frappe.model.base_document import get_controller
+
+	name = ["name", "=", "Administrator"]
+	get_all = frappe.get_all
+
+	def save_in_on_update():
+		doc = frappe.get_doc("M5 Order", frappe.get_all("M5 Order", limit=1, pluck="name")[0])
+		doc.__dict__["on_update"] = lambda *a, **k: doc.save()
+		doc.flags.ignore_version = True
+		try:
+			return doc.save()
+		finally:
+			frappe.db.rollback()
+
+	def permission_in_handler():
+		import qa_m5
+
+		order = frappe.get_all("M5 Order", limit=1, pluck="name")[0]
+		user = CLERK
+		qa_m5.deep_handler = lambda doc, ptype=None, user=None, debug=False: frappe.has_permission("M5 Order", "read", doc=doc, user=user)
+		hooks = frappe.get_hooks
+		frappe.get_hooks = lambda hook=None, *a, **k: (
+			{"M5 Order": ["qa_m5.deep_handler"]} if hook == "has_permission" else hooks(hook, *a, **k)
+		)
+		frappe.set_user(user)
+		return frappe.has_permission("M5 Order", "read", doc=frappe.get_doc("M5 Order", order))
+
+	def query_in_handler():
+		import qa_m5
+
+		qa_m5.deep_condition = lambda user=None, doctype=None: str(frappe.get_list("M5 Order")) and ""
+		hooks = frappe.get_hooks
+		frappe.get_hooks = lambda hook=None, *a, **k: (
+			{"M5 Order": ["qa_m5.deep_condition"]} if hook == "permission_query_conditions" else hooks(hook, *a, **k)
+		)
+		frappe.set_user(CLERK)
+		return frappe.get_list("M5 Order")
+
+	def load_in_init():
+		order = frappe.get_all("M5 Order", limit=1, pluck="name")[0]
+		get_controller("M5 Order").__init__ = lambda self, *a, **k: frappe.get_doc("M5 Order", order) and None
+		return frappe.get_doc("M5 Order", order)
+
+	def cache_in_generator():
+		def again():
+			return frappe.cache.get_value("deep_values_generator", again)
+
+		return again()
+
+	def get_list_in_leaf():
+		"""The deepest Python frame asks the database. How far that one gets is not compared."""
+
+		def down(n):
+			try:
+				return list(map(down, [n + 1]))
+			except RecursionError:
+				with contextlib.suppress(Exception):
+					get_all("User", filters=[[name, "or", ["name", "=", "Guest"]]])
+				raise
+
+		return down(0)
+
+	def values_view():
+		value = "x"
+		for _ in range(DEEP):
+			value = {"a": value}.values()
+		return get_all("User", filters={"name": ["in", value]})
+
+	def values_view_itself():
+		value = {}
+		value["a"] = value.values()
+		return get_all("User", filters={"name": ["in", value["a"]]})
+
+	order = {"doctype": "M5 Order"}
+	return {
+		"filters itself": lambda: get_all("User", filters=loop_list()),
+		"filters or itself": lambda: get_all("User", filters=loop_list(name, "or")),
+		"filters and itself": lambda: get_all("User", filters=loop_list(["name", "=", "x"], "and")),
+		"filters deep": lambda: get_all("User", filters=nest(DEEP, leaf=name)),
+		"filters or deep": lambda: get_all("User", filters=nest(DEEP, lambda x: [x, "or", name], [name, "or", name])),
+		"filters as a name": lambda: frappe.db.get_value("User", nest(DEEP), "name"),
+		"filters exists": lambda: frappe.db.exists("User", nest(DEEP, lambda x: [x, "or", name], name)),
+		"filters exists dict itself": lambda: frappe.db.exists((d := {"doctype": "User"}).update(name=d) or d),
+		"filters value itself": lambda: get_all("User", filters={"name": ["in", loop_list()]}),
+		"filters value deep": lambda: get_all("User", filters={"name": ["in", nest(DEEP)]}),
+		"filters assign itself": lambda: get_all("M5 Order", filters={"_assign": ["in", loop_list()]}),
+		"filters assign deep": lambda: get_all("M5 Order", filters={"_assign": ["in", nest(DEEP)]}),
+		"filters values() deep": values_view,
+		"filters values() itself": values_view_itself,
+		"fields function itself": lambda: get_all("User", fields=[loop_dict("IFNULL")]),
+		"fields function deep": lambda: get_all("User", fields=[nest(DEEP, lambda x: {"IFNULL": [x, "x"]}, "name")]),
+		"fields operator itself": lambda: get_all("User", fields=[loop_dict("ADD", 1)]),
+		"fields operator deep": lambda: get_all("User", fields=[nest(DEEP, lambda x: {"ADD": [x, 1]}, {"ADD": [1, 1]})]),
+		"fields child itself": lambda: get_all("M5 Order", fields=["name", loop_dict("items", "name")]),
+		"fields child deep": lambda: get_all("M5 Order", fields=["name", nest(DEEP, lambda x: {"items": [x]}, "name")]),
+		"order_by deep": lambda: get_all("User", order_by=nest(DEEP)),
+		"cache itself": lambda: frappe.cache.set_value("deep_values", loop_list(), expires_in_sec=5),
+		"cache deep": lambda: frappe.cache.set_value("deep_values", nest(DEEP), expires_in_sec=5),
+		"cache dict deep": lambda: frappe.cache.set_value("deep_values", nest(DEEP, lambda x: {"a": x}), expires_in_sec=5),
+		"cache hash deep": lambda: frappe.cache.hset("deep_values_hash", "a", nest(DEEP)),
+		"as_json itself": lambda: frappe.as_json(loop_list()),
+		"as_json deep": lambda: frappe.as_json(nest(DEEP)),
+		"parse_json deep": lambda: frappe.parse_json("[" * DEEP + "]" * DEEP),
+		"_dict deep": lambda: frappe._dict(nest(DEEP, lambda x: {"a": x})).a is not None,
+		"document deep": lambda: frappe.get_doc(order | {"title": nest(DEEP)}).as_dict().doctype,
+		"document rows deep": lambda: frappe.get_doc(
+			order | {"items": [nest(3000, lambda x: {"doctype": "M5 Order Item", "items": [x]}, {"doctype": "M5 Order Item"})]}
+		).as_dict().doctype,
+		"document rows itself": lambda: frappe.get_doc(loop_dict("items") | order).as_dict().doctype,
+		"document saved in on_update": save_in_on_update,
+		"document loaded in __init__": load_in_init,
+		"permission asked in its handler": permission_in_handler,
+		"list asked in its condition": query_in_handler,
+		"cache asked in its generator": cache_in_generator,
+		"list asked at the last Python frame": get_list_in_leaf,
+		"msgprint itself": lambda: frappe.msgprint(loop_list(), as_list=True),
+		"msgprint deep": lambda: frappe.msgprint(nest(DEEP), as_list=True),
+		"translate deep": lambda: frappe._(nest(DEEP)),
+		"sanitize deep": lambda: len(frappe.utils.sanitize_html("<b>" * DEEP + "x")),
+		"comma_and itself": lambda: frappe.utils.comma_and(loop_list()),
+		"comma_and deep": lambda: frappe.utils.comma_and(nest(DEEP)),
+		"cstr deep": lambda: len(frappe.utils.cstr(nest(DEEP))),
+		"sql itself": lambda: frappe.db.sql("select %s", (loop_list(),)),
+		"sql deep": lambda: frappe.db.sql("select %s", (nest(DEEP),)),
+		"log_error deep": lambda: frappe.log_error("deep", nest(DEEP)),
+		"format deep": lambda: frappe.format(nest(DEEP), {"fieldtype": "Data"}),
+	}
+
+
+def child(site, case, bench, thread):
+	import frappe
+
+	def run():
+		frappe.init(site, sites_path=os.path.join(bench, "sites"))
+		frappe.connect()
+		frappe.set_user("Administrator")
+		try:
+			process_cases()[case]()
+			said = "OK"
+		except BaseException as e:
+			said = f"{type(e).__module__}.{type(e).__name__}"
+		frappe.db.rollback()
+		print("SAID", said, flush=True)
+
+	if thread:
+		t = threading.Thread(target=run)
+		t.start()
+		t.join()
+	else:
+		run()
+	# The value is freed by the kernel: taking a deep one apart is Python's business.
+	os._exit(0)
+
+
+def run_child(side, python, bench, env, case, thread):
+	cmd = [python, os.path.abspath(__file__), "--child", case, "--site", SIDES[side][0], "--bench", bench]
+	r = subprocess.run(cmd + (["--thread"] if thread else []), env=env, capture_output=True, text=True, timeout=300)
+	said = [line[5:] for line in r.stdout.splitlines() if line.startswith("SAID ")]
+	return {"class": said[-1] if said else None, "exit": r.returncode}, r.returncode == 0 and bool(said)
+
+
+# ---- main --------------------------------------------------------------------------------------------
+
+
+def report(label, stock, ours, counts):
+	(s, s_alive), (o, o_alive) = stock, ours
+	verdict = "LOST" if not o_alive else "same" if s == o and s_alive else "DIFF"
+	counts[verdict] = counts.get(verdict, 0) + 1
+	if verdict != "same":
+		print(f"{verdict}  {label}: stock {s}{'' if s_alive else ' (lost)'} | rfrappe {o}", flush=True)
+	return {"label": label, "verdict": verdict, "stock": s, "stock_alive": s_alive, "rfrappe": o}
+
+
+def compare(a):
+	os.makedirs(a.out, exist_ok=True)
+	base = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "VIRTUAL_ENV", "DEV_SERVER", "RFRAPPE_TRACE")}
+	envs = {"stock": base, "rfrappe": base | {"PYTHONPATH": os.path.join(a.bench, "apps", "qa_m5")}}
+	pythons = {"stock": a.stock_python, "rfrappe": a.rfrappe_python}
+	chosen = lambda label: not a.only or any(t in label for t in a.only)  # noqa: E731
+	with open(KEYS) as f:
+		keys = json.load(f)
+	auths = {s: keys[site][CLERK] for s, (site, _) in SIDES.items()}
+	counts, record = {}, []
+
+	def both(worker, cases, auths):
+		with ThreadPoolExecutor(2) as pool:
+			sides = [pool.submit(run_http, s, pythons[s], a.bench, worker, envs[s], auths.get(s), cases, a.out) for s in SIDES]
+			stock, ours = (s.result() for s in sides)
+		for c in cases:
+			record.append(report(f"{worker} {c[0]}", stock[c[0]], ours[c[0]], counts))
+
+	for worker in filter(None, a.workers.split(",")):
+		cases = [c for c in http_cases() if chosen(f"{worker} {c[0]}")]
+		if cases:
+			both(worker, cases, auths)
+		for right in () if a.no_guest else ("read", "select"):
+			cases = [c for c in resource_cases(f"guest-{right}") if chosen(f"{worker} {c[0]}")]
+			if not cases:
+				continue
+			try:
+				grant_both(a, base, right)
+				both(worker, cases, {})
+			finally:
+				grant_both(a, base, "none")
+	# The names only, from the source: this process does not import frappe.
+	names = [line.split('"')[1] for line in open(__file__) if line.startswith('\t\t"') and '": ' in line]
+	jobs = [(f"{'thread' if t else 'main'} {n}", n, t) for n in names for t in (False, True)]
+	jobs = [j for j in jobs if chosen(j[0])]
+	with ThreadPoolExecutor(8) as pool:
+		done = {s: [pool.submit(run_child, s, pythons[s], a.bench, envs[s], n, t) for _, n, t in jobs] for s in SIDES}
+		for i, (label, _, _) in enumerate(jobs):
+			record.append(report(label, done["stock"][i].result(), done["rfrappe"][i].result(), counts))
+	with open(os.path.join(a.out, "deep-values.json"), "w") as f:
+		json.dump(record, f, indent=1)
+	total = sum(counts.values())
+	print(f"deep-values: {total} cases, {counts.get('same', 0)} the same, {counts.get('DIFF', 0)} differ, {counts.get('LOST', 0)} lost")
+	return total and counts.get("same", 0) == total
+
+
+def main():
+	p = argparse.ArgumentParser()
+	p.add_argument("--bench", default="/benches/m5/b")
+	p.add_argument("--stock-python", default="/benches/m5/b/env/bin/python")
+	p.add_argument("--rfrappe-python", default="/target/rfrappe/venv/bin/python")
+	p.add_argument("--out", default="/tmp/deep-values-out")
+	p.add_argument("--only", action="append", default=[], metavar="TEXT", help="only the cases whose label contains TEXT")
+	p.add_argument("--workers", default="sync,gthread")
+	p.add_argument("--no-guest", action="store_true", help="leave out the part that writes a permission")
+	p.add_argument("--child", help=argparse.SUPPRESS)
+	p.add_argument("--grant", help=argparse.SUPPRESS)
+	p.add_argument("--site", help=argparse.SUPPRESS)
+	p.add_argument("--thread", action="store_true", help=argparse.SUPPRESS)
+	a = p.parse_args()
+	if a.child:
+		return child(a.site, a.child, a.bench, a.thread)
+	if a.grant:
+		return grant(a.site, a.bench, a.grant)
+	before = put_aside(a.bench)
+	try:
+		passed = compare(a)
+	finally:
+		left = put_aside(a.bench, before)
+	if left != before:
+		sys.exit(f"deep-values: {left} Error Logs are put aside in Redis, {before} before the run")
+	sys.exit(0 if passed else 1)
+
+
+if __name__ == "__main__":
+	main()

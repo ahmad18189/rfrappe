@@ -11,6 +11,7 @@
 //! `active_modules`, `notification_count:{group}` (hash, field the user).
 
 use crate::desk::{get, int, none, not_built};
+use crate::qb::RunQuery;
 use crate::utils::{frappe, kw, s, R};
 use frappe_core::desk::LISTS;
 use pyo3::prelude::*;
@@ -99,7 +100,7 @@ pub(crate) fn share_get_shared_doctypes<'py>(
         .call_method1("where", (cond,))?
         .call_method1("select", (table.getattr("share_doctype")?,))?
         .call_method0("distinct")?;
-    query.call_method("run", (), Some(&kw(py, &[("pluck", b(py, true))])?))
+    query.run_query_with(Some(&kw(py, &[("pluck", b(py, true))])?))
 }
 
 /// `is_setup_complete()` (frappe:frappe/__init__.py:1560-1575) without its `request_cache`,

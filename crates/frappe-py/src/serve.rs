@@ -23,7 +23,7 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 /// `frappe.utils.CallbackManager` (frappe:frappe/utils/__init__.py:1246-1300): run in order of
 /// addition, each popped before it runs, so no lock is held while Python runs (ARC-04).
-#[pyclass(frozen, module = "frappe._core")]
+#[pyclass(subclass, frozen, module = "frappe._core")]
 pub(crate) struct CallbackManager {
     functions: Mutex<VecDeque<Py<PyAny>>>,
 }
@@ -68,6 +68,11 @@ impl CallbackManager {
         f.split_off(at).into_iter().collect()
     }
 
+    /// Drop the functions queued after the first `count` (frappe:frappe/utils/__init__.py:1298-1300).
+    fn truncate(&self, count: usize) {
+        drop(self.cut(count));
+    }
+
     /// Pop the next function, for callers that contain each one's failure.
     pub(crate) fn pop(&self) -> Option<Py<PyAny>> {
         lock(&self.functions).pop_front()
@@ -83,6 +88,7 @@ impl CallbackManager {
 }
 
 fn frappe(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
+    crate::recursion::room()?;
     py.import("frappe")
 }
 
@@ -247,13 +253,8 @@ fn built_in_hook(py: Python<'_>, name: &str, kwargs: &Bound<'_, PyDict>) -> PyRe
                 }
             }
         }
-        // frappe:frappe/utils/file_lock.py:71-74.
         "frappe.utils.file_lock.release_document_locks" => {
-            if let Some(locked) = local.getattr_opt("locked_documents")? {
-                if locked.is_truthy()? {
-                    return Err(not_built("document locks"));
-                }
-            }
+            crate::bulk_update::file_lock_release_document_locks(py)?;
         }
         _ => unreachable!("not a built-in hook: {name}"),
     }
@@ -490,7 +491,7 @@ impl Session {
         kw.set_item("indent", py.None())?;
         kw.set_item("separators", PyTuple::new(py, [",", ":"])?)?;
         let json = frappe.getattr("as_json")?.call((&data,), Some(&kw))?;
-        ctx.sql(
+        ctx.builder_sql(
             "update `tabSessions` set `sessiondata`=%s, `lastupdate`=%s where `sid`=%s",
             vec![json, now.clone(), ctx.s(&self.sid_hash())],
         )?;
@@ -515,7 +516,7 @@ impl Session {
                 query = query.call_method1("set", (user_dt.get_item("last_ip")?, &ip))?;
             }
             query = query.call_method1("set", (user_dt.get_item("last_active")?, &now))?;
-            query.call_method0("run")?;
+            crate::qb::RunQuery::run_query(&query)?;
             Ok(())
         };
         match update() {
@@ -743,9 +744,13 @@ fn make_form_dict(py: Python<'_>, request: &Bound<'_, PyAny>) -> PyResult<()> {
     let kw = [("as_text", true)].into_py_dict(py)?;
     let body: String = request.call_method("get_data", (), Some(&kw))?.extract()?;
     let args = if !body.is_empty() && request.getattr("is_json")?.is_truthy()? {
-        match py.import("json")?.call_method1("loads", (body,)) {
+        let orjson = py.import("orjson")?;
+        match orjson.call_method1("loads", (body,)) {
             Ok(v) => v,
-            Err(_) => return Err(throw(py, "Invalid request body", "DataError")),
+            Err(e) if e.is_instance(py, &orjson.getattr("JSONDecodeError")?) => {
+                return Err(throw(py, "Invalid request body", "DataError"))
+            }
+            Err(e) => return Err(e),
         }
     } else {
         let d = PyDict::new(py);
@@ -1046,7 +1051,10 @@ fn validate_api_key_secret(py: Python<'_>, key: &str, secret: &str) -> PyResult<
             Some(r) => r?.get_item(0)?.extract()?,
             None => None,
         },
-        Err(_) => return Err(raise_exc(py, "AuthenticationError")),
+        Err(e) if crate::may_swallow(py, &e) => {
+            return Err(raise_exc(py, "AuthenticationError"));
+        }
+        Err(e) => return Err(e),
     };
     let Some(docname) = docname else {
         return Err(raise_exc(py, "AuthenticationError"));
@@ -1295,7 +1303,7 @@ fn request_form_data<'py>(
 /// Frappe's whitelisted methods RFrappe has (python/frappe/client.py; BOT-03 batch 5a: the desk
 /// query helpers and notification counts, python/frappe/desk; batch 5b: assignments, comments,
 /// likes and tagged documents).
-const BUILT_METHODS: [&str; 20] = [
+const BUILT_METHODS: &[&str] = &[
     "frappe.client.submit",
     "frappe.client.cancel",
     "frappe.client.get_list",
@@ -1316,6 +1324,34 @@ const BUILT_METHODS: [&str; 20] = [
     "frappe.desk.like.toggle_like",
     "frappe.desk.doctype.tag.tag.get_tagged_docs",
     "frappe.desk.doctype.tag.tag.add_tag",
+    "frappe.desk.form.load.getdoc",
+    "frappe.desk.form.load.getdoctype",
+    "frappe.desk.form.load.get_docinfo",
+    "frappe.desk.form.load.get_filtered_attachments",
+    "frappe.desk.form.load.get_communications",
+    "frappe.desk.form.load.get_user_info_for_viewers",
+    "frappe.desk.form.linked_with.get_submitted_linked_docs",
+    "frappe.desk.form.linked_with.cancel_all_linked_docs",
+    "frappe.desk.form.linked_with.get_linked_docs_to_delete",
+    "frappe.desk.form.linked_with.delete_all_linked_docs",
+    "frappe.desk.form.linked_with.get",
+    "frappe.desk.form.linked_with.get_linked_doctypes",
+    "frappe.desk.notifications.get_open_count",
+    "frappe.desk.doctype.bulk_update.bulk_update.submit_cancel_or_update_docs",
+    "frappe.core.doctype.submission_queue.submission_queue.get_latest_submissions",
+    "frappe.model.document.unlock_document",
+    "frappe.utils.goal.get_monthly_goal_graph_data",
+    "frappe.utils.global_search.search",
+    "frappe.utils.nestedset.rebuild_tree_for_doctype",
+];
+
+/// Built functions of modules with routes that stock does not whitelist: a call to one is refused
+/// as in stock, with a 403, not as a method RFrappe lacks.
+const NOT_WHITELISTED: &[&str] = &[
+    "frappe.desk.form.load.get_attachments",
+    "frappe.desk.form.load.get_meta_bundle",
+    "frappe.desk.form.linked_with.get_linked_fields",
+    "frappe.desk.form.linked_with.get_child_tables_of_doctypes",
 ];
 
 /// `execute_cmd` (frappe:frappe/handler.py:69-89) with `is_whitelisted` and
@@ -1332,7 +1368,10 @@ fn execute_cmd<'py>(py: Python<'py>, cmd: &str) -> PyResult<Bound<'py, PyAny>> {
         .unwrap_or_else(|| cmd.to_string());
     // Frappe's own whitelisted methods are rebuilt one by one; the others (and the legacy
     // names frappe:frappe/hooks.py:478-492 overrides) fail visibly rather than as a 417.
-    if cmd.starts_with("frappe.") && !BUILT_METHODS.contains(&cmd.as_str()) {
+    if cmd.starts_with("frappe.")
+        && !BUILT_METHODS.contains(&cmd.as_str())
+        && !NOT_WHITELISTED.contains(&cmd.as_str())
+    {
         return Err(not_built(&format!("the Frappe method {cmd}")));
     }
     if conf(py, "server_script_enabled")?.is_truthy()? {
@@ -1849,6 +1888,11 @@ fn after_response(py: Python<'_>) -> PyResult<()> {
     let manager = manager.cast_into::<CallbackManager>()?;
     while let Some(func) = manager.get().pop() {
         if let Err(e) = func.call0(py) {
+            // Stock catches Exception only (app.py:82-89): anything else ends the drain, so that
+            // no later callback commits what this one left half done.
+            if !e.is_instance_of::<pyo3::exceptions::PyException>(py) {
+                return Err(e);
+            }
             let repr = func.bind(py).repr()?.to_string();
             log_error_to_logger(
                 py,
@@ -1861,31 +1905,6 @@ fn after_response(py: Python<'_>) -> PyResult<()> {
     Ok(())
 }
 
-/// `fieldlevel` read restrictions (frappe:frappe/model/document.py:1214-1268): Administrator
-/// and DocTypes whose fields (and child tables') are all permlevel 0 without masks keep every
-/// value; anything else is not built.
-#[pyfunction]
-fn fieldlevel_read_unrestricted(py: Python<'_>, doctype: &str) -> PyResult<bool> {
-    let ctx = Ctx::new(py)?;
-    if ctx.user()? == "Administrator" {
-        return Ok(true);
-    }
-    let meta = ctx.meta(doctype)?;
-    let mut metas = vec![meta.clone()];
-    for t in meta.meta.table_fields(true) {
-        if let Some(child) = &t.options {
-            metas.push(ctx.meta(child)?);
-        }
-    }
-    if metas
-        .iter()
-        .any(|m| m.meta.fields.iter().any(|f| f.permlevel != 0 || f.mask))
-    {
-        return Err(not_built("field-level read permissions and masked fields"));
-    }
-    Ok(true)
-}
-
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<CallbackManager>()?;
     module.add_class::<CookieManager>()?;
@@ -1896,7 +1915,6 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(init_request, module)?)?;
     module.add_function(wrap_pyfunction!(get_system_settings, module)?)?;
     module.add_function(wrap_pyfunction!(after_response, module)?)?;
-    module.add_function(wrap_pyfunction!(fieldlevel_read_unrestricted, module)?)?;
     module.add_function(wrap_pyfunction!(is_whitelisted, module)?)?;
     module.add_function(wrap_pyfunction!(override_whitelisted_method, module)?)?;
     Ok(())

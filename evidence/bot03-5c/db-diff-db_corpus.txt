@@ -1,0 +1,18 @@
+BOT-03 batches 5c and 1b, merged, with the fix for nested and oversized input: this file covers both batches.
+Tree fdf165ef20cb051ff1878f8ce84ef0e1ad4e02f4, 2026-12-24, final run, 14:13 to 14:20 UTC; x86-64 under WSL2, debug build.
+Ran on Bench 7. The run was split: Bench 1 desk5c; Bench 3 cargo, deep-values, maturin, p3-serve, proto-test; Bench 7 cache-0005, cross1b, cross1b-control, db, docs, utils1b; Bench 8 desk5a, desk5b, docs4b, form-cross, m5-lifecycle, meta-invalidation, query-diff, utils-diff, walk.
+A release build was tested by the security review only: docs/catalog/deep-values.txt says what ran on it.
+
+== cold pass
+stock:   /benches/upd/b/apps/frappe/frappe
+rfrappe: /benches/merge/snap/f2/src/python/frappe
+
+total: 182 cases, 182 same, 0 differ (walk 0, value 0, statements 0, harness error 0), 0 NotImplementedError; statements in the cases that are the same: 170; in all cases: stock 170, rfrappe 170
+== warm pass
+stock:   /benches/upd/b/apps/frappe/frappe
+rfrappe: /benches/merge/snap/f2/src/python/frappe
+
+total: 182 cases, 182 same, 0 differ (walk 0, value 0, statements 0, harness error 0), 0 NotImplementedError; statements in the cases that are the same: 164; in all cases: stock 164, rfrappe 164
+
+total over cold+warm: 364 cases, 364 same, 0 differ, 0 NotImplementedError
+db_corpus: exit 0

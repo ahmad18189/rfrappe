@@ -1,0 +1,33 @@
+BOT-03 batches 5c and 1b, merged, with the fix for nested and oversized input: this file covers both batches.
+Tree fdf165ef20cb051ff1878f8ce84ef0e1ad4e02f4, 2026-12-24, final run, 14:13 to 14:20 UTC; x86-64 under WSL2, debug build.
+Ran on Bench 7. The run was split: Bench 1 desk5c; Bench 3 cargo, deep-values, maturin, p3-serve, proto-test; Bench 7 cache-0005, cross1b, cross1b-control, db, docs, utils1b; Bench 8 desk5a, desk5b, docs4b, form-cross, m5-lifecycle, meta-invalidation, query-diff, utils-diff, walk.
+A release build was tested by the security review only: docs/catalog/deep-values.txt says what ran on it.
+
+  ok    job_read
+  ok    job_run
+  ok    job_failed
+  ok    job_dedupe
+  ok    password_hash
+  ok    password_encrypted
+  ok    login_counter
+  ok    rc_shared
+  ok    rc_seed
+  ok    rc_types
+  ok    rc_real
+  ok    tree_move
+  ok    tree_rebuild
+  ok    tree_warm
+  ok    tree_lock
+  ok    tree_concurrent
+  ok    tree_permissions
+  ok    app_shapes
+  --    refused_write: about RFrappe only
+  --    refused_read: about RFrappe only
+  ok    clear_user
+  ok    job_run_app
+  ok    lock_errors
+  ok    job_retried
+  ok    tree_moves
+
+control: 0 failed
+cross1b-control: exit 0

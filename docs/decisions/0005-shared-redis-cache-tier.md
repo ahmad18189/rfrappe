@@ -453,3 +453,79 @@ Compared: tools/db-diff --corpus desk5b_corpus, cold and warm, including the Red
 the cases that read it back ("qa5b add_tag doctype_has_tags key", "qa5b nsettings on_update
 clears notification_config", the group C jobs and realtime messages)
 (evidence/bot03-5b/db-diff-desk5b_corpus.txt), and tools/p3-serve's 5b calls.
+
+## Amendment, 2026-12-24 (BOT-03 batch 1b: `frappe.cache` and `@redis_cache` for the apps)
+
+`frappe.cache` is now stock's RedisWrapper, so app code chooses what goes into the shared cache.
+Stock pickles whatever it is given (frappe:frappe/utils/redis_wrapper.py:85, 239;
+frappe:frappe/utils/caching.py:202). The plain-data rule of item 1 is extended for these values to
+standard-library types that both implementations define alike: `datetime.date`, `datetime`, `time`,
+`timedelta`, `Decimal`, `UUID`, `bytes`, `tuple`, `set` and `frozenset`. A `datetime` or `time` with a
+time zone is admitted only when that is a `datetime.timezone` or a `zoneinfo.ZoneInfo`.
+
+- The type is checked exactly, at every depth, dict keys included. A subclass, an app's own class or
+  a Document is refused with NotImplementedError naming the key and the type, and nothing is written.
+- The same rule holds for reading: the unpickler admits only these classes. A value that a stock
+  worker wrote with another class is refused by name, not taken for a miss, because loading it would
+  put one implementation's state into the other's class (item 2).
+- Item 2 stands: `document_cache::*` is not read or written.
+
+What the apps store, read from their pinned sources and not from running apps: `None`, `bool`, `int`,
+`float`, `str`, `date`, `list`, `dict`, `frappe._dict` and `frozenset`, for example ERPNext's
+`fiscal_years` (erpnext:erpnext/accounts/utils.py:147-168) and `doctypes_with_active_sla`
+(erpnext:erpnext/support/doctype/service_level_agreement/service_level_agreement.py:500-514) and
+HRMS's `get_payroll_period` (hrms:hrms/payroll/doctype/payroll_period/payroll_period.py:82-98). No app
+was found to store a Document or a class of its own.
+
+`@redis_cache` keys are stock's, Python's `hash()` of the arguments included
+(frappe:frappe/utils/caching.py:170-224). The hash of a text differs between processes unless
+PYTHONHASHSEED is set, so in production stock's own workers share few entries whose arguments hold
+text. RFrappe copies that and does not improve on it. Sharing with text arguments was compared with
+equal seeds only.
+
+New shared key: hash `global_search`, field `search_priorities`, a list of `str`
+(frappe:frappe/desk/doctype/global_search_settings/global_search_settings.py:53). Stock deletes it when
+Global Search Settings is saved (:45), which RFrappe cannot do yet, and on a whole-site clear, which
+RFrappe does.
+
+`frappe.clear_cache(user=...)` is built. The notes in the amendments above that say it raises
+NotImplementedError describe the state at their dates.
+
+Rejected: pickling anything, as stock does (item 2); separate RFrappe keys for app values, which would
+break the shared deletes of item 3, for example
+`frappe.cache.delete_keys("currency_exchange_rate_")`
+(erpnext:erpnext/accounts/doctype/currency_exchange_settings/currency_exchange_settings.py:47).
+
+Compared: tools/cross1b (one side writes, the other reads and deletes; a refused write and a refused
+read) and the `redis_cache` and RedisWrapper cases of tools/utils1b_corpus.py. Details and call sites
+that were not run: docs/catalog/batch-1b-deviations.txt.
+
+## Amendment, 2026-12-24 (BOT-03 batch 1c: four keys of `frappe.utils`)
+
+Decided before they were built; the comparisons below are still to be run. All four hold plain data
+that the rules above allow. RFrappe reads and writes each as stock does, with stock's key, value and
+expiry.
+
+- `frappe_oauth_login:<state>`, per site: a `str`, the page to return to, for 600 seconds
+  (frappe:frappe/utils/oauth.py:98-118). Either implementation may serve the return from the provider,
+  so the one must find what the other wrote, and reading it deletes it.
+- `assets_json`, one for the bench: a `dict` of `str` to `str` (frappe:frappe/utils/__init__.py:
+  1093-1111). Not used when `developer_mode` is on. It is deleted by stock's asset build
+  (frappe:esbuild/esbuild.js:501-518), `clear_global_cache` and a whole-site clear
+  (frappe:frappe/cache_manager.py:120, 317). RFrappe deletes it wherever it builds one of those paths
+  (item 3).
+- `utm_<source>_<medium>_<campaign>`, one for the bench: a `tuple` of three `str` or `None`
+  (frappe:frappe/utils/data.py:3015-3019). Stock never deletes it and sets no expiry, and since all sites
+  share it, a slug set on one site can be served on another. RFrappe copies this; it is listed in the
+  deviations as stock behaviour for the owner to see.
+- `thumbnail_base64`, per site, one hash field for each file: a `dict` of `str` and `int`, or `None`
+  (frappe:frappe/utils/data.py:1753-1801). Deleted only with the whole site cache, so a replaced file
+  keeps its old thumbnail, as in stock.
+
+Rejected: reading the two asset files on each call instead of the `assets_json` key. A page asks for the
+list once for each bundle, and a list that stock keeps until the key is deleted would differ. Rejected
+too: NotImplementedError for `add_trackers_to_url` with a source, since nothing about the value prevents
+building it.
+
+To compare for each key: one side writes and the other reads, in both directions; the expiry; and the
+deletes named above.

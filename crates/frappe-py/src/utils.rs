@@ -11,7 +11,9 @@
 use crate::site::Ctx;
 use frappe_core::utils::num::{Num, PyErrSpec};
 use frappe_core::utils::{allow, num, text};
-use pyo3::exceptions::{PyKeyError, PyNotImplementedError, PyTypeError};
+use pyo3::exceptions::{
+    PyKeyError, PyMemoryError, PyNotImplementedError, PyOverflowError, PyTypeError,
+};
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyDict, PyFloat, PyInt, PyList, PyModule, PySet, PyString, PyTuple};
 use pyo3::IntoPyObjectExt;
@@ -26,6 +28,7 @@ pub(crate) fn attr<'py>(py: Python<'py>, module: &str, name: &str) -> R<'py> {
 }
 
 pub(crate) fn frappe(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
+    crate::recursion::room()?;
     py.import("frappe")
 }
 
@@ -48,7 +51,11 @@ pub(crate) fn not_built(what: &str, line: &str) -> PyErr {
 
 /// A kernel's Python exception, raised as the builtin class it names.
 pub(crate) fn raise(py: Python<'_>, spec: PyErrSpec) -> PyErr {
-    match builtin(py, spec.class).and_then(|c| c.call1((spec.message,))) {
+    let made = builtin(py, spec.class).and_then(|c| match spec.message.as_str() {
+        "" => c.call0(),
+        message => c.call1((message,)),
+    });
+    match made {
         Ok(v) => PyErr::from_value(v),
         Err(e) => e,
     }
@@ -319,7 +326,19 @@ fn language_row<'py>(py: Python<'py>, lang: &Bound<'py, PyAny>) -> R<'py> {
 /// `frappe.locale.get_locale_value(key)` (frappe:frappe/locale.py:42-51): the Language record of
 /// `frappe.local.lang`, then the global default.
 pub(crate) fn locale_value<'py>(py: Python<'py>, key: &str) -> R<'py> {
-    let lang = local(py)?.getattr("lang")?;
+    locale_value_for(py, key, None)
+}
+
+/// `get_locale_value(key, language)`.
+pub(crate) fn locale_value_for<'py>(
+    py: Python<'py>,
+    key: &str,
+    language: Option<Bound<'py, PyAny>>,
+) -> R<'py> {
+    let lang = match language {
+        Some(lang) => lang,
+        None => local(py)?.getattr("lang")?,
+    };
     if !lang.is_truthy()? {
         return Err(pyo3::exceptions::PyUnboundLocalError::new_err(
             "cannot access local variable 'value' where it is not associated with a value",
@@ -459,6 +478,13 @@ pub(crate) fn rounded_impl<'py>(
             "frappe:frappe/utils/data.py:1242",
         ));
     };
+    if let (Num::Float(f), 0, "Banker's Rounding (legacy)") = (value, precision, name) {
+        // The one result that is an int, past the kernel's 128 bits: `round(num)` of a float
+        // without a fraction (data.py:1266-1277).
+        if f.is_finite() && f.abs() >= 1e38 {
+            return int_of(py, n);
+        }
+    }
     match num::rounded(value, precision, name).expect("known method") {
         Ok(v) => num_obj(py, v),
         Err(e) => Err(raise(py, e)),
@@ -835,7 +861,7 @@ fn money_in_words<'py>(
     } else {
         (0, 0)
     };
-    let n = num::percent_f(number, fraction_length);
+    let n = num::percent_f(number, fraction_length).map_err(|e| raise(py, e))?;
     let (main, mut fraction) = match n.split_once('.') {
         Some((a, b)) => (a.to_string(), b.to_string()),
         None => (n.clone(), "00".to_string()),
@@ -1174,17 +1200,31 @@ fn sha256_hash(py: Python<'_>, input: Bound<'_, PyAny>) -> PyResult<String> {
 /// `random_string` (frappe:frappe/utils/__init__.py:377-383).
 #[pyfunction]
 fn random_string(length: Bound<'_, PyAny>) -> PyResult<String> {
-    let n: i64 = length.extract().map_err(|_| {
-        PyTypeError::new_err(format!(
-            "'{}' object cannot be interpreted as an integer",
-            length
-                .get_type()
-                .name()
-                .map(|n| n.to_string())
-                .unwrap_or_default()
-        ))
-    })?;
-    Ok(text::random_string(n.max(0) as usize)?)
+    let n: i64 = match length.extract() {
+        Ok(n) => n,
+        // `range` takes an int of any size: nothing for a negative one, else no memory is enough.
+        Err(e) if e.is_instance_of::<PyOverflowError>(length.py()) => {
+            if length.lt(0)? {
+                0
+            } else {
+                i64::MAX
+            }
+        }
+        Err(_) => {
+            return Err(PyTypeError::new_err(format!(
+                "'{}' object cannot be interpreted as an integer",
+                length
+                    .get_type()
+                    .name()
+                    .map(|n| n.to_string())
+                    .unwrap_or_default()
+            )))
+        }
+    };
+    text::random_string(n.max(0) as usize).map_err(|e| match e.kind() {
+        std::io::ErrorKind::OutOfMemory => PyMemoryError::new_err(()),
+        _ => e.into(),
+    })
 }
 
 /// `make_filter_tuple` (frappe:frappe/utils/data.py:2453-2458).
@@ -1249,9 +1289,16 @@ fn safe_json_loads<'py>(py: Python<'py>, args: Bound<'py, PyTuple>) -> R<'py> {
     Ok(results.into_any())
 }
 
-/// `has_html_tags` (frappe:frappe/utils/html_utils.py:138-140).
-fn has_html_tags(html: &str) -> bool {
-    frappe_core::value::has_html_tags(html)
+/// `has_html_tags` (frappe:frappe/utils/html_utils.py:13, 138-140). Anything but text goes to
+/// Python's `re`, whose TypeError stock raises.
+#[pyfunction]
+fn has_html_tags(py: Python<'_>, html: &Bound<'_, PyAny>) -> PyResult<bool> {
+    if let Some(text) = html.cast::<PyString>().ok().and_then(|s| s.to_str().ok()) {
+        return Ok(frappe_core::value::has_html_tags(text));
+    }
+    py.import("re")?
+        .call_method1("search", (r"<[a-zA-Z][^>]*>", html))?
+        .is_truthy()
 }
 
 fn str_set<'py>(py: Python<'py>, items: &[&str]) -> PyResult<Bound<'py, PySet>> {
@@ -1311,7 +1358,7 @@ fn sanitize_html<'py>(
             Err(e) if e.is_instance_of::<pyo3::exceptions::PyValueError>(py) => {}
             Err(e) => return Err(e),
         }
-        if !has_html_tags(text.to_str()?) {
+        if !has_html_tags(py, text.as_any())? {
             return Ok(html);
         }
     }
@@ -1432,6 +1479,31 @@ fn get_icon_html<'py>(
     } else {
         Ok(format!("<i class={quoted}></i>"))
     }
+}
+
+/// `frappe.utils.markdown` (frappe:frappe/utils/__init__.py:851-862), which hides the function of the
+/// same name in `frappe.utils.data`: HTML is left as it is, and the result is sanitized.
+#[pyfunction]
+fn markdown<'py>(
+    py: Python<'py>,
+    text: Bound<'py, PyAny>,
+    sanitize: Bound<'py, PyAny>,
+    linkify: Bound<'py, PyAny>,
+) -> R<'py> {
+    const MARK: &str = "<!-- markdown -->";
+    let utils = |name: &str| attr(py, "frappe.utils", name);
+    let is_html = utils("is_html")?.call1((&text,))?.is_truthy()?
+        && (!text.contains(MARK)? || utils("has_html_tags")?.call1((&text,))?.is_truthy()?);
+    let html = if is_html {
+        text
+    } else {
+        utils("md_to_html")?.call1((text,))?
+    };
+    if !sanitize.is_truthy()? {
+        return Ok(html);
+    }
+    let html = html.call_method1("replace", (MARK, ""))?;
+    utils("sanitize_html")?.call((html,), Some(&kw(py, &[("linkify", linkify)])?))
 }
 
 /// `md_to_html` (frappe:frappe/utils/data.py:2619-2636), with markdown2 as stock.
@@ -2328,6 +2400,8 @@ pub(crate) fn register_utils(m: &Bound<'_, PyModule>) -> PyResult<()> {
         sanitize_html,
         get_icon_html,
         md_to_html,
+        markdown,
+        has_html_tags,
         split_emails,
         validate_email_address,
         validate_phone_number,

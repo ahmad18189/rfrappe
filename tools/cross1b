@@ -1,0 +1,882 @@
+#!/usr/bin/env python3
+"""Cross-implementation cases of BOT-03 batch 1b: QA's list, section 3, copied verbatim, then the
+builder's (app_shapes to tree_moves). Usage, in the dev container with
+the bench lock held and after tools/m5-fixture:
+  /benches/m5/b/env/bin/python tools/cross1b --control    # stock on both sides: must pass first
+  /benches/m5/b/env/bin/python tools/cross1b
+Passwords here are this file's own test values. Steps report booleans, never a hash or a ciphertext."""
+
+import argparse
+import importlib.machinery
+import importlib.util
+import json
+import os
+import pickle
+import pickletools
+import subprocess
+import sys
+import time
+
+
+def load_0005():
+	path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache-0005")
+	loader = importlib.machinery.SourceFileLoader("cache_0005", path)
+	module = importlib.util.module_from_spec(importlib.util.spec_from_loader("cache_0005", loader))
+	loader.exec_module(module)
+	return module
+
+
+T = load_0005()
+WAYS = (("stock", "rfrappe"), ("rfrappe", "stock"))
+OTHER, TREEUSER = "m5-other@example.com", "m5-tree@example.com"
+STEP = r'''
+import datetime, decimal, time
+from frappe.utils import background_jobs as bj, nestedset as ns, password as pw
+from frappe.utils.caching import redis_cache
+OTHER, TREEUSER, TREE = "m5-other@example.com", "m5-tree@example.com", "M5 Tree"
+calls = []
+def tree():
+	return [list(r) for r in frappe.db.sql("select name, lft, rgt, old_parent, parent_m5_tree from `tabM5 Tree` order by lft, name")]
+def node(name, parent):
+	return frappe.get_doc({"doctype": TREE, "title": name, "parent_m5_tree": parent})
+def refused(fn):
+	try:
+		fn()
+	except Exception as e:
+		return type(e).__name__
+	return "accepted"
+def view(job):
+	if job is None:
+		return None
+	k = job.kwargs
+	return {"id": job.id, "origin": job.origin, "status": str(getattr(job.get_status(), "value", job.get_status())),
+		"func": job.func_name, "timeout": job.timeout, "result_ttl": job.result_ttl, "failure_ttl": job.failure_ttl,
+		"on_failure": job.failure_callback.__name__ if job.failure_callback else None, "meta": dict(job.meta),
+		"keys": sorted(k), "site": k["site"], "user": k["user"], "method": k["method"], "job_name": k["job_name"],
+		"args": [[a, type(b).__name__, str(b)] for a, b in sorted(k["kwargs"].items())]}
+site(SHARED)
+'''
+
+
+def start(side, code, seed=None):
+	extra = {"PYTHONHASHSEED": str(seed)} if seed is not None else {}
+	return subprocess.Popen([T.PY[side], "-c", T.PREAMBLE + f"SHARED = {T.SHARED!r}\n" + STEP + code], cwd=T.SITES,
+		env=T.env(side) | extra, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+
+def step(side, code, seed=None):
+	"""One step in a fresh process; the last dict it printed with out(), or its error."""
+	stdout, stderr = start(side, code, seed).communicate(timeout=120)
+	found = [json.loads(line[2:]) for line in stdout.splitlines() if line.startswith("@@")]
+	return found[-1] if found else {"error": (stderr.strip().splitlines() or ["?"])[-1][:300]}
+
+
+def phase(proc):
+	"""The next dict a held process prints; its last error line if it ended."""
+	for line in proc.stdout:
+		if line.startswith("@@"):
+			return json.loads(line[2:])
+	return {"error": (proc.stderr.read().strip().splitlines() or ["?"])[-1][:300]}
+
+
+def go(proc):
+	proc.stdin.write("go\n")
+	proc.stdin.flush()
+
+
+
+def r_cursor():
+	import pymysql
+
+	return pymysql.connect(host=os.environ.get("DB_HOST", "mariadb"), user="root", password=os.environ["DB_ROOT_PASSWORD"], autocommit=True).cursor()
+
+
+def worker(side):
+	"""One burst of the side's own worker on `long`, which this tool checked is empty before it began."""
+	p = subprocess.run([T.PY[side], "-m", "frappe.utils.bench_helper", "frappe", "worker", "--queue", "long", "--burst"],
+		cwd=T.SITES, env=T.env(side), capture_output=True, text=True, timeout=120)
+	return p.returncode
+
+
+def sound(rows):
+	if not rows or sorted(x for r in rows for x in r[1:3]) != list(range(1, 2 * len(rows) + 1)):
+		return False
+	for name, lft, rgt, _old, parent in rows:
+		up = [r for r in rows if r[1] < lft and r[2] > rgt]
+		if lft >= rgt or (max(up, key=lambda r: r[1])[0] if up else None) != (parent or None):
+			return False
+	return True
+
+
+# ---- jobs -----------------------------------------------------------------------------------------
+QUEUE = '''
+j = bj.enqueue("frappe.auth.get_logged_user", queue="long", job_id="qa1b-x:1", timeout=77,
+	note="é", n=5, day=datetime.date(2026, 1, 2), amount=decimal.Decimal("1.50"), d=frappe._dict(a=1))
+'''
+DROP = '\nfor i in ("qa1b-x:1", "qa1b-x:2"):\n  j = bj.get_job(i)\n  if j: j.delete()\nout(gone=bj.get_job("qa1b-x:1") is None)'
+READ = '''
+def names(key):
+	return bj.get_jobs(site=SHARED, queue="long", key=key).get(SHARED)
+out(view=view(bj.get_job("qa1b-x:1")), queued=bj.is_job_enqueued("qa1b-x:1"), other=bj.is_job_enqueued("qa1b-x:9"),
+	methods=names("method"), notes=names("note"), count=bj.get_queue("long").count)
+'''
+
+
+def job_read(root, r):
+	got = {}
+	for a, b in WAYS:
+		own = step(a, QUEUE + READ)
+		got[a] = [own, step(b, READ), step(b, DROP)]
+	views = [x for a in got for x in got[a][:2]]
+	ok = (all(v.get("view") for v in views) and all(v == views[0] for v in views) and views[0]["queued"] is True
+		and views[0]["other"] is False and views[0]["notes"] == ["é"] and views[0]["count"] == 1
+		and views[0]["methods"] == ["frappe.auth.get_logged_user"] and all(got[a][2].get("gone") for a in got))
+	return ok, got
+
+
+RAN = '''
+j = bj.get_job("qa1b-x:1"); res = j.latest_result() if j else None
+out(status=str(getattr(j.get_status(), "value", j.get_status())) if j else None, queued=bj.is_job_enqueued("qa1b-x:1"),
+	value=j.return_value() if j else None, last=(res.exc_string or "").strip().splitlines()[-1:] if res else None,
+	failed="qa1b-x:1" in str(bj.get_queue("long").failed_job_registry.get_job_ids()).replace("|", ":"))
+'''
+
+
+def job_run(root, r, method="frappe.auth.get_logged_user"):
+	"""OTHER queues a function that returns the session user, so the result names who the job ran as."""
+	got = {}
+	for a, b in WAYS:
+		queued = step(a, 'frappe.set_user(OTHER)\nbj.enqueue("' + method + '", queue="long", job_id="qa1b-x:1")\nout(queued=bj.is_job_enqueued("qa1b-x:1"))')
+		got[a] = [queued, worker(b), step(a, RAN), step(b, RAN), step(a, DROP)]
+	want = {"status": "finished", "queued": False, "value": OTHER, "last": [], "failed": False}
+	ok = all(g[0].get("queued") is True and g[1] == 0 and g[2] == want and g[3] == want and g[4].get("gone") for g in got.values())
+	return ok, got
+
+
+def job_failed(root, r):
+	cur, db = root.cursor(), T.db_of(T.SHARED)
+	got = {}
+	for a, b in WAYS:
+		cur.execute(f"select name from `{db}`.`tabError Log`")
+		before = {x[0] for x in cur.fetchall()}
+		queued = step(a, 'bj.enqueue("frappe.utils.goal.get_monthly_results", queue="long", job_id="qa1b-x:1", goal_doctype="M5 Goal Entry", goal_field="amount", date_col="posting_date", filters={}, aggregation="nope")\nout(queued=bj.is_job_enqueued("qa1b-x:1"))')
+		code = worker(b)
+		read = [step(a, RAN), step(b, RAN)]
+		cur.execute(f"select name, method, reference_doctype from `{db}`.`tabError Log`")
+		new = [x for x in cur.fetchall() if x[0] not in before]
+		for x in new:
+			cur.execute(f"delete from `{db}`.`tabError Log` where name=%s", (x[0],))
+		got[a] = [queued, code, *read, [list(x[1:]) for x in new], step(a, DROP)]
+	want = {"status": "failed", "queued": False, "value": None, "last": ["frappe.exceptions.ValidationError: Invalid aggregation type: nope"], "failed": True}
+	ok = all(g[0].get("queued") and g[2] == want and g[3] == want and g[4] == [["frappe.utils.goal.get_monthly_results", None]] and g[5].get("gone")
+		for g in got.values())
+	return ok, got
+
+
+def job_dedupe(root, r):
+	add = 'j = bj.enqueue("frappe.ping", queue="long", job_id="qa1b-x:1", deduplicate=True, mark=MARK)\nout(made=j is not None, count=bj.get_queue("long").count, mark=bj.get_job("qa1b-x:1").kwargs["kwargs"].get("mark"))'
+	finish = 'from rq.job import JobStatus\nj = bj.get_job("qa1b-x:1"); q = bj.get_queue("long"); q.remove(j); j.set_status(JobStatus.FINISHED)\nout(count=q.count, queued=bj.is_job_enqueued("qa1b-x:1"))'
+	got = {}
+	for a, b in WAYS:
+		got[a] = [step(a, "MARK = 1\n" + add), step(b, "MARK = 2\n" + add), step(a, finish), step(b, "MARK = 3\n" + add), step(a, DROP)]
+	want = [{"made": True, "count": 1, "mark": 1}, {"made": False, "count": 1, "mark": 1}, {"count": 0, "queued": False}, {"made": True, "count": 1, "mark": 3}, {"gone": True}]
+	return all(g == want for g in got.values()), got
+
+
+# ---- passwords ------------------------------------------------------------------------------------
+def auth_rows(cur, db):
+	cur.execute(f"select doctype, name, fieldname, password, encrypted from `{db}`.`__Auth`")
+	return set(cur.fetchall())
+
+
+def restore_auth(cur, db, before):
+	for row in auth_rows(cur, db) - before:
+		cur.execute(f"delete from `{db}`.`__Auth` where doctype=%s and name=%s and fieldname=%s", row[:3])
+	for row in before - auth_rows(cur, db):
+		cur.execute(f"insert into `{db}`.`__Auth` (doctype, name, fieldname, password, encrypted) values (%s, %s, %s, %s, %s)", row)
+	return auth_rows(cur, db) == before
+
+
+WORDS = 'WORDS = ["qa1b-Plain1", "pä55 wörd ✓", " lead and trail ", "x" * 300]\n'
+
+
+def password_hash(root, r):
+	"""Never prints a hash: "same" says the reader's check left the stored row as it was."""
+	cur, db = root.cursor(), T.db_of(T.SHARED)
+	before = auth_rows(cur, db)
+	got = {}
+	try:
+		for a, b in WAYS:
+			got[a] = []
+			for i in range(4):
+				made = step(a, WORDS + f'pw.update_password(OTHER, WORDS[{i}]); frappe.db.commit()\nout(own=pw.check_password(OTHER, WORDS[{i}]) == OTHER)')
+				stored = auth_rows(cur, db) - before
+				read = step(b, WORDS + f'w = WORDS[{i}]\nr = pw.check_password(OTHER, w); frappe.db.commit()\nout(ok=r == OTHER, wrong=[refused(lambda x=x: pw.check_password(OTHER, x)) for x in (w + "x", w[:-1], w.swapcase(), "")])')
+				got[a].append([made, len(stored), read, auth_rows(cur, db) - before == stored])
+	finally:
+		restored = restore_auth(cur, db, before)
+	want = [{"own": True}, 1, {"ok": True, "wrong": ["AuthenticationError"] * 4}, True]
+	return restored and all(x == want for g in got.values() for x in g), got | {"restored": restored}
+
+
+def password_encrypted(root, r):
+	cur, db = root.cursor(), T.db_of(T.SHARED)
+	before = auth_rows(cur, db)
+	args = '"M5 Goal", "q1b-g1"'
+	got = {}
+	try:
+		for a, b in WAYS:
+			got[a] = []
+			for i in range(4):
+				made = step(a, WORDS + f'assert frappe.local.conf.get("encryption_key"), "the site has no key: stock would write one"\npw.set_encrypted_password({args}, WORDS[{i}], "pin"); frappe.db.commit()\nout(own=pw.get_decrypted_password({args}, "pin") == WORDS[{i}])')
+				read = step(b, WORDS + f'v = pw.get_decrypted_password({args}, "pin")\npw.remove_encrypted_password({args}, "pin"); frappe.db.commit()\nout(ok=v == WORDS[{i}])')
+				gone = step(a, f'out(gone=pw.get_decrypted_password({args}, "pin", raise_exception=False) is None)')
+				got[a].append([made, read, gone])
+	finally:
+		restored = restore_auth(cur, db, before)
+	want = [{"own": True}, {"ok": True}, {"gone": True}]
+	return restored and all(x == want for g in got.values() for x in g), got | {"restored": restored}
+
+
+def login_counter(root, r):
+	"""check_password deletes `login_failed_count` of that user only: not the tracker's two other keys
+	(frappe:frappe/utils/password.py, delete_login_failed_cache; frappe:frappe/auth.py:571-600)."""
+	cur, db = root.cursor(), T.db_of(T.SHARED)
+	before = auth_rows(cur, db)
+	keys = ("login_failed_count", "login_failed_time", "locked_account_time")
+	got = {}
+	try:
+		for a, b in WAYS:
+			made = step(a, WORDS + f'pw.update_password(OTHER, WORDS[0]); frappe.db.commit()\nfor k in {keys!r}:\n  frappe.cache.hset(k, OTHER, 3); frappe.cache.hset(k, "qa1b-keep", 3)\nout(set=[bool(frappe.cache.hexists(k, OTHER)) for k in {keys!r}])')
+			read = step(b, WORDS + 'out(ok=pw.check_password(OTHER, WORDS[0]) == OTHER)')
+			after = step(a, f'out(left=[bool(frappe.cache.hexists(k, OTHER)) for k in {keys!r}], keep=[bool(frappe.cache.hexists(k, "qa1b-keep")) for k in {keys!r}])\nfor k in {keys!r}:\n  frappe.cache.hdel(k, ["qa1b-keep", OTHER])')
+			got[a] = [made, read, after]
+	finally:
+		restored = restore_auth(cur, db, before)
+	want = [{"set": [True] * 3}, {"ok": True}, {"left": [False, True, True], "keep": [True] * 3}]
+	ok = restored and all(g == want for g in got.values())
+	return ok, got | {"restored": restored}
+
+
+# ---- redis_cache ----------------------------------------------------------------------------------
+FORMS = '''
+@redis_cache
+def plain(a, b=2):
+	calls.append("plain"); return {"a": a, "b": b}
+@redis_cache(ttl=300)
+def ttl(a):
+	calls.append("ttl"); return [a, None]
+@redis_cache(ttl=300, user=True)
+def per_user(a):
+	calls.append("user"); return frappe.session.user
+@redis_cache(ttl=300, shared=True)
+def shared(a):
+	calls.append("shared"); return a + 1
+def use():
+	return [plain(1), plain(1, 3), plain(-1), ttl(5), per_user(1), shared(7), plain(1.5), plain(None), plain((1, 2))]
+'''
+
+
+def rc_shared(root, r):
+	"""Numbers, None and tuples of numbers hash the same in every process. Keyword calls never cross: their key
+	holds hash(object())."""
+	got = {}
+	for a, b in WAYS:
+		wrote = step(a, FORMS + "v = use(); out(v=v, calls=len(calls))")
+		read = step(b, FORMS + "v = use(); out(v=v, calls=len(calls))")
+		cleared = step(b, FORMS + "for f in (plain, ttl, shared): f.clear_cache()\nout(done=True)")
+		again = step(a, FORMS + "v = use(); out(v=v, calls=calls)")
+		end = step(a, FORMS + 'for f in (plain, ttl, per_user, shared): f.clear_cache()\nout(done=True)')
+		got[a] = [wrote, read, cleared, again, end]
+	ok = all(g[0].get("calls") == 9 and g[1] == {"v": g[0]["v"], "calls": 0} and g[2].get("done") and g[3].get("v") == g[0]["v"]
+		and g[3].get("calls") == ["plain"] * 3 + ["ttl", "shared"] + ["plain"] * 3 for g in got.values())
+	return ok, got
+
+
+def rc_seed(root, r):
+	code = FORMS + 'v = plain("é"); out(calls=len(calls))'
+	clear = FORMS + "plain.clear_cache(); out(done=True)"
+	got = {}
+	for a, b in WAYS:
+		got[a] = [step(a, code, 0), step(b, code, 0), step(a, clear), step(a, code, 1), step(b, code, 2), step(b, code, 1), step(b, clear)]
+	want = [{"calls": 1}, {"calls": 0}, {"done": True}, {"calls": 1}, {"calls": 1}, {"calls": 0}, {"done": True}]
+	return all(g == want for g in got.values()), got
+
+
+TYPES = '''
+@redis_cache(ttl=300)
+def types(a):
+	calls.append(1)
+	return {"dict": frappe._dict(a=1, b=frappe._dict(c=None)), "date": datetime.date(2026, 1, 2), "time": datetime.timedelta(hours=3),
+		"datetime": datetime.datetime(2026, 1, 2, 3, 4, 5, 6), "decimal": decimal.Decimal("1.50"), "tuple": (1, "é"), "set": {1, 2},
+		"bytes": b"x", "big": 2**70, "float": 0.1, "true": True, "list": [frappe._dict(d=datetime.date(2026, 1, 1))]}
+v = types(1)
+out(v={k: [type(x).__name__, str(x)] for k, x in v.items()}, inner=type(v["list"][0]).__name__, calls=len(calls))
+'''
+
+
+def classes(raw):
+	"""The module and name of every class a pickle refers to, and its protocol."""
+	strings, found, proto = [], set(), None
+	for op, arg, _pos in pickletools.genops(raw):
+		if op.name == "PROTO":
+			proto = arg
+		elif op.name == "GLOBAL":
+			found.add(arg)
+		elif op.name == "STACK_GLOBAL":
+			found.add(" ".join(strings[-2:]))
+		elif isinstance(arg, str):
+			strings.append(arg)
+	return [proto, sorted(found)]
+
+
+def rc_types(root, r):
+	pattern = f"{T.db_of(T.SHARED)}|__main__.types::*"
+	got, refs = {}, {}
+	for a, b in WAYS:
+		r.delete(*(r.keys(pattern) or ["qa1b-none"]))
+		wrote = step(a, TYPES)
+		keys = r.keys(pattern)
+		refs[a] = classes(r.get(keys[0])) if len(keys) == 1 else [len(keys)]
+		got[a] = [wrote, step(b, TYPES)]
+		r.delete(*(keys or ["qa1b-none"]))
+	ok = refs["stock"][0] == 5 and refs["rfrappe"] == refs["stock"] and all(
+		g[0].get("calls") == 1 and g[1].get("calls") == 0 and g[1]["v"] == g[0]["v"] and g[1]["inner"] == "_dict" for g in got.values())
+	return ok, got | {"classes": refs}
+
+
+def rc_real(root, r):
+	"""The reader is given a changed value, so a hit cannot be mistaken for a computed answer."""
+	call = 'from frappe.utils.modules import get_modules_from_app as f\nv = f("qa_m5"); out(v=v, type=type(v[0]).__name__ if v else None)'
+	pattern = f"{T.db_of(T.SHARED)}|frappe.utils.modules.get_modules_from_app::*"
+	got = {}
+	for a, b in WAYS:
+		r.delete(*(r.keys(pattern) or ["qa1b-none"]))
+		wrote = step(a, call, 0)
+		keys = r.keys(pattern)
+		if len(keys) == 1:
+			value = r.get(keys[0])
+			r.set(keys[0], value.replace(b"QA M5", b"QA X5"))
+		got[a] = [wrote, len(keys), step(b, call, 0)]
+		r.delete(*(r.keys(pattern) or ["qa1b-none"]))
+	ok = all(g[1] == 1 and g[0].get("v") and g[2].get("v") == json.loads(json.dumps(g[0]["v"]).replace("QA M5", "QA X5"))
+		and g[2]["type"] == g[0]["type"] for g in got.values())
+	return ok, got
+
+
+# ---- trees ----------------------------------------------------------------------------------------
+LOGS = ("Version", "Comment", "Activity Log", "Deleted Document")
+
+
+def with_tree(fn):
+	"""fn(rows, reset, r): `rows()` reads the tree on the root connection, `reset()` puts `tabM5 Tree` back as it
+	was, removes log rows made since and drops the caches. reset runs at the end whatever happened."""
+	def case(root, r):
+		cur, db = root.cursor(), T.db_of(T.SHARED)
+
+		def rows():
+			cur.execute(f"select name, lft, rgt, old_parent, parent_m5_tree from `{db}`.`tabM5 Tree` order by lft, name")
+			return [list(x) for x in cur.fetchall()]
+
+		def names(dt):
+			cur.execute(f"select name from `{db}`.`tab{dt}`")
+			return {x[0] for x in cur.fetchall()}
+
+		cur.execute(f"select * from `{db}`.`tabM5 Tree`")
+		columns, saved = [x[0] for x in cur.description], cur.fetchall()
+		before, logs = rows(), {dt: names(dt) for dt in LOGS}
+		if not sound(before) or len(before) != 10:
+			return False, {"harness": "the fixture's tree is not as the fixture leaves it", "rows": before}
+
+		def reset():
+			cur.execute(f"delete from `{db}`.`tabM5 Tree`")
+			cur.executemany(f"insert into `{db}`.`tabM5 Tree` ({', '.join(f'`{c}`' for c in columns)}) values ({', '.join(['%s'] * len(columns))})", saved)
+			for dt in LOGS:
+				for name in names(dt) - logs[dt]:
+					cur.execute(f"delete from `{db}`.`tab{dt}` where name=%s", (name,))
+			for key in r.keys(f"{db}|document_cache::M5 Tree::*"):
+				r.delete(key)
+			r.delete(f"{db}|user_permissions")
+
+		try:
+			ok, got = fn(rows, reset, r)
+		finally:
+			reset()
+		return ok and rows() == before, got
+	return case
+
+
+MOVE = 'd = frappe.get_doc(TREE, "t-a2"); d.parent_m5_tree = "%s"; d.save(); frappe.db.commit()\nout(t=tree())'
+LOOK = 'out(t=tree(), down=ns.get_descendants_of(TREE, "t-b", ignore_permissions=True), up=ns.get_ancestors_of(TREE, "t-a2x"), root=ns.get_root_of(TREE), cached=frappe.get_cached_value(TREE, "t-b", ["lft", "rgt"]))'
+
+
+@with_tree
+def tree_move(rows, reset, r):
+	before, got = rows(), {}
+	step("stock", LOOK)  # stock's document cache holds t-b's old interval
+	for a, b in WAYS:
+		moved = step(a, MOVE % "t-b")
+		read = step(b, LOOK)
+		back = step(b, MOVE % "t-a")
+		got[a] = [moved, read, sound(moved.get("t") or []), back.get("t") == before]  # t-a2 was t-a's last child
+	s, f = got["stock"], got["rfrappe"]
+	ok = (s[0] == f[0] and s[1] == f[1] and all(g[2] and g[3] for g in got.values()) and s[1].get("t") == s[0].get("t")
+		and "t-a2x" in s[1]["down"] and s[1]["up"] == ["t-a2", "t-b", "t-root"]
+		and s[1]["cached"] == next(x[1:3] for x in s[1]["t"] if x[0] == "t-b"))
+	return ok, got
+
+
+@with_tree
+def tree_rebuild(rows, reset, r):
+	got = {}
+	for a, b in WAYS:
+		one = step(a, 'frappe.db.sql("update `tabM5 Tree` set lft=0, rgt=0")\nns.rebuild_tree(TREE); frappe.db.commit(); out(t=tree())')
+		two = step(b, "ns.rebuild_tree(TREE); frappe.db.commit(); out(t=tree())")
+		got[a] = [one, two, sound(one.get("t") or [])]
+	return got["stock"] == got["rfrappe"] and all(g[0] == g[1] and g[2] for g in got.values()), got
+
+
+HOLD = '''
+def look():
+	return list(frappe.get_cached_value(TREE, "t-b", ["lft", "rgt"]))
+out(b=look()); sys.stdout.flush()
+sys.stdin.readline(); time.sleep(1)  # as cache-0005's HOLD: stock promises nothing below a second
+frappe.destroy(); site(SHARED)
+out(b=look(), now=list(frappe.db.sql("select lft, rgt from `tabM5 Tree` where name='t-b'")[0]))
+'''
+
+
+@with_tree
+def tree_warm(rows, reset, r):
+	key = f"{T.db_of(T.SHARED)}|document_cache::M5 Tree::t-b"
+	hold = start("stock", HOLD)
+	warm, had = phase(hold), bool(r.exists(key))
+	moved = step("rfrappe", MOVE % "t-b")
+	left = bool(r.exists(key))
+	go(hold)
+	after = phase(hold)
+	hold.wait(60)
+	ok = had and not left and sound(moved.get("t") or []) and bool(after.get("b")) and after["b"] == after.get("now") != warm.get("b")
+	return ok, {"warm": warm, "key_before": had, "key_after_move": left, "after": after}
+
+
+INSERT_HOLD = '''
+d = node("qa1b-h1", "t-c").insert()
+out(at=[d.lft, d.rgt]); sys.stdout.flush()
+sys.stdin.readline()
+frappe.db.commit(); out(done=True)
+'''
+
+
+INSERT_WAIT = '''
+out(ready=True); sys.stdout.flush()
+first = "inserted"
+try:
+	d = node("qa1b-h2", "t-c").insert()
+except frappe.QueryDeadlockError as e:
+	first = [type(e).__name__, str(e)]
+	frappe.db.rollback()
+	d = node("qa1b-h2", "t-c").insert()
+frappe.db.commit(); out(first=first, at=[d.lft, d.rgt])
+'''
+
+
+@with_tree
+def tree_lock(rows, reset, r):
+	"""Changed from QA's case, which wanted the second insert to succeed once it stops waiting: with
+	innodb_snapshot_isolation on (the reference bench's MariaDB 11.8.9), stock's own second insert waits, then
+	is refused with error 1020, as a request would be. Here it reports that and tries again in a new transaction."""
+	got = {}
+	for a, b in WAYS:
+		first = start(a, INSERT_HOLD)
+		held = phase(first)
+		second = start(b, INSERT_WAIT)
+		ready = phase(second)
+		time.sleep(4)  # an insert that does not wait takes milliseconds
+		waiting = "ready" in ready and second.poll() is None
+		go(first)
+		done, at = phase(first), phase(second)
+		first.wait(60), second.wait(60)
+		now = rows()
+		got[a] = [held, waiting, done, at, sound(now), sorted(x[0] for x in now if x[0].startswith("qa1b-h"))]
+		reset()
+	ok = all("at" in g[0] and g[1] is True and g[2].get("done") and "at" in g[3] and g[3]["first"][0] == "QueryDeadlockError" and "1020" in g[3]["first"][1] and g[4] and g[5] == ["qa1b-h1", "qa1b-h2"]
+		for g in got.values()) and got["stock"] == got["rfrappe"]
+	return ok, got
+
+
+MANY = '''
+out(ready=True); sys.stdout.flush(); sys.stdin.readline()
+retried = 0
+for i in range(10):
+	while True:
+		try:
+			node(f"qa1b-{ME}-{i}", "t-c").insert(); frappe.db.commit(); break
+		except (frappe.QueryDeadlockError, frappe.QueryTimeoutError):
+			frappe.db.rollback(); retried += 1
+out(done=True, retried=retried)
+'''
+
+
+@with_tree
+def tree_concurrent(rows, reset, r):
+	"""A deadlock is an error stock may raise too, so it is retried and only counted; the control run says how
+	many stock has against itself."""
+	pair = [start(side, f'ME = "{me}"\n' + MANY) for me, side in enumerate(("stock", "rfrappe"))]
+	ready = [phase(p) for p in pair]
+	for p in pair:
+		go(p)
+	done = [phase(p) for p in pair]
+	for p in pair:
+		p.wait(120)
+	now = rows()
+	names = [x[0] for x in now if x[0].startswith("qa1b-") and x[4] == "t-c"]
+	ok = all(x.get("done") for x in done) and len(names) == 20 and sound(now)
+	return ok, {"ready": ready, "done": done, "children": len(names), "sound": sound(now)}
+
+
+@with_tree
+def tree_permissions(rows, reset, r):
+	"""TREEUSER has a User Permission on t-a: a child he adds on the other side is allowed at once.
+	Changed from QA's case, where Administrator adds it: stock drops only the entry of the user who inserts
+	(frappe:frappe/utils/nestedset.py:285-296), so his entry stays as it was and the child is refused until it
+	goes. That is compared too. His own insert may store the entry again, then with the child."""
+	see = 'frappe.set_user(TREEUSER)\nout(old=frappe.has_permission(TREE, "read", "t-a1"), new=bool(frappe.db.exists(TREE, "qa1b-p1")) and frappe.has_permission(TREE, "read", "qa1b-p1"), out=frappe.has_permission(TREE, "read", "t-c"))'
+	got, key = {}, f"{T.db_of(T.SHARED)}|user_permissions"
+	for a, b in WAYS:
+		for who in ("Administrator", TREEUSER):
+			warm = step(b, see)
+			cached = bool(r.hexists(key, TREEUSER))
+			added = step(a, f'frappe.set_user("{who}"); node("qa1b-p1", "t-a").insert(ignore_permissions=True); frappe.db.commit(); out(done=True)')
+			entry = r.hget(key, TREEUSER)
+			left = entry is not None and b"qa1b-p1" not in entry
+			got[f"{a} {who}"] = [warm, cached, added, left, step(b, see)]
+			reset()
+	old = {"old": True, "new": False, "out": False}
+	want = {"Administrator": [old, True, {"done": True}, True, old], TREEUSER: [old, True, {"done": True}, False, old | {"new": True}]}
+	return all(g == want[k.split(" ")[1]] for k, g in got.items()), got
+
+
+# ---- the builder's cases: the values the apps cache, what RFrappe refuses, one user's cache ----------
+# (decision 0005, option B: plain values only, both ways; qa_m5/cache_shapes.py repeats the apps' calls)
+SHAPES = '''
+from qa_m5 import cache_shapes as cs
+def types(v):
+	if isinstance(v, dict):
+		return [type(v).__name__, sorted([k, types(x)] for k, x in v.items())]
+	if isinstance(v, (list, tuple)):
+		return [type(v).__name__, [types(x) for x in v]]
+	if isinstance(v, (set, frozenset)):
+		return [type(v).__name__, sorted(types(x) for x in v)]
+	return [type(v).__name__, str(v)]
+'''
+
+
+def app_shapes(root, r):
+	"""Same hash seed on both sides: get_payroll_period is called with text, whose hash differs otherwise."""
+	use = SHAPES + "v = types(cs.use()); out(v=v, calls=cs.CALLS)"
+	clear = SHAPES + "cs.clear(); out(done=True)"
+	keys = lambda: sorted(k.decode().split("|", 1)[1] for p in ("fiscal_years", "holidays_between_dates", "doctypes_with_active_sla",
+		"currency_exchange_rate_*", "qa_m5.cache_shapes.*") for k in r.keys(f"{T.db_of(T.SHARED)}|{p}"))
+	got = {}
+	for a, b in WAYS:
+		start_ = step(a, clear, 0)
+		wrote, stored = step(a, use, 0), keys()
+		read = step(b, use, 0)
+		cleared, left = step(b, clear, 0), keys()
+		got[a] = [start_, wrote, stored, read, cleared, left, step(a, use, 0), step(a, clear, 0)]
+	# Redis has no field for `None` (frappe:frappe/utils/redis_wrapper.py:229, 271): the years of no company are read again.
+	every = ["fiscal_years", "fiscal_years", "payroll_period", "payroll_period", "qa1b List", "half_day", "sla", "rate"]
+	ok = got["stock"] == got["rfrappe"] and all(
+		g[1].get("calls") == every and len(g[2]) == 6 and g[3] == {"v": g[1]["v"], "calls": ["fiscal_years"]} and g[5] == [] and g[6] == g[1] for g in got.values())
+	return ok, got
+
+
+REFUSE = '''
+doc = frappe.get_doc("M5 Goal", "q1b-g1")
+def tried(fn):
+	try:
+		fn()
+	except Exception as e:
+		return [type(e).__name__, str(e)]
+	return "stored"
+class Sub(dict):
+	pass
+@redis_cache
+def cached(a):
+	return [doc]
+'''
+
+
+def refused_write(root, r):
+	"""RFrappe never stores a value stock could not load as it was: nothing is written."""
+	keys = lambda: sorted(k.decode() for k in r.keys(f"{T.db_of(T.SHARED)}|qa1b_refused*") + r.keys(f"{T.db_of(T.SHARED)}|__main__.cached*"))
+	got = step("rfrappe", REFUSE + '''
+c = frappe.cache
+out(r=[tried(lambda: c.set_value("qa1b_refused", doc)), tried(lambda: c.hset("qa1b_refused_hash", "f", {"a": [doc]})),
+	tried(lambda: c.set_value("qa1b_refused", frappe._dict(rows=[Sub(a=1)]))), tried(lambda: c.set_value("qa1b_refused", {Sub: 1})),
+	tried(lambda: cached(1))], after=c.get_value("qa1b_refused"))''')
+	left = keys()
+	names = ["qa1b_refused", "qa1b_refused_hash", "qa1b_refused", "qa1b_refused", "__main__.cached"]
+	kinds = ["M5Goal", "M5Goal", "Sub", "type", "M5Goal"]
+	ok = left == [] and got.get("after") is None and all(
+		x[0] == "NotImplementedError" and n in x[1] and k.lower() in x[1].replace(" ", "").lower() for x, n, k in zip(got.get("r", []), names, kinds)) and len(got.get("r", [])) == 5
+	return ok, {"step": got, "left": left}
+
+
+def refused_read(root, r):
+	"""A Document stock stored is refused by name, not taken for a miss, and stays for stock."""
+	made = step("stock", REFUSE + 'frappe.cache.set_value("qa1b_refused", doc); frappe.cache.hset("qa1b_refused_hash", "f", [doc]); out(done=True)')
+	read = step("rfrappe", REFUSE + 'c = frappe.cache\nout(r=[tried(lambda: c.get_value("qa1b_refused")), tried(lambda: c.get_value("qa1b_refused", lambda: 1)), tried(lambda: c.hget("qa1b_refused_hash", "f")), tried(lambda: c.hgetall("qa1b_refused_hash"))])')
+	again = step("stock", 'v = frappe.cache.get_value("qa1b_refused"); out(name=v.name, doctype=v.doctype)')
+	for key in r.keys(f"{T.db_of(T.SHARED)}|qa1b_refused*"):
+		r.delete(key)
+	ok = made == {"done": True} and again == {"name": "q1b-g1", "doctype": "M5 Goal"} and len(read.get("r", [])) == 4 and all(
+		x[0] == "NotImplementedError" and "qa1b_refused" in x[1] and "M5Goal" in x[1].replace(" ", "") for x in read["r"])
+	return ok, {"made": made, "read": read, "again": again}
+
+
+def job_run_app(root, r):
+	"""job_run with an app's function: RFrappe has no `frappe.auth` module yet, so its worker cannot run job_run's."""
+	return job_run(root, r, "qa_m5.cache_shapes.session_user")
+
+
+FILL = '''
+from frappe.cache_manager import user_cache_keys
+HASHES = [*user_cache_keys, "notification_count:ToDo", "notification_count:M5 Order"]
+for u in (OTHER, TREEUSER):
+	for h in HASHES:
+		frappe.cache.hset(h, u, "qa1b")
+	frappe.cache.set_value("qa1b", 1, user=u); frappe.cache.set_value(f"defaults::{u}", 1)
+frappe.cache.set_value("defaults::__default", 1); frappe.cache.set_value("defaults::__global", 1)
+out(done=True)
+'''
+
+
+def clear_user(root, r):
+	"""frappe.clear_cache(user=) of one side takes that user's entries of the other's, and no one else's but the
+	home pages: clear_routing_cache drops that whole hash (frappe:frappe/website/router.py:313-323)."""
+	db, got = T.db_of(T.SHARED), {}
+	names = ["bootinfo", "user_recent", "roles", "user_doc", "lang", "defaults", "user_permissions", "home_page", "linked_with",
+		"desktop_icons", "portal_menu_items", "user_perm_can_read", "has_role:Page", "has_role:Report", "allowed_dashboards",
+		"desk_sidebar_items", "contacts", "notification_count:ToDo", "notification_count:M5 Order"]
+
+	def left(user):
+		plain = [k for k in (f"user:{user}:qa1b", f"defaults::{user}", "defaults::__default", "defaults::__global") if r.exists(f"{db}|{k}")]
+		return [h for h in names if r.hexists(f"{db}|{h}", user)] + [k.replace(user, "U") for k in plain]
+
+	for a, b in WAYS:
+		made = step(a, FILL)
+		full = [left(OTHER), left(TREEUSER)]
+		done = step(b, "frappe.clear_cache(user=TREEUSER); out(done=True)")
+		got[a] = [made, full, done, left(OTHER), left(TREEUSER)]
+		for u in (OTHER, TREEUSER):
+			for h in names:
+				r.hdel(f"{db}|{h}", u)
+			r.delete(f"{db}|user:{u}:qa1b", f"{db}|defaults::{u}")
+		r.delete(f"{db}|defaults::__default", f"{db}|defaults::__global")
+	every = [*names, "user:U:qa1b", "defaults::U", "defaults::__default", "defaults::__global"]
+	want = [x for x in every if x not in ("home_page", "defaults::__default", "defaults::__global")]
+	return all(g == [{"done": True}, [every, every], {"done": True}, want, []] for g in got.values()), got
+
+
+# ---- a lost lock race: the error, and what a job does with it ---------------------------------------
+LOCK = '''
+def move(name, parent):
+	d = frappe.get_doc(TREE, name); d.parent_m5_tree = parent; d.save()
+def hold(fn):
+	fn(); out(held=True); sys.stdout.flush(); sys.stdin.readline(); frappe.db.commit(); out(done=True)
+def lost(fn, before=lambda: None):
+	"""What fn raises while the other session holds the row it needs."""
+	before(); out(ready=True); sys.stdout.flush()
+	try:
+		fn()
+	except Exception as e:
+		c = e.__cause__
+		out(error=[type(e).__name__, str(e)[:60], type(c).__name__ if c else None, c.args[0] if c else None])
+	else:
+		out(error="accepted")
+	frappe.db.rollback()
+def seen():
+	frappe.db.sql("select name from `tabM5 Tree`")   # this transaction's snapshot, before the other commits
+def short():
+	frappe.db.sql("set session innodb_lock_wait_timeout=1")
+def locked(table, name):
+	frappe.db.sql(f"select name from `tab{table}` where name=%s for update", name)
+'''
+DEAD, LATE = ("QueryDeadlockError", 1020), ("QueryTimeoutError", 1205)
+# name: (the first session, the second, what stock raises, whether the first commits before the second ends)
+LOST = {
+	"save, tree move": ('hold(lambda: move("t-a1", "t-b"))', 'd = frappe.get_doc(TREE, "t-b2"); d.parent_m5_tree = "t-d"; lost(d.save)', DEAD, True),
+	"save, same document": ('hold(lambda: frappe.db.set_value(TREE, "t-c", "title", "qa1b"))', 'd = frappe.get_doc(TREE, "t-c"); d.title = "x"; lost(d.save)', DEAD, True),
+	"update_nsm": ('hold(lambda: move("t-a1", "t-b"))', 'd = frappe.get_doc(TREE, "t-b2"); d.parent_m5_tree = "t-d"; lost(lambda: ns.update_nsm(d))', DEAD, True),
+	"get_doc for_update, 1020": ('hold(lambda: frappe.db.set_value(TREE, "t-c", "title", "qa1b"))', 'lost(lambda: frappe.get_doc(TREE, "t-c", for_update=True), seen)', DEAD, True),
+	"get_doc for_update, 1205": ('hold(lambda: locked(TREE, "t-c"))', 'lost(lambda: frappe.get_doc(TREE, "t-c", for_update=True), short)', LATE, False),
+	"get_doc for_update, a child row": ('hold(lambda: locked("M5 Tree Item", "t-a1-1"))', 'lost(lambda: frappe.get_doc(TREE, "t-a1", for_update=True), short)', LATE, False),
+	"save, 1205": ('hold(lambda: locked(TREE, "t-c"))', 'd = frappe.get_doc(TREE, "t-c"); d.title = "x"; lost(d.save, short)', LATE, False),
+	"delete_doc, a child row": ('hold(lambda: locked("M5 Tree Item", "t-a1-1"))', 'lost(lambda: frappe.delete_doc(TREE, "t-a1", force=True), short)', LATE, False),
+}
+
+
+@with_tree
+def lock_errors(rows, reset, r):
+	"""The second session meets a row the first one holds: 1020 and 1205 come out as Frappe's own classes
+	from a load, a save and a delete (database.py:286-300), on whichever side the second session is."""
+	got = {}
+	for name, (one, two, _want, commits) in LOST.items():
+		for side in ("stock", "rfrappe"):
+			first = start("stock", LOCK + one)
+			held = phase(first)
+			second = start(side, LOCK + two)
+			ready = phase(second)
+			if commits:
+				time.sleep(2)  # until the second waits for the lock
+				go(first), phase(first)
+				raised = phase(second)
+			else:
+				raised = phase(second)
+				go(first), phase(first)
+			first.wait(60), second.wait(60)
+			got.setdefault(name, {})[side] = [held, ready, raised.get("error", raised)]
+			reset()
+	ok = all(g["stock"] == g["rfrappe"] and [g["stock"][2][0], g["stock"][2][3]] == list(LOST[n][2]) for n, g in got.items())
+	return ok, got
+
+
+RETRIED = '''
+tries = []
+def work():
+	tries.append(1)
+	d = frappe.get_doc(TREE, "t-b2")
+	if len(tries) == 1:
+		out(ready=True); sys.stdout.flush(); time.sleep(3)
+	d.parent_m5_tree = "t-d"; d.save()
+	return "saved"
+def raw():
+	tries.append(1)
+	if len(tries) == 1:
+		raise getattr(frappe.db, CLASS)(CODE, "qa1b")
+	return "saved"
+def run(fn):
+	try:
+		return bj.execute_job(SHARED, fn, None, "qa1b", {}, user="Administrator", is_async=False, retry=0)
+	except Exception as e:
+		return [type(e).__name__, str(e)[:80]]
+'''
+
+
+@with_tree
+def job_retried(rows, reset, r):
+	"""A job that loses a tree move is run again (background_jobs.py:339-375): its change is kept and no Error
+	Log row is written. So is one that raises the driver's InternalError with 1213, 1020 or 1205, but not its
+	OperationalError, which a statement of frappe.db never raises for them."""
+	cur, db = r_cursor(), T.db_of(T.SHARED)
+
+	def errors():
+		cur.execute(f"select name from `{db}`.`tabError Log`")
+		return {x[0] for x in cur.fetchall()}
+
+	got, before = {}, errors()
+	for side in ("stock", "rfrappe"):
+		first = start("stock", LOCK + 'hold(lambda: move("t-a1", "t-b"))')
+		held = phase(first)
+		second = start(side, RETRIED + "v = run(work); out(value=v, tries=len(tries))")
+		ready = phase(second)
+		time.sleep(1)
+		go(first), phase(first)
+		result = phase(second)
+		first.wait(60), second.wait(60)
+		now = rows()
+		seen = [held, ready, result, [x[4] for x in now if x[0] == "t-b2"], sound(now), len(errors() - before)]
+		reset()
+		codes = {c: [step(side, f"CLASS, CODE = {c!r}, {n}\n" + RETRIED + "v = run(raw); out(value=v, tries=len(tries))") for n in (1213, 1020, 1205, 1054)]
+			for c in ("InternalError", "OperationalError")}
+		got[side] = [seen, codes, len(errors() - before)]
+		for name in errors() - before:
+			cur.execute(f"delete from `{db}`.`tabError Log` where name=%s", (name,))
+	saved = {"value": "saved", "tries": 2}
+	s = got["stock"]
+	ok = (got["rfrappe"] == s and s[0][2:] == [saved, ["t-d"], True, 0] and [x["tries"] for x in s[1]["InternalError"]] == [2, 2, 2, 1]
+		and [x["tries"] for x in s[1]["OperationalError"]] == [1, 1, 1, 1] and s[2] == 5)  # a row for each that was not retried (Error Log is MyISAM)
+	return ok, got
+
+
+MOVES = '''
+import random
+rnd = random.Random(SEED); out(ready=True); sys.stdout.flush(); sys.stdin.readline()
+N, kinds = ["t-a", "t-a1", "t-a2", "t-a2x", "t-b", "t-b1", "t-b2", "t-c", "t-d"], {}
+for _ in range(20):
+	name, parent = rnd.sample(N, 2)
+	while True:
+		try:
+			move(name, parent); frappe.db.commit(); kind = "moved"
+		except (frappe.QueryDeadlockError, frappe.QueryTimeoutError):
+			frappe.db.rollback(); kinds["retried"] = kinds.get("retried", 0) + 1
+			time.sleep(rnd.random() / 50)
+			continue
+		except frappe.ValidationError as e:
+			frappe.db.rollback(); kind = "refused"
+		break
+	kinds[kind] = kinds.get(kind, 0) + 1
+out(done=True, kinds=kinds)
+'''
+
+
+@with_tree
+def tree_moves(rows, reset, r):
+	"""Four sessions, two of each side, move random nodes at once and try again after a lost race."""
+	four = [start(side, f"SEED = {i}\n" + LOCK + MOVES) for i, side in enumerate(("stock", "rfrappe") * 2)]
+	for p in four:
+		phase(p)
+	for p in four:
+		go(p)
+	done = [phase(p) for p in four]
+	for p in four:
+		p.wait(120)
+	now = rows()
+	return all(d.get("done") for d in done) and len(now) == 10 and sound(now), {"done": done, "nodes": len(now), "sound": sound(now)}
+
+
+NOT_IN_CONTROL = ("refused_write", "refused_read")  # what RFrappe refuses, stock stores
+
+
+CASES = [job_read, job_run, job_failed, job_dedupe, password_hash, password_encrypted, login_counter, rc_shared, rc_seed, rc_types,
+	rc_real, tree_move, tree_rebuild, tree_warm, tree_lock, tree_concurrent, tree_permissions,
+	app_shapes, refused_write, refused_read, clear_user, job_run_app, lock_errors, job_retried, tree_moves]
+NAMES = ["job_read", "job_run", "job_failed", "job_dedupe", "password_hash", "password_encrypted", "login_counter", "rc_shared", "rc_seed",
+	"rc_types", "rc_real", "tree_move", "tree_rebuild", "tree_warm", "tree_lock", "tree_concurrent", "tree_permissions",
+	"app_shapes", "refused_write", "refused_read", "clear_user", "job_run_app", "lock_errors", "job_retried", "tree_moves"]
+
+
+def main():
+	p = argparse.ArgumentParser()
+	p.add_argument("--control", action="store_true", help="stock on both sides: checks the cases, not RFrappe")
+	p.add_argument("--only", choices=NAMES)
+	a = p.parse_args()
+	import pymysql
+
+	if a.control:
+		T.PY["rfrappe"] = T.PY["stock"]
+		T.env = lambda side, plain=T.env: plain("stock")
+	root = pymysql.connect(host=os.environ.get("DB_HOST", "mariadb"), user="root", password=os.environ["DB_ROOT_PASSWORD"], autocommit=True)
+	r = T.redis_conn()
+	free = step("stock", 'out(count=bj.get_queue("long").count)')
+	if free != {"count": 0}:
+		sys.exit(f"cross1b: the long queue is not empty or not readable: {free}")
+	failed = 0
+	for name, case in zip(NAMES, CASES):
+		if a.control and name in NOT_IN_CONTROL:
+			print(f"  --    {name}: about RFrappe only")
+		elif a.only in (None, name):
+			try:
+				ok, got = case(root, r)
+			except Exception as e:  # a harness error: reported, and the other cases still run
+				ok, got = False, {"harness": f"{type(e).__name__}: {e}"[:300]}
+			failed += not ok
+			print(f"  {'ok  ' if ok else 'FAIL'}  {name}" + ("" if ok else ": " + json.dumps(got, default=str)[:3000]))
+	print(f"\n{'control: ' if a.control else ''}{failed} failed")
+	sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+	main()

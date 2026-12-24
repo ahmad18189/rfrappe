@@ -12,6 +12,7 @@
 //!
 //! No lock is held across a Python call (ARC-04).
 
+use crate::qb::RunQuery;
 use crate::site::{Ctx, Loaded};
 use crate::utils::{frappe, kw, s, tr_s};
 use frappe_core::hooks::BUILT_PERMISSION_HANDLERS;
@@ -20,7 +21,7 @@ use frappe_core::perm::{self, RolePerms};
 use frappe_core::value::bold;
 use pyo3::exceptions::PyNotImplementedError;
 use pyo3::prelude::*;
-use pyo3::types::{PyDict, PyList, PyString, PyTuple};
+use pyo3::types::{PyBool, PyDict, PyList, PyString, PyTuple};
 use std::sync::Arc;
 
 type R<'py> = PyResult<Bound<'py, PyAny>>;
@@ -144,14 +145,10 @@ pub(crate) fn get_roles(ctx: &Ctx<'_>, user: &str) -> PyResult<Vec<String>> {
             .call_method1("from_", (&table,))?
             .call_method1("where", (cond,))?
             .call_method1("select", (table.getattr("role")?,))?
-            .call_method(
-                "run",
-                (),
-                Some(&kw(
-                    py,
-                    &[("pluck", true.into_pyobject(py)?.to_owned().into_any())],
-                )?),
-            )?
+            .run_query_with(Some(&kw(
+                py,
+                &[("pluck", true.into_pyobject(py)?.to_owned().into_any())],
+            )?))?
             .extract()?;
         let mut roles = stored;
         roles.push(perm::ALL_USER_ROLE.into());
@@ -733,6 +730,62 @@ fn builtin_has_permission(
             }
             name.eq(user)
         }
+        // frappe:frappe/desk/doctype/kanban_board/kanban_board.py:265-272.
+        "frappe.desk.doctype.kanban_board.kanban_board.has_permission" => {
+            Ok(doc.getattr("private")?.eq(0)?
+                || user == "Administrator"
+                || doc.getattr("owner")?.eq(user)?)
+        }
+        // frappe:frappe/core/doctype/comment/comment.py:133-162: a comment is as readable as the
+        // document at the end of its chain of comments.
+        "frappe.core.doctype.comment.comment.has_permission" => {
+            if ptype.unwrap_or("read") != "read" {
+                return Ok(true);
+            }
+            let py = ctx.py;
+            let (mut dt, mut dn) = (
+                doc.getattr("reference_doctype")?,
+                doc.getattr("reference_name")?,
+            );
+            let seen = pyo3::types::PySet::new(py, [doc.getattr("name")?])?;
+            let depth: usize = py
+                .import("frappe.core.doctype.comment.comment")?
+                .getattr("MAX_COMMENT_CHAIN_DEPTH")?
+                .extract()?;
+            for _ in 0..depth {
+                if !dt.is_truthy()? || !dn.is_truthy()? {
+                    return Ok(true);
+                }
+                if !dt.eq("Comment")? {
+                    let kwargs = PyDict::new(py);
+                    kwargs.set_item("ptype", "read")?;
+                    kwargs.set_item("doc", dn)?;
+                    kwargs.set_item("user", user)?;
+                    return ctx
+                        .frappe
+                        .getattr("has_permission")?
+                        .call((dt,), Some(&kwargs))?
+                        .is_truthy();
+                }
+                if seen.contains(&dn)? {
+                    break;
+                }
+                seen.add(&dn)?;
+                let reference = ctx.frappe.getattr("db")?.call_method1(
+                    "get_value",
+                    (
+                        "Comment",
+                        &dn,
+                        PyList::new(py, ["reference_doctype", "reference_name"])?,
+                    ),
+                )?;
+                if reference.is_none() {
+                    break;
+                }
+                (dt, dn) = (reference.get_item(0)?, reference.get_item(1)?);
+            }
+            Ok(false)
+        }
         // frappe:frappe/email/doctype/document_follow/document_follow.py:18-24.
         "frappe.email.doctype.document_follow.document_follow.has_permission" => {
             if get_roles(ctx, user)?.iter().any(|r| r == "System Manager") {
@@ -1045,10 +1098,12 @@ pub(crate) fn get_user_permissions<'py>(py: Python<'py>, user: Option<&str>) -> 
             }
             let meta = ctx.meta(&allow.extract::<String>()?)?;
             if meta.meta.is_nested_set() && !truthy_key(&perm, "hide_descendants")? {
-                return Err(not_built(
-                    "User Permissions on a nested-set DocType (frappe.db.get_descendants)",
-                    "frappe:frappe/core/doctype/user_permission/user_permission.py:140-143",
-                ));
+                let no = PyBool::new(py, false).to_owned().into_any();
+                let under =
+                    db.call_method1("get_descendants", (&allow, get(&perm, "for_value")?))?;
+                for doc in under.try_iter()? {
+                    add_doc_to_perm(py, &out, &perm, &doc?, &no, &no)?;
+                }
             }
         }
         Ok(())
@@ -1094,6 +1149,38 @@ fn add_doc_to_perm<'py>(
     entry.set_item("hide_descendants", hide_descendants)?;
     list.call_method1("append", (entry,))?;
     Ok(())
+}
+
+/// Whether a new tree node may go under `parent` (frappe:frappe/permissions.py:394-400, 960-965):
+/// the parent or one of its ancestors is an allowed document whose permission covers descendants.
+fn tree_parent_allowed(
+    py: Python<'_>,
+    doctype: &str,
+    parent: &Bound<'_, PyAny>,
+    doctype_up: &Bound<'_, PyAny>,
+    allowed: &Bound<'_, PyAny>,
+) -> PyResult<bool> {
+    // The last entry of a document decides, as in stock's dict.
+    let hides = PyDict::new(py);
+    for d in doctype_up.try_iter()? {
+        let d = d?;
+        hides.set_item(get(&d, "doc")?, get(&d, "hide_descendants")?)?;
+    }
+    let covers = |doc: &Bound<'_, PyAny>| -> PyResult<bool> {
+        Ok(allowed.contains(doc)? && !hides.as_any().get_item(doc)?.is_truthy()?)
+    };
+    if covers(parent)? {
+        return Ok(true);
+    }
+    let above = py
+        .import("frappe.utils.nestedset")?
+        .call_method1("get_ancestors_of", (doctype, parent))?;
+    for d in above.try_iter()? {
+        if covers(&d?)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// `filter_allowed_docs_for_doctype` (frappe:frappe/permissions.py:801-812).
@@ -1166,13 +1253,8 @@ pub(crate) fn has_user_permission(
             let not_permitted = if meta.meta.is_tree && ptype == Some("create") {
                 let parent_field = doc.getattr("nsm_parent_field")?;
                 let parent = doc.call_method1("get", (parent_field,))?;
-                if parent.is_truthy()? {
-                    return Err(not_built(
-                        "User Permissions on creating a tree node (get_ancestors_of)",
-                        "frappe:frappe/permissions.py:394-400, 960-965",
-                    ));
-                }
-                true
+                !(parent.is_truthy()?
+                    && tree_parent_allowed(py, &doctype, &parent, &doctype_up, &allowed)?)
             } else {
                 !docname.is_truthy()? || !allowed.contains(docname.str()?)?
             };
@@ -1848,6 +1930,39 @@ pub(crate) fn builtin_query_conditions<'py>(
                 return Ok(Some(py.None().into_bound(py)));
             }
             Ok(Some(s(py, &format!("`tabDocument Follow`.`user` = {}", escape(&user)?))))
+        }
+        // frappe:frappe/desk/doctype/kanban_board/kanban_board.py:255-262.
+        "frappe.desk.doctype.kanban_board.kanban_board.get_permission_query_conditions" => {
+            let user = if user.is_empty() { ctx.user()? } else { user.to_string() };
+            if user == "Administrator" {
+                return Ok(Some(s(py, "")));
+            }
+            Ok(Some(s(
+                py,
+                &format!("(`tabKanban Board`.private=0 or `tabKanban Board`.owner={})", escape(&user)?),
+            )))
+        }
+        // frappe:frappe/core/doctype/comment/comment.py:165-184: Python's repr of each name.
+        "frappe.core.doctype.comment.comment.get_permission_query_conditions" => {
+            let user = if user.is_empty() { ctx.user()? } else { user.to_string() };
+            if user == "Administrator" {
+                return Ok(Some(s(py, "")));
+            }
+            let unreferenced = "`tabComment`.`reference_doctype` IS NULL OR `tabComment`.`reference_doctype` = ''";
+            let names: Vec<String> = doctypes_with_read(ctx, Some(&user))?
+                .iter()
+                .map(|dt| Ok(PyString::new(py, dt).repr()?.to_string()))
+                .collect::<PyResult<_>>()?;
+            if names.is_empty() {
+                return Ok(Some(s(py, &format!("({unreferenced})"))));
+            }
+            Ok(Some(s(
+                py,
+                &format!(
+                    "({unreferenced} OR `tabComment`.`reference_doctype` IN ({}))",
+                    names.join(", ")
+                ),
+            )))
         }
         // frappe:frappe/desk/doctype/tag_link/tag_link.py:35-45: Python's repr of each name,
         // in get_doctypes_with_read's order.

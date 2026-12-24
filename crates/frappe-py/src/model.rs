@@ -140,7 +140,7 @@ fn delete_fields<'py>(
 // ---- precision -----------------------------------------------------------------------------
 
 /// `get_field_currency(df, doc)` (frappe:frappe/model/meta.py:888-937).
-fn get_field_currency<'py>(
+pub(crate) fn get_field_currency<'py>(
     py: Python<'py>,
     df: &Bound<'py, PyAny>,
     doc: Option<&Bound<'py, PyAny>>,
@@ -421,6 +421,27 @@ fn store<'py>(py: Python<'py>, attr: &str) -> PyResult<Bound<'py, PyDict>> {
     let d = PyDict::new(py);
     local.setattr(attr, &d)?;
     Ok(d)
+}
+
+/// Stock's "Replace cache if stale one exists" (frappe:frappe/desk/form/load.py:42-45): the
+/// shared copy is deleted rather than written, and the live document takes its place for the rest
+/// of the request, as `set_value` puts it in `frappe.local.cache` (decision 0007, A). A copy this
+/// request made is one that exists in stock's Redis too.
+pub(crate) fn replace_cached_document<'py>(
+    py: Python<'py>,
+    doctype: &Bound<'py, PyAny>,
+    name: &Bound<'py, PyAny>,
+    doc: &Bound<'py, PyAny>,
+) -> PyResult<()> {
+    let args = PyTuple::new(py, [doctype, name])?;
+    if let Some(key) = can_cache_doc(&args)? {
+        let shared = crate::cache::unlink_document(py, &key)?;
+        let store = store(py, DOC_CACHE)?;
+        if shared || store.contains(&key)? {
+            store.set_item(key, doc)?;
+        }
+    }
+    Ok(())
 }
 
 /// Drop the request's cached documents of `doctype` (one name or all), from both stores.
@@ -902,15 +923,6 @@ pub(crate) fn get_dynamic_link_map<'py>(py: Python<'py>, for_delete: bool) -> R<
     Ok(map.into_any())
 }
 
-// ---- meta ----------------------------------------------------------------------------------
-
-/// `get_meta(doctype, cached=False)` (frappe:frappe/model/meta.py:68-90): drop this process's
-/// copy so the next lookup reads the database, as `Meta(doctype)` does.
-#[pyfunction]
-fn meta_forget(py: Python<'_>, doctype: &str) -> PyResult<()> {
-    crate::site::forget_meta(py, doctype)
-}
-
 // ---- lazy child tables -----------------------------------------------------------------------
 
 /// `LazyChildTable` (:3933-3951): a non-data descriptor that loads a child table when first
@@ -1036,7 +1048,6 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
         wrap_pyfunction!(client_cache_delete_value, module)?,
         wrap_pyfunction!(bulk_insert, module)?,
         wrap_pyfunction!(get_dynamic_link_map, module)?,
-        wrap_pyfunction!(meta_forget, module)?,
         wrap_pyfunction!(lazy_forget_children, module)?,
         wrap_pyfunction!(lazy_controller_missing, module)?,
     ] {

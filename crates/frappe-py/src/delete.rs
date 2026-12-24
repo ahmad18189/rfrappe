@@ -1,8 +1,8 @@
 //! `frappe.delete_doc` and the link checks (frappe:frappe/model/delete_doc.py, M5).
 
 use crate::doc::{kwargs, none, pybool, pystr, Doc};
+use crate::is_db_error;
 use crate::site::Ctx;
-use crate::{is_db_error, Database};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyInt, PyString};
 
@@ -157,7 +157,7 @@ fn delete_doc<'py>(
                 || ctx.flag_on("in_setup_wizard")?;
             let (dt, dn): (String, String) = (doc.doctype()?, doc.name()?.str()?.to_string());
             if now {
-                delete_dynamic_links(py, ctx.db()?.get(), &dt, &dn)?;
+                delete_dynamic_links(&ctx, &dt, &dn)?;
             } else {
                 // Enqueued to run after the commit, as stock's job (delete_doc.py:211-224).
                 ctx.note(|| {
@@ -179,7 +179,7 @@ fn delete_doc<'py>(
             }
         }
         // delete_all_passwords_for (frappe:frappe/utils/password.py:180-185)
-        if let Err(e) = ctx.sql(
+        if let Err(e) = ctx.builder_sql(
             "DELETE FROM `__Auth` WHERE `doctype`=%s AND `name`=%s",
             vec![ctx.s(&doctype), name.clone()],
         ) {
@@ -189,13 +189,13 @@ fn delete_doc<'py>(
         }
         doc.call0("clear_cache")?;
         // delete_for_document (frappe:frappe/utils/global_search.py:500-506)
-        ctx.sql(
+        ctx.builder_sql(
             "DELETE FROM `__global_search` WHERE `doctype`=%s AND `name`=%s",
             vec![ctx.s(&doctype), doc.name()?],
         )?;
         // delete_tags_for_document (frappe:frappe/desk/doctype/tag/tag.py:136-144)
         if ctx.table_exists("tabTag Link")? {
-            ctx.sql(
+            ctx.builder_sql(
                 "DELETE FROM `tabTag Link` WHERE `document_type`=%s AND `document_name`=%s",
                 vec![ctx.s(&doctype), doc.name()?],
             )?;
@@ -292,7 +292,7 @@ fn delete_from_table(
     name: &Bound<'_, PyAny>,
     ignore: &[String],
 ) -> PyResult<()> {
-    ctx.sql(
+    ctx.builder_sql(
         &format!("DELETE FROM `tab{doctype}` WHERE `name`=%s"),
         vec![name.clone()],
     )?;
@@ -307,7 +307,7 @@ fn delete_from_table(
         {
             continue;
         }
-        ctx.sql(
+        ctx.builder_sql(
             &format!("DELETE FROM `tab{child}` WHERE `parenttype`=%s AND `parent`=%s"),
             vec![ctx.s(doctype), name.clone()],
         )?;
@@ -403,16 +403,12 @@ fn insert_feed(ctx: &Ctx<'_>, doc: &Doc<'_>) -> PyResult<()> {
 /// `frappe.model.delete_doc.delete_dynamic_links(doctype, name)`, the job's entry point.
 #[pyfunction]
 fn delete_dynamic_links_job(py: Python<'_>, doctype: &str, name: &str) -> PyResult<()> {
-    delete_dynamic_links(py, crate::current_db(py)?.get(), doctype, name)
+    delete_dynamic_links(&Ctx::new(py)?, doctype, name)
 }
 
 /// `delete_dynamic_links` (delete_doc.py:542-558): the statements stock's background job runs.
-pub(crate) fn delete_dynamic_links(
-    py: Python<'_>,
-    db: &Database,
-    doctype: &str,
-    name: &str,
-) -> PyResult<()> {
+/// The deletes go through the query builder there, the updates are text.
+pub(crate) fn delete_dynamic_links(ctx: &Ctx<'_>, doctype: &str, name: &str) -> PyResult<()> {
     let deletes: [(&str, &str, &str); 10] = [
         ("Submission Queue", "ref_doctype", "ref_docname"),
         ("ToDo", "reference_type", "reference_name"),
@@ -425,13 +421,10 @@ pub(crate) fn delete_dynamic_links(
         ("Notification Log", "document_type", "document_name"),
         ("Communication Link", "link_doctype", "link_name"),
     ];
-    let params = pyo3::types::PyTuple::new(py, [doctype, name])?;
     for (table, dt_field, name_field) in deletes {
-        db.execute(
-            py,
+        ctx.builder_sql(
             &format!("DELETE FROM `tab{table}` WHERE `{dt_field}`=%s AND `{name_field}`=%s"),
-            Some(params.as_any()),
-            false,
+            vec![ctx.s(doctype), ctx.s(name)],
         )?;
     }
     for (table, dt_field, name_field) in [
@@ -439,13 +432,11 @@ pub(crate) fn delete_dynamic_links(
         ("Activity Log", "reference_doctype", "reference_name"),
         ("Activity Log", "timeline_doctype", "timeline_name"),
     ] {
-        db.execute(
-            py,
+        ctx.sql(
             &format!(
                 "update\n\t\t\t`tab{table}`\n\t\tset\n\t\t\t{dt_field}=NULL, {name_field}=NULL\n\t\twhere\n\t\t\t{dt_field}=%s and {name_field}=%s"
             ),
-            Some(params.as_any()),
-            false,
+            vec![ctx.s(doctype), ctx.s(name)],
         )?;
     }
     Ok(())

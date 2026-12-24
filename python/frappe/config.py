@@ -29,6 +29,8 @@ def _run_extra_config(config):
 		try:
 			module, method = hook.rsplit(".", 1)
 			config |= getattr(importlib.import_module(module), method)()
+		except NotImplementedError:
+			raise  # a hook that needs a part RFrappe has not built is not a failed hook
 		except Exception:
 			print(f"Config hook {hook} failed")
 			traceback.print_exc()

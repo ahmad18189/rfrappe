@@ -1,6 +1,8 @@
 //! Document naming (M5): the autoname rules RFrappe builds and the hash name
 //! (`frappe:frappe/model/naming.py`).
 
+use crate::utils::num::{push_zeros, PyErrSpec};
+
 /// What a DocType's `autoname` asks for (`set_new_name`, `frappe:frappe/model/naming.py:140-197`,
 /// `set_name_from_naming_options`, `:206-230`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -143,9 +145,26 @@ pub fn series_hash_has_dot(series: &str) -> bool {
     !series.contains('#') || series.contains(".#")
 }
 
-/// `("%0" + str(digits) + "d") % current` (`getseries`, `naming.py:431-432`).
-pub fn zero_pad(current: i64, digits: usize) -> String {
-    format!("{current:0digits$}")
+/// `("%0" + str(digits) + "d") % current` (`getseries`, `naming.py:431-432`). A negative number of
+/// digits is a `-` before the width: spaces on the right.
+pub fn zero_pad(current: i64, digits: i64) -> Result<String, PyErrSpec> {
+    let (sign, number) = (
+        if current < 0 { "-" } else { "" },
+        current.unsigned_abs().to_string(),
+    );
+    let width = usize::try_from(digits.unsigned_abs()).unwrap_or(usize::MAX);
+    if width > isize::MAX as usize {
+        return Err(PyErrSpec {
+            class: "ValueError",
+            message: "width too big".into(),
+        });
+    }
+    let fill = width.saturating_sub(sign.len() + number.len());
+    if digits < 0 {
+        let spaces = push_zeros(String::new(), fill)?.replace('0', " ");
+        return Ok(sign.to_string() + &number + &spaces);
+    }
+    Ok(push_zeros(sign.into(), fill)? + &number)
 }
 
 /// `determine_consecutive_week_number` (`naming.py:395-405`) on the month and the ISO week
@@ -251,9 +270,20 @@ mod tests {
 
     #[test]
     fn doc_getseries_zero_pad_matches_python_percent_d() {
-        assert_eq!(zero_pad(7, 5), "00007");
-        assert_eq!(zero_pad(123456, 3), "123456");
-        assert_eq!(zero_pad(-3, 5), "-0003");
+        let pad = |current, digits| zero_pad(current, digits).unwrap();
+        assert_eq!(pad(7, 5), "00007");
+        assert_eq!(pad(123456, 3), "123456");
+        assert_eq!(pad(-3, 5), "-0003");
+        assert_eq!(pad(7, 0), "7");
+        assert_eq!(pad(7, -3), "7  ");
+        assert_eq!(pad(-7, -3), "-7 ");
+        for digits in [65_535, 65_536, 100_000] {
+            assert_eq!(pad(7, digits), "0".repeat(digits as usize - 1) + "7");
+            assert_eq!(pad(-7, digits).len(), digits as usize);
+            assert!(pad(-7, digits).starts_with("-00"));
+        }
+        assert_eq!(zero_pad(7, i64::MAX).unwrap_err().class, "MemoryError");
+        assert_eq!(zero_pad(7, i64::MIN).unwrap_err().message, "width too big");
     }
 
     #[test]

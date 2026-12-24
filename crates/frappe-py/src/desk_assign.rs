@@ -13,6 +13,7 @@
 //! so a replaced attribute is called as in stock. Sending a notification email is not built: a
 //! Notification Log whose recipient would be emailed fails visibly.
 
+use crate::qb::RunQuery;
 use crate::utils::{frappe, kw, local, not_built, s, R};
 use pyo3::exceptions::PyException;
 use pyo3::prelude::*;
@@ -1007,14 +1008,14 @@ fn notification_log_hook_set<'py>(py: Python<'py>, name: &str) -> R<'py> {
 
 /// `get_doctype_module(doctype)` (frappe:frappe/modules/utils.py:293-303): through stock's shared
 /// `doctype_modules` key (decision 0005, batch 5b amendment).
-fn get_doctype_module<'py>(py: Python<'py>, doctype: &Bound<'py, PyAny>) -> R<'py> {
+pub(crate) fn get_doctype_module<'py>(py: Python<'py>, doctype: &Bound<'py, PyAny>) -> R<'py> {
     let map = crate::cache::get_value_or(py, "doctype_modules", || {
         let f = frappe(py)?;
         let rows = f
             .getattr("qb")?
             .call_method1("from_", ("DocType",))?
             .call_method1("select", ("name", "module"))?
-            .call_method0("run")?;
+            .run_query()?;
         py.import("builtins")?.getattr("dict")?.call1((rows,))
     })?;
     let module = map.call_method1("get", (doctype,))?;
@@ -1026,7 +1027,7 @@ fn get_doctype_module<'py>(py: Python<'py>, doctype: &Bound<'py, PyAny>) -> R<'p
 }
 
 /// `get_module_app(module)` (frappe:frappe/modules/utils.py:335-339).
-fn get_module_app<'py>(py: Python<'py>, module: &Bound<'py, PyAny>) -> R<'py> {
+pub(crate) fn get_module_app<'py>(py: Python<'py>, module: &Bound<'py, PyAny>) -> R<'py> {
     let f = frappe(py)?;
     let app = local(py)?
         .getattr("module_app")?

@@ -1,0 +1,61 @@
+{
+ "actions": [],
+ "autoname": "field:title",
+ "creation": "2026-12-24 12:00:00.000000",
+ "custom": 0,
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "title",
+  "rows_a",
+  "rows_b"
+ ],
+ "fields": [
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "label": "Title",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "rows_a",
+   "fieldtype": "Table",
+   "label": "Rows A",
+   "options": "M5 Form Twin A"
+  },
+  {
+   "fieldname": "rows_b",
+   "fieldtype": "Table",
+   "label": "Rows B",
+   "options": "M5 Form Twin B"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-24 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "QA M5",
+ "name": "M5 Form Hidden",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "share": 1,
+   "print": 1,
+   "email": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0,
+ "track_seen": 0,
+ "track_views": 0
+}

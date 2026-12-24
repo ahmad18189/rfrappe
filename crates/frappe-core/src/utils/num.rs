@@ -26,6 +26,16 @@ fn err(class: &'static str, message: impl Into<String>) -> PyErrSpec {
     }
 }
 
+/// `out` with `n` more zeros. Rust's own ways to this end the process where Python raises: a width or a
+/// precision of `format!` is at most 65,535 (a panic), and `repeat` and `with_capacity` abort when
+/// there is no memory.
+pub fn push_zeros(mut out: String, n: usize) -> Result<String, PyErrSpec> {
+    out.try_reserve_exact(n)
+        .map_err(|_| err("MemoryError", ""))?;
+    out.extend(std::iter::repeat_n('0', n));
+    Ok(out)
+}
+
 /// A value outside 128 bits, which the caller turns into a visible NotImplementedError.
 pub const TOO_BIG: &str = "integer arithmetic past 128 bits is not built in RFrappe yet";
 
@@ -127,7 +137,7 @@ fn round_decimal(negative: bool, int: &str, frac: &str, places: i64, half_even: 
     // All digits, and the index in them of the units digit's right edge.
     let mut digits: Vec<u8> = int.bytes().chain(frac.bytes()).map(|b| b - b'0').collect();
     let point = int.len() as i64;
-    let keep = point + places; // digits kept from the left
+    let keep = point.saturating_add(places); // digits kept from the left
     if keep < 0 {
         return if negative { "-0".into() } else { "0".into() };
     }
@@ -298,8 +308,30 @@ fn times_pow10(num: Num, p: i64) -> Result<Num, PyErrSpec> {
     })
 }
 
+/// The digits of an integer over `10**p`, correctly rounded: Python's true division of two ints.
+/// Reading the quotient as a decimal is that rounding, for an integer of any size.
+fn digits_over_pow10(digits: &str, p: i64) -> f64 {
+    format!("{digits}e-{p}").parse().unwrap_or(f64::NAN)
+}
+
+/// Past 2**53 a float has no fraction: `math.floor` and `round` give that very integer.
+fn is_large_integral(f: f64) -> bool {
+    f.is_finite() && f.abs() >= 9_007_199_254_740_992.0
+}
+
+/// `int(f) / 10**p` for such a float.
+fn large_over_pow10(f: f64, p: i64) -> Result<f64, PyErrSpec> {
+    if p < 0 {
+        return div_pow10(Num::Float(f), p);
+    }
+    Ok(digits_over_pow10(&format!("{f:.0}"), p))
+}
+
 /// `num / 10**p` (true division) with Python's types; always a float.
 fn div_pow10(num: Num, p: i64) -> Result<f64, PyErrSpec> {
+    if let (Num::Int(i), 0..) = (num, p) {
+        return Ok(digits_over_pow10(&i.to_string(), p));
+    }
     let divisor = match pow10(p) {
         Num::Int(m) => int_to_float(m),
         Num::Float(m) if p > 38 => {
@@ -311,13 +343,12 @@ fn div_pow10(num: Num, p: i64) -> Result<f64, PyErrSpec> {
         }
         Num::Float(m) => m,
     };
+    if divisor == 0.0 {
+        // `10 ** p` of a negative p past the smallest float
+        return Err(err("ZeroDivisionError", "division by zero"));
+    }
     let n = match num {
-        Num::Int(i) => {
-            if i.unsigned_abs() > (1u128 << 53) {
-                return Err(err("NotImplementedError", TOO_BIG));
-            }
-            i as f64
-        }
+        Num::Int(i) => int_to_float(i),
         Num::Float(f) => f,
     };
     Ok(n / divisor)
@@ -326,6 +357,9 @@ fn div_pow10(num: Num, p: i64) -> Result<f64, PyErrSpec> {
 /// `_bankers_rounding_legacy` (frappe:frappe/utils/data.py:1263-1279). With `precision == 0`
 /// the result is an int, as stock's `math.floor`/`round` return.
 pub fn bankers_rounding_legacy(num: Num, precision: i64) -> Result<Num, PyErrSpec> {
+    if let (Num::Int(i), 1..) = (num, precision) {
+        return Ok(Num::Float(int_to_float(i))); // i * 10**p / 10**p, whole all the way
+    }
     let scaled = if precision != 0 {
         times_pow10(num, precision)?
     } else {
@@ -336,6 +370,11 @@ pub fn bankers_rounding_legacy(num: Num, precision: i64) -> Result<Num, PyErrSpe
         Num::Int(i) => Num::Int(i),
         Num::Float(f) => Num::Float(py_round(f, 8)?),
     };
+    if let (Num::Float(f), true) = (x, precision != 0) {
+        if is_large_integral(f) {
+            return Ok(Num::Float(large_over_pow10(f, precision)?));
+        }
+    }
     let (floor_num, decimal_part) = match x {
         Num::Int(i) => (i, Num::Int(0)),
         Num::Float(f) => {
@@ -388,7 +427,14 @@ pub fn round_away_from_zero(num: Num, precision: i64) -> Result<f64, PyErrSpec> 
     }
     let x = num.as_f64();
     let epsilon = ulp(x.abs());
-    let rounding_step = 10f64.powf(-precision as f64);
+    let rounding_step = 10f64.powf(-(precision as f64));
+    if rounding_step.is_infinite() {
+        // Python's `10.0 ** 400`
+        return Err(err(
+            "OverflowError",
+            "(34, 'Numerical result out of range')",
+        ));
+    }
     if x.is_finite() && epsilon >= rounding_step / 4.0 {
         // Decimal(num).quantize(Decimal(1).scaleb(-precision)) with ROUND_HALF_UP, exactly.
         let (neg, int, frac) = match num {
@@ -407,12 +453,26 @@ pub fn bankers_rounding(num: Num, precision: i64) -> Result<f64, PyErrSpec> {
     if num.is_zero() {
         return Ok(0.0);
     }
+    if let (Num::Int(i), 1..) = (num, precision) {
+        // `epsilon = 2.0 ** (math.log(num, 2) - 52.0)` of the scaled int
+        let scaled = int_to_float(i).abs().log2() + precision as f64 * 10f64.log2();
+        if scaled - 52.0 >= 1024.0 {
+            return Err(err(
+                "OverflowError",
+                "(34, 'Numerical result out of range')",
+            ));
+        }
+        return Ok(int_to_float(i));
+    }
     let negative = match num {
         Num::Int(i) => i < 0,
         Num::Float(f) => f < 0.0,
     };
     let abs = match num {
-        Num::Int(i) => Num::Int(i.abs()),
+        Num::Int(i) => Num::Int(
+            i.checked_abs()
+                .ok_or_else(|| err("NotImplementedError", TOO_BIG))?,
+        ),
         Num::Float(f) => Num::Float(f.abs()),
     };
     let scaled = match times_pow10(abs, precision)? {
@@ -423,6 +483,9 @@ pub fn bankers_rounding(num: Num, precision: i64) -> Result<f64, PyErrSpec> {
         return Ok(0.0);
     }
     let x = scaled.as_f64();
+    if matches!(scaled, Num::Float(f) if is_large_integral(f)) {
+        return large_over_pow10(if negative { -x } else { x }, precision);
+    }
     let (floor_num, decimal_part) = match scaled {
         Num::Int(i) => (i, 0.0),
         Num::Float(f) => {
@@ -511,14 +574,22 @@ impl NumberFormat {
 }
 
 /// `"%.*f" % (precision, x)` (C's `%f`, exact).
-pub fn percent_f(x: f64, precision: usize) -> String {
+pub fn percent_f(x: f64, precision: usize) -> Result<String, PyErrSpec> {
+    if precision > i32::MAX as usize {
+        return Err(err(
+            "OverflowError",
+            "Python int too large to convert to C int",
+        ));
+    }
     if x.is_nan() {
-        return "nan".into();
+        return Ok("nan".into());
     }
     if x.is_infinite() {
-        return if x > 0.0 { "inf".into() } else { "-inf".into() };
+        return Ok(if x > 0.0 { "inf".into() } else { "-inf".into() });
     }
-    format!("{x:.precision$}")
+    // A float has at most 1,074 digits after the point: the rest are zeros.
+    let exact = precision.min(1100);
+    push_zeros(format!("{x:.exact$}"), precision - exact)
 }
 
 /// The digits of `fmt_money` after the amount is a number and the precision is settled
@@ -563,7 +634,7 @@ pub fn fmt_money_digits(
         ));
     }
     let as_float = amount.as_f64();
-    let amount_str = percent_f(py_round(as_float, precision)?, precision as usize);
+    let amount_str = percent_f(py_round(as_float, precision)?, precision as usize)?;
     let decimals = amount_str.split_once('.').map(|(_, d)| d).unwrap_or("");
     let parsed: f64 = parse_py_float(&amount_str);
     let minus = if parsed < 0.0 { "-" } else { "" };
@@ -605,7 +676,7 @@ fn parse_py_float(s: &str) -> f64 {
 /// `format_duration` once `seconds` is an int (frappe:frappe/utils/data.py:801-833).
 pub fn format_duration(seconds: i128, hide_days: bool) -> String {
     let negative = seconds < 0;
-    let seconds = seconds.abs();
+    let seconds = seconds.unsigned_abs();
     let days = if hide_days { 0 } else { seconds / (3600 * 24) };
     let hours = if hide_days {
         seconds / 3600
@@ -633,6 +704,71 @@ mod tests {
     use super::*;
 
     #[test]
+    fn bot03_sizes_from_input_do_not_end_the_process() {
+        // Python: "%.*f" % (precision, 0.1)
+        for precision in [1100, 1101, 65_535, 65_536, 100_000] {
+            let text = percent_f(0.1, precision).unwrap();
+            assert_eq!(text.len(), precision + 2);
+            assert!(text.starts_with("0.1000000000000000055511151231257827"));
+            assert!(text.ends_with('0'));
+        }
+        assert_eq!(percent_f(2.5, 3).unwrap(), "2.500");
+        assert_eq!(percent_f(f64::INFINITY, 65_536).unwrap(), "inf");
+        assert_eq!(percent_f(0.1, 1 << 31).unwrap_err().class, "OverflowError");
+        assert_eq!(
+            push_zeros("1".into(), usize::MAX).unwrap_err(),
+            err("MemoryError", "")
+        );
+        // fmt_money reaches it with a number format that has no decimals.
+        let nf = NumberFormat::from_string("#,###").unwrap();
+        let mut none = || unreachable!();
+        assert_eq!(
+            fmt_money_digits(Num::Float(1234.5), 65_536, &nf, false, None, &mut none).unwrap(),
+            "1,234"
+        );
+    }
+
+    #[test]
+    fn bot03_rounding_at_the_ends_of_the_range() {
+        for method in ROUNDING_METHODS {
+            for precision in [i64::MIN, -400, 65_536, i64::MAX] {
+                let _ = rounded(Num::Float(5.5), precision, method).unwrap();
+                let _ = rounded(Num::Float(-1e300), precision, method).unwrap();
+                let _ = rounded(Num::Int(i128::MIN), precision, method).unwrap();
+            }
+        }
+        // 5.5 * 10**-400 is 0.0, and the way back divides by 0.0
+        assert_eq!(
+            bankers_rounding_legacy(Num::Float(5.5), -400)
+                .unwrap_err()
+                .class,
+            "ZeroDivisionError"
+        );
+        assert_eq!(bankers_rounding(Num::Float(5.5), -400).unwrap(), 0.0);
+        assert_eq!(
+            round_away_from_zero(Num::Float(5.5), -400)
+                .unwrap_err()
+                .class,
+            "OverflowError"
+        );
+        assert_eq!(round_away_from_zero(Num::Float(5.5), 65_536).unwrap(), 5.5);
+        assert_eq!(
+            bankers_rounding(Num::Float(5.5), 65_536).unwrap_err().class,
+            "OverflowError"
+        );
+        assert_eq!(
+            bankers_rounding(Num::Int(5), 65_536).unwrap_err().class,
+            "OverflowError"
+        );
+        assert_eq!(bankers_rounding(Num::Int(5), 300).unwrap(), 5.0);
+        assert_eq!(
+            bankers_rounding(Num::Int(i128::MIN), 0).unwrap_err().class,
+            "NotImplementedError"
+        );
+        assert!(format_duration(i128::MIN, true).starts_with('-'));
+    }
+
+    #[test]
     fn bot03_repr_float_matches_python() {
         for (x, s) in [
             (0.0, "0.0"),
@@ -650,6 +786,16 @@ mod tests {
         ] {
             assert_eq!(py_repr_float(x), s, "{x}");
         }
+    }
+
+    #[test]
+    fn bot03_1b_rounding_past_2_53_divides_whole_numbers_as_python_does() {
+        let legacy = |x: f64, p| py_str(bankers_rounding_legacy(Num::Float(x), p).unwrap());
+        assert_eq!(legacy(1e14, 2), "100000000000000.0");
+        assert_eq!(legacy(-123456789012345.67, 2), "-123456789012345.69");
+        assert_eq!(legacy(1e40, 2), "1e+40");
+        assert_eq!(bankers_rounding(Num::Float(1e300), 2).unwrap(), 1e300);
+        assert_eq!(bankers_rounding(Num::Int(10i128.pow(30)), 9).unwrap(), 1e30);
     }
 
     #[test]

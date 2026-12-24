@@ -5,8 +5,9 @@ Usage (dev container, cwd the bench's sites folder, the bench's stock python):
 
 Run by tools/m5-fixture for every M5 site, so the stock and RFrappe sites of each pair hold the
 same records. Idempotent: DocTypes are reloaded from qa_m5's files (a no-op when unchanged) and
-every record has a fixed name, owner and timestamps and is inserted only when missing. It never
-reads or prints site_config.json values.
+every record has a fixed name, owner and timestamps and is inserted only when missing (the batch
+5c rows are also put back when a case changed them). It never reads or prints site_config.json
+values.
 
 What it makes, for the role M5 Clerk and the user m5-clerk@example.com:
   - M5 Perm Ref: DocPerm for System Manager only; Custom DocPerm rows (System Manager full, M5
@@ -201,6 +202,8 @@ def workflow_fixture():
 	qa4b_fixture()
 	qa5a_fixture()
 	qa5b_fixture()
+	qa5c_fixture()
+	qa1b_fixture()
 
 
 QA4B_STATES = ("S Draft", "S A", "S B", "S Approved", "S Revised", "S Expr", "S Broken", "S Clerk")
@@ -432,6 +435,160 @@ def qa5b_fixture():
 		" where parent in ('M5 Assign Doc', 'M5 Assign Single', 'M5 Plain Doc', 'M5 NoCols', 'M5 Event Holder')"
 		" and name not like 'qa-%'"
 	)
+	frappe.clear_cache()
+	frappe.db.commit()
+
+
+FORM5C = ("M5 Form Item", "M5 Form Multi", "M5 Form Twin A", "M5 Form Twin B", "M5 Form Submit Item", "M5 Form Label", "M5 Form Doc",
+	"M5 Form Link", "M5 Form Twin", "M5 Form Hidden", "M5 Form Submit", "M5 Form Exempt")
+BASE5C = "2026-01-02 00:00:00.000000"
+CLERK5C, OTHER5C = "m5-clerk@example.com", "m5-other@example.com"
+FORM5C_ROWS = (
+	("M5 Form Label", "q5c-l1", {"code": "q5c-l1", "label": "Label One"}),
+	("M5 Form Label", "q5c-l2", {"code": "q5c-l2"}),
+	("M5 Form Label", "q5c-l3", {"code": "q5c-l3", "label": "Label Three"}),
+	# linked by q5c-f1, whose save checks its links; their names stay outside the q5c% clean-up
+	("M5 Order", "m5f-order", {"title": "m5f-order"}),
+	("M5 Form Submit", "m5f-submit", {"title": "m5f-submit", "amount": 1}),
+	("M5 Form Doc", "q5c-f1", {"title": "q5c-f1", "subject": "F one", "state": "Open", "order": "m5f-order", "submit_ref": "m5f-submit",
+		"label_ref": "q5c-l1", "secret_ref": "q5c-l3", "ref_type": "M5 Form Label", "ref_name": "q5c-l2", "party": OTHER5C, "amount": 5,
+		"secret": "s-f1", "phone": "5551234567", "starts_on": "2026-01-03", "ends_on": "2026-01-04", "modified_by": CLERK5C}),
+	("M5 Form Item", "q5c-f1-1", {"parent": "q5c-f1", "parenttype": "M5 Form Doc", "parentfield": "lines", "idx": 1, "item": "one",
+		"label_ref": "q5c-l3", "order_ref": "m5f-order", "qty": 1, "cost": 7, "code": "code-1"}),
+	("M5 Form Item", "q5c-f1-2", {"parent": "q5c-f1", "parenttype": "M5 Form Doc", "parentfield": "lines", "idx": 2, "item": "two", "qty": 2, "cost": 8}),
+	("M5 Form Multi", "q5c-f1-l1", {"parent": "q5c-f1", "parenttype": "M5 Form Doc", "parentfield": "labels", "idx": 1, "label": "q5c-l1"}),
+	("M5 Form Doc", "q5c-f2", {"title": "q5c-f2", "owner": CLERK5C}),
+	("M5 Form Doc", "q5c-denied", {"title": "q5c-denied"}),
+	("M5 Form Doc", "q5c-fail", {"title": "q5c-fail"}),
+	("M5 Form Doc", "q5c-hookfail", {"title": "q5c-hookfail"}),
+	("M5 Form Doc", "q5c f/3 &é", {"title": "q5c f/3 &é"}),
+	("M5 Auto Doc", 900001, {}),
+)
+
+
+def qa5c_fixture():
+	"""QA's batch 5c cases (tools/desk5c_corpus.py): the M5 Form DocTypes (views, seen, masks,
+	permission levels, a dashboard with links, form assets, a background queue, an exempt DocType) and
+	their rows by SQL, with fixed names and `modified` = `creation`, which the cases' clean-up relies on."""
+	for dt in FORM5C:
+		frappe.reload_doc("qa_m5", "doctype", frappe.scrub(dt))
+	frappe.db.commit()
+	for dt, name, values in FORM5C_ROWS:
+		row = {"name": name, "creation": BASE5C, "modified": BASE5C, "owner": "Administrator", "modified_by": "Administrator",
+			"docstatus": 0, "idx": 0, **values}
+		if frappe.db.exists(dt, name):
+			# an older version of the cases saved some of these rows and did not put them back
+			frappe.db.sql(f"update `tab{dt}` set {', '.join(f'`{k}`=%s' for k in row)} where name=%s", (*row.values(), name))
+		else:
+			cols = ", ".join(f"`{k}`" for k in row)
+			frappe.db.sql(f"insert into `tab{dt}` ({cols}) values ({', '.join(['%s'] * len(row))})", tuple(row.values()))
+	frappe.db.sql(
+		"update `tabDocField` set name = concat('qa-', parent, '-', fieldname)"
+		" where parent in %s and name not like 'qa-%%'", (FORM5C,)
+	)
+	# the `links` rows have hash names; the cases read them back
+	frappe.db.sql(
+		"update `tabDocType Link` set name = concat('qa-', parent, '-', idx) where parent='M5 Form Doc' and name not like 'qa-%%'"
+	)
+	frappe.clear_cache()
+	frappe.db.commit()
+
+
+# QA's batch 1b cases (tools/utils1b_qa_cases.py), QA's code as given.
+BASE5 = "2026-12-20 01:04:{:02d}.000000"
+QA1B_DOCTYPES = ("m5_tree_item", "m5_tree", "m5_tree_own", "m5_goal", "m5_goal_entry")
+TREEUSER = "m5-tree@example.com"
+# name, parent, is_group, lft, rgt
+QA1B_TREE = (
+	("t-root", "", 1, 1, 20), ("t-a", "t-root", 1, 2, 9), ("t-a1", "t-a", 0, 3, 4), ("t-a2", "t-a", 1, 5, 8),
+	("t-a2x", "t-a2", 0, 6, 7), ("t-b", "t-root", 1, 10, 15), ("t-b1", "t-b", 0, 11, 12), ("t-b2", "t-b", 0, 13, 14),
+	("t-c", "t-root", 0, 16, 17), ("t-d", "t-root", 1, 18, 19),
+)
+# Two roots, one with a NULL parent and one with '': stock treats them differently (0.1 row 7).
+QA1B_OWN = (("o-1", None, 1, 1, 6), ("o-2", "o-1", 1, 2, 5), ("o-3", "o-2", 0, 3, 4), ("o-9", "", 1, 7, 8))
+QA1B_GOALS = (
+	("q1b-g1", {"currency": "INR", "target": 200, "total": 150, "node": "t-a"}),
+	("q1b-g2", {"target": 0, "total": 7.5}),  # its history: goal_dates()
+	("q1b-g3", {"target": 10, "total": 3, "history": "junk {"}),
+)
+# name, goal, amount, months before this one, day, kind, node. Changed from QA's list, whose fixed dates of 2025-12 to
+# 2026-12 leave the route's 12-month window from January 2027: goal_dates() sets the dates at each run.
+QA1B_ENTRIES = (
+	("q1b-e1", "q1b-g1", 100, 0, 3, "A", "t-a"), ("q1b-e2", "q1b-g1", 50, 0, 10, "A", "t-b"),
+	("q1b-e3", "q1b-g1", 70, 1, 5, "B", "t-a1"), ("q1b-e4", "q1b-g1", 30, 5, 1, "B", None),
+	("q1b-e5", "q1b-g1", 20, 12, 15, "A", "t-a"), ("q1b-e6", "q1b-g3", 9, 0, 1, "A", None),
+)
+# doctype, name, content. MyISAM ignores a word found in half the rows or more, so the fillers matter.
+QA1B_SEARCH = (
+	("M5 Search Doc", "s-alpha", "Label : quokkaword alphaonly"), ("M5 Search Doc", "s-beta", "Label : quokkaword betaonly"),
+	("M5 Search Doc", "s-gone", "Label : quokkaword gone"), ("M5 Perm Doc", "d-a", "Title : quokkaword permdoc"),
+	("M5 Perm Doc", "hp-denied", "Title : quokkaword denied"), ("M5 Owner Doc", "own-admin", "Title : quokkaword owned"),
+	("M5 Goal", "q1b-g1", "Title : quokkaword notallowed"),
+) + tuple(("M5 Order", f"q1b-filler-{i}", f"Title : fillerword{i} nothing") for i in range(20))
+
+
+def insert_rows(doctype, rows, base, first):
+	for n, (name, values) in enumerate(rows, first):
+		if frappe.db.exists(doctype, name):
+			continue
+		ts = base.format(n)
+		values = {"name": name, "creation": ts, "modified": ts, "owner": "Administrator", "modified_by": "Administrator",
+			"docstatus": 0, **{k: v for k, v in values.items() if v is not None}}
+		cols = ", ".join(f"`{k}`" for k in values)
+		frappe.db.sql(f"insert into `tab{doctype}` ({cols}) values ({', '.join(['%s'] * len(values))})", tuple(values.values()))
+
+
+def goal_dates():
+	"""The goal rows' dates, relative to the site's current month: written at every run, `modified` left alone."""
+	today = frappe.utils.now_datetime()
+
+	def month(back):
+		n = today.year * 12 + today.month - 1 - back
+		return n // 12, n % 12 + 1
+
+	for name, _goal, _amount, back, day, _kind, _node in QA1B_ENTRIES:
+		frappe.db.sql("update `tabM5 Goal Entry` set posting_date=%s where name=%s", ("{:04d}-{:02d}-{:02d}".format(*month(back), day), name))
+	(y1, m1), (y0, m0) = month(1), month(0)
+	frappe.db.sql("update `tabM5 Goal` set history=%s where name='q1b-g2'", (f'{{"{m1:02d}-{y1}": 5, "{m0:02d}-{y0}": 1}}',))
+
+
+def qa1b_fixture():
+	"""QA's batch 1b cases (internal/qa1b-cases.md section 0.2)."""
+	for dt in QA1B_DOCTYPES:
+		frappe.reload_doc("qa_m5", "doctype", dt)
+	frappe.db.commit()
+	node = lambda pf: lambda r: (r[0], {"title": r[0], pf: r[1], "is_group": r[2], "lft": r[3], "rgt": r[4], "old_parent": r[1]})
+	insert_rows("M5 Tree", [node("parent_m5_tree")(r) for r in QA1B_TREE], BASE5, 1)
+	insert_rows("M5 Tree Own", [node("reports_to")(r) for r in QA1B_OWN], BASE5, 11)
+	insert_rows("M5 Tree Item", [(f"t-a1-{i}", {"parent": "t-a1", "parenttype": "M5 Tree", "parentfield": "lines", "idx": i,
+		"item": f"i{i}", "qty": i}) for i in (1, 2)], BASE5, 15)
+	insert_rows("M5 Goal", [(n, {"title": n, **v}) for n, v in QA1B_GOALS], BASE5, 17)
+	insert_rows("M5 Goal Entry", [(n, {"title": n, "goal": g, "amount": a, "kind": k, "node": t})
+		for n, g, a, _back, _day, k, t in QA1B_ENTRIES], BASE5, 20)
+	goal_dates()
+	if not frappe.db.exists("User", TREEUSER):
+		frappe.get_doc({"doctype": "User", "email": TREEUSER, "first_name": "M5", "last_name": "Tree", "send_welcome_email": 0,
+			"roles": [{"role": "M5 Clerk"}]}).insert(ignore_permissions=True)
+	frappe.db.sql("update tabUser set creation=%s, modified=%s where name=%s", (BASE5.format(30), BASE5.format(30), TREEUSER))
+	insert_rows("User Permission", [("qa1b-up-tree", {"user": TREEUSER, "allow": "M5 Tree", "for_value": "t-a",
+		"apply_to_all_doctypes": 1, "is_default": 0, "hide_descendants": 0})], BASE5, 31)
+	insert_rows("Block Module", [("qa1b-block", {"parent": TREEUSER, "parenttype": "User", "parentfield": "block_modules",
+		"idx": 1, "module": "QA M5"})], BASE5, 32)
+	insert_rows("Global Search DocType", [(f"qa1b-gs-{i}", {"parent": "Global Search Settings", "parenttype": "Global Search Settings",
+		"parentfield": "allowed_in_global_search", "idx": i, "document_type": dt})
+		for i, dt in enumerate(("M5 Search Doc", "M5 Perm Doc", "M5 Owner Doc"), 1)], BASE5, 33)
+	insert_rows("Dashboard Chart", [("q1b-chart", {"chart_name": "q1b-chart", "chart_type": "Custom"})], BASE5, 36)
+	for doctype, name, content in QA1B_SEARCH:
+		frappe.db.sql("replace into __global_search (doctype, name, title, content, route, published) values (%s, %s, %s, %s, '', 0)",
+			(doctype, name, name, content))
+	from frappe.utils.xlsxutils import make_xlsx
+	if not frappe.db.exists("File", "qa1b-xlsx"):
+		content = make_xlsx([["Code", "Qty", "When"], ["a", 1, None], [None, 2.5, "x"]], "Sheet One").getvalue()
+		frappe.get_doc({"doctype": "File", "file_name": "qa1b.xlsx", "is_private": 1, "content": content}).insert(
+			ignore_permissions=True, set_name="qa1b-xlsx")
+	insert_rows("File", [("qa1b-lost", {"file_name": "qa1b-lost.xlsx", "is_private": 1, "file_url": "/private/files/qa1b-lost.xlsx"})], BASE5, 37)
+	frappe.db.sql("update `tabDocField` set name = concat('qa-', parent, '-', fieldname)"
+		" where parent in ('M5 Tree Item', 'M5 Tree', 'M5 Tree Own', 'M5 Goal', 'M5 Goal Entry') and name not like 'qa-%'")
 	frappe.clear_cache()
 	frappe.db.commit()
 

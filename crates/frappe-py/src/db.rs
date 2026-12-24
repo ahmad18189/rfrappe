@@ -11,6 +11,7 @@
 //! Python's `re` and `str` methods are used where stock uses them, so case folding and
 //! whitespace follow Python's rules, not Rust's.
 
+use crate::qb::RunQuery;
 use crate::{frappe_exception, Database};
 use frappe_core::txn;
 use pyo3::exceptions::{PyNotImplementedError, PyTypeError};
@@ -32,6 +33,7 @@ pub(crate) fn not_built(what: &str) -> PyErr {
 }
 
 pub(crate) fn frappe(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
+    crate::recursion::room()?;
     py.import("frappe")
 }
 
@@ -531,19 +533,16 @@ pub(crate) fn sql<'py>(
     }
 
     let cursor = db.cursor(py, &link)?;
-    if let Err(e) = cursor.call_method1("execute", (&text, values.as_ref())) {
-        let _ = db.close_cursor(py, &cursor, false);
-        handle_error(db, py, e, &text, values.as_ref(), o.ignore_ddl)?;
-    }
-
-    let executed = cursor.getattr("_executed")?;
-    let mogrified = if executed.is_instance_of::<pyo3::types::PyBytes>() {
-        executed.call_method0("decode")?
-    } else {
-        executed
-    };
-    db.set_last_query(mogrified.str()?.to_cow()?.into_owned());
-    log_query(py, &mogrified, &qtype, debug)?;
+    send(
+        db,
+        py,
+        &cursor,
+        &text,
+        values.as_ref(),
+        &qtype,
+        debug,
+        o.ignore_ddl,
+    )?;
     if let Some(t) = started {
         log_str(
             py,
@@ -610,6 +609,34 @@ pub(crate) fn sql<'py>(
     };
     db.close_cursor(py, &cursor, false)?;
     Ok(out)
+}
+
+/// The one place RFrappe hands a statement to the driver, for `sql` and for the raw path of
+/// `Database::execute`: the error handling, `last_query` and the query log are the
+/// same whichever way a statement comes.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn send<'py>(
+    db: &Database,
+    py: Python<'py>,
+    cursor: &Bound<'py, PyAny>,
+    text: &Bound<'py, PyAny>,
+    values: Option<&Bound<'py, PyAny>>,
+    qtype: &str,
+    debug: bool,
+    ignore_ddl: bool,
+) -> PyResult<()> {
+    if let Err(e) = cursor.call_method1("execute", (text, values)) {
+        let _ = db.close_cursor(py, cursor, false);
+        handle_error(db, py, e, text, values, ignore_ddl)?;
+    }
+    let executed = cursor.getattr("_executed")?;
+    let mogrified = if executed.is_instance_of::<pyo3::types::PyBytes>() {
+        executed.call_method0("decode")?
+    } else {
+        executed
+    };
+    db.set_last_query(mogrified.str()?.to_cow()?.into_owned());
+    log_query(py, &mogrified, qtype, debug)
 }
 
 /// The error branches of `sql` (database.py:286-327).
@@ -927,7 +954,7 @@ fn truthy<'py>(py: Python<'py>) -> Bound<'py, PyAny> {
 }
 
 fn run_pluck<'py>(py: Python<'py>, query: &Bound<'py, PyAny>) -> R<'py> {
-    query.call_method("run", (), Some(&kw(py, &[("pluck", truthy(py))])?))
+    query.run_query_with(Some(&kw(py, &[("pluck", truthy(py))])?))
 }
 
 fn eq<'py>(a: &Bound<'py, PyAny>, b: impl IntoPyObject<'py>) -> R<'py> {
@@ -1083,7 +1110,7 @@ pub(crate) fn bulk_insert<'py>(
             return Ok(());
         }
         let chunk = PyTuple::new(py, chunk)?;
-        query.call_method1("insert", chunk)?.call_method0("run")?;
+        query.call_method1("insert", chunk)?.run_query()?;
     }
 }
 
@@ -1215,17 +1242,13 @@ fn build_and_run_bulk_update<'py>(
             "where",
             (dt.getattr("name")?.call_method1("isin", (docnames,))?,),
         )?
-        .call_method(
-            "run",
-            (),
-            Some(&kw(
-                py,
-                &[(
-                    "debug",
-                    pyo3::types::PyBool::new(py, debug).to_owned().into_any(),
-                )],
-            )?),
-        )?;
+        .run_query_with(Some(&kw(
+            py,
+            &[(
+                "debug",
+                pyo3::types::PyBool::new(py, debug).to_owned().into_any(),
+            )],
+        )?))?;
     Ok(())
 }
 
@@ -1280,7 +1303,7 @@ pub(crate) fn defaults_for<'py>(py: Python<'py>, parent: &str) -> R<'py> {
             (table.getattr("defkey")?, table.getattr("defvalue")?),
         )?
         .call_method1("orderby", ("creation",))?
-        .call_method("run", (), Some(&kw(py, &[("as_dict", truthy(py))])?))?;
+        .run_query_with(Some(&kw(py, &[("as_dict", truthy(py))])?))?;
     let defaults = frappe(py)?.getattr("_dict")?.call0()?;
     for d in res.try_iter()? {
         let d = d?;

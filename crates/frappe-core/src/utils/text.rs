@@ -74,7 +74,8 @@ const ALPHANUMERIC: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWX
 pub fn random_string(length: usize) -> std::io::Result<String> {
     use std::io::Read;
     let mut source = std::fs::File::open("/dev/urandom")?;
-    let mut out = String::with_capacity(length);
+    let mut out = String::new();
+    out.try_reserve_exact(length)?; // no room: ErrorKind::OutOfMemory
     let mut byte = [0u8; 1];
     while out.len() < length {
         source.read_exact(&mut byte)?;
@@ -394,6 +395,10 @@ mod tests {
 
     #[test]
     fn bot03_random_string_and_hash() {
+        assert_eq!(
+            random_string(usize::MAX).unwrap_err().kind(),
+            std::io::ErrorKind::OutOfMemory
+        );
         let s = random_string(40).unwrap();
         assert_eq!(s.len(), 40);
         assert!(s.bytes().all(|b| ALPHANUMERIC.contains(&b)));

@@ -6,7 +6,8 @@
 //! with stock's text, so the database sees what stock sends. Python's `re` is used where stock
 //! matches a Python regular expression, so the character classes are Python's.
 
-use crate::utils::{frappe, kw, s, tr};
+use crate::qb::RunQuery;
+use crate::utils::{frappe, kw, raise, s, tr};
 use frappe_core::naming as core;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -97,7 +98,7 @@ fn locked_current<'py>(py: Python<'py>, key: &Bound<'py, PyAny>) -> R<'py> {
         )?
         .call_method0("for_update")?
         .call_method1("select", ("current",))?
-        .call_method0("run")
+        .run_query()
 }
 
 /// The first value of the first row, or None.
@@ -111,7 +112,7 @@ fn first_value<'py>(rows: &Bound<'py, PyAny>) -> PyResult<Option<Bound<'py, PyAn
 
 /// `getseries(key, digits)` (naming.py:408-432), MariaDB branch.
 #[pyfunction]
-pub(crate) fn getseries(py: Python<'_>, key: &Bound<'_, PyAny>, digits: usize) -> PyResult<String> {
+pub(crate) fn getseries(py: Python<'_>, key: &Bound<'_, PyAny>, digits: i64) -> PyResult<String> {
     let current = match first_value(&locked_current(py, key)?)? {
         Some(current) => {
             db(py)?.call_method1(
@@ -134,7 +135,7 @@ pub(crate) fn getseries(py: Python<'_>, key: &Bound<'_, PyAny>, digits: usize) -
             1
         }
     };
-    Ok(core::zero_pad(current, digits))
+    core::zero_pad(current, digits).map_err(|e| raise(py, e))
 }
 
 /// `has_custom_parser(e)` (naming.py:390-392).
@@ -209,7 +210,7 @@ pub(crate) fn parse_naming_series<'py>(
                     Some(generator) if !generator.is_none() => {
                         generator.call1((name.as_str(), digits))?
                     }
-                    _ => s(py, &getseries(py, &s(py, &name), digits)?),
+                    _ => s(py, &getseries(py, &s(py, &name), digits as i64)?),
                 }
             }
         } else if let Some(method) =
@@ -370,8 +371,8 @@ impl NamingSeries {
                 move |args: &Bound<'_, PyTuple>,
                       _kw: Option<&Bound<'_, PyDict>>|
                       -> PyResult<String> {
-                    let digits: usize = args.get_item(1)?.extract()?;
-                    Ok(core::zero_pad(count, digits))
+                    let digits: i64 = args.get_item(1)?.extract()?;
+                    core::zero_pad(count, digits).map_err(|e| raise(args.py(), e))
                 },
             )?;
             out.push(self.parse_with(py, doc.clone(), fake.into_any())?);
@@ -399,7 +400,7 @@ impl NamingSeries {
             qb.call_method1("into", (&series,))?
                 .call_method1("insert", (prefix.as_str(), 0))?
                 .call_method1("columns", ("name", "current"))?
-                .call_method0("run")?;
+                .run_query()?;
         }
         let count = cint(py, &new_count)?;
         qb.call_method1("update", (&series,))?
@@ -410,7 +411,7 @@ impl NamingSeries {
                     .getattr("name")?
                     .call_method1("__eq__", (prefix.as_str(),))?,),
             )?
-            .call_method0("run")?;
+            .run_query()?;
         Ok(())
     }
 
@@ -461,13 +462,16 @@ pub(crate) fn hash_name(py: Python<'_>) -> PyResult<String> {
 
 /// `_generate_random_string(length=10)` (naming.py:310-323).
 #[pyfunction]
-#[pyo3(signature = (length=10))]
-pub(crate) fn generate_random_string(length: usize) -> PyResult<String> {
-    let bytes =
-        frappe_core::site::random_bytes(length).map_err(pyo3::exceptions::PyOSError::new_err)?;
+pub(crate) fn generate_random_string(length: Bound<'_, PyAny>) -> PyResult<String> {
+    // Python's own function, as in stock: it refuses a negative length and one there is no memory for.
+    let bytes: Vec<u8> = length
+        .py()
+        .import("secrets")?
+        .call_method1("token_bytes", (&length,))?
+        .extract()?;
     Ok(core::b32hexencode(&bytes)
         .chars()
-        .take(length)
+        .take(bytes.len())
         .collect::<String>()
         .to_lowercase())
 }

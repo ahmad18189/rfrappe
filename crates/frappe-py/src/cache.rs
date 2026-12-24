@@ -1,12 +1,14 @@
 //! The parts of `frappe.cache` (`RedisWrapper`, frappe:frappe/utils/redis_wrapper.py) that the
 //! request cycle uses, on stock's key format `"{db_name}|{key}"` (:60-70) and pickle protocol 5
-//! (:22), against the bench's `redis_cache` server. The Redis client is redis-py's, held as
-//! `frappe.cache`; Python's `pickle` serialises values so either implementation can read them.
+//! (:22), against the bench's `redis_cache` server. The client is `frappe.cache` itself, a
+//! RedisWrapper (`redis_wrapper`); these functions call its underlying redis-py commands with full
+//! key names. Python's `pickle` serialises values so either implementation can read them, of the
+//! types both share only (`shared_value`).
 
+use crate::redis_wrapper::base;
+use crate::shared_value::{dumps, loads};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyTuple};
-
-const PICKLE_PROTOCOL: i32 = 5;
 
 /// `make_key(key)` for a site key (no user, not shared).
 pub(crate) fn make_key(py: Python<'_>, key: &str) -> PyResult<Vec<u8>> {
@@ -32,7 +34,7 @@ fn client(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
 
 /// `frappe.cache`, or None when the site has no `redis_cache`: then there is no shared tier to
 /// read, write or clear.
-fn shared_client(py: Python<'_>) -> PyResult<Option<Bound<'_, PyAny>>> {
+pub(crate) fn shared_client(py: Python<'_>) -> PyResult<Option<Bound<'_, PyAny>>> {
     let cache = py.import("frappe")?.getattr("cache")?;
     Ok((!cache.is_none()).then_some(cache))
 }
@@ -46,7 +48,7 @@ pub(crate) fn lpush(py: Python<'_>, key: &str, value: &Bound<'_, PyAny>) -> PyRe
         ));
     };
     let name = PyBytes::new(py, &make_key(py, key)?);
-    match client.call_method1("lpush", (name, value)) {
+    match base(&client, "lpush", [name.into_any(), value.clone()], None) {
         Ok(_) => Ok(()),
         Err(e) if connection_error(py, &e) => {
             Err(pyo3::exceptions::PyConnectionError::new_err(e.to_string()))
@@ -63,7 +65,7 @@ fn local_cache(py: Python<'_>) -> PyResult<Bound<'_, PyDict>> {
         .cast_into::<PyDict>()?)
 }
 
-fn connection_error(py: Python<'_>, err: &PyErr) -> bool {
+pub(crate) fn connection_error(py: Python<'_>, err: &PyErr) -> bool {
     py.import("redis.exceptions")
         .and_then(|m| m.getattr("ConnectionError"))
         .is_ok_and(|cls| err.is_instance(py, &cls))
@@ -85,7 +87,7 @@ pub(crate) fn get_value<'py>(py: Python<'py>, key: &str) -> PyResult<Option<Boun
     if raw.is_none() {
         return Ok(None);
     }
-    let value = py.import("pickle")?.call_method1("loads", (raw,))?;
+    let value = loads(key, &raw)?;
     local.set_item(&name, &value)?;
     Ok(Some(value))
 }
@@ -109,20 +111,12 @@ pub(crate) fn set_value_ex(
     value: &Bound<'_, PyAny>,
     expires_in_sec: u64,
 ) -> PyResult<()> {
-    if !plain(py, value)? {
-        return Err(pyo3::exceptions::PyTypeError::new_err(format!(
-            "RFrappe writes only plain builtin values to the cache; {key} is a {}",
-            value.get_type().name()?
-        )));
-    }
+    let data = dumps(key, value)?;
     let name = PyBytes::new(py, &make_key(py, key)?);
     local_cache(py)?.set_item(&name, value)?;
     let Some(client) = shared_client(py)? else {
         return Ok(());
     };
-    let data = py
-        .import("pickle")?
-        .call_method1("dumps", (value, PICKLE_PROTOCOL))?;
     let kwargs = PyDict::new(py);
     kwargs.set_item("name", &name)?;
     kwargs.set_item("value", data)?;
@@ -137,20 +131,12 @@ pub(crate) fn set_value_ex(
 /// `set_value(key, val)` with no expiry (redis_wrapper.py:72-90): `frappe.local.cache`, then a
 /// plain Redis SET, for a value of plain builtins (decision 0005).
 pub(crate) fn set_value(py: Python<'_>, key: &str, value: &Bound<'_, PyAny>) -> PyResult<()> {
-    if !plain(py, value)? {
-        return Err(pyo3::exceptions::PyTypeError::new_err(format!(
-            "RFrappe writes only plain builtin values to the cache; {key} is a {}",
-            value.get_type().name()?
-        )));
-    }
+    let data = dumps(key, value)?;
     let name = PyBytes::new(py, &make_key(py, key)?);
     local_cache(py)?.set_item(&name, value)?;
     let Some(client) = shared_client(py)? else {
         return Ok(());
     };
-    let data = py
-        .import("pickle")?
-        .call_method1("dumps", (value, PICKLE_PROTOCOL))?;
     match client.call_method1("set", (&name, data)) {
         Ok(_) => Ok(()),
         Err(e) if connection_error(py, &e) => Ok(()),
@@ -253,7 +239,8 @@ pub(crate) fn hget<'py>(
     let Some(client) = shared_client(py)? else {
         return Ok(None);
     };
-    let raw = match client.call_method1("hget", (&full, key)) {
+    let field = crate::utils::s(py, key);
+    let raw = match base(&client, "hget", [full.clone().into_any(), field], None) {
         Ok(v) => v,
         Err(e) if connection_error(py, &e) => return Ok(None),
         Err(e) => return Err(e),
@@ -261,7 +248,7 @@ pub(crate) fn hget<'py>(
     if raw.is_none() {
         return Ok(None);
     }
-    let value = py.import("pickle")?.call_method1("loads", (raw,))?;
+    let value = loads(&format!("{name}[{key}]"), &raw)?;
     let slot = match local.get_item(&full)? {
         Some(d) => d,
         None => {
@@ -281,6 +268,7 @@ pub(crate) fn hset(
     key: &str,
     value: &Bound<'_, PyAny>,
 ) -> PyResult<()> {
+    let data = dumps(&format!("{name}[{key}]"), value)?;
     let full = PyBytes::new(py, &make_key(py, name)?);
     let local = local_cache(py)?;
     let slot = match local.get_item(&full)? {
@@ -292,10 +280,8 @@ pub(crate) fn hset(
         }
     };
     slot.set_item(key, value)?;
-    let data = py
-        .import("pickle")?
-        .call_method1("dumps", (value, PICKLE_PROTOCOL))?;
-    match client(py)?.call_method1("hset", (&full, key, data)) {
+    let field = crate::utils::s(py, key);
+    match base(&client(py)?, "hset", [full.into_any(), field, data], None) {
         Ok(_) => Ok(()),
         Err(e) if connection_error(py, &e) => Ok(()),
         Err(e) => Err(e),
@@ -306,12 +292,11 @@ pub(crate) fn hset(
 /// `pickle.loads`, keys as Redis returns them (bytes). Stock catches no connection error here.
 pub(crate) fn hgetall<'py>(py: Python<'py>, name: &str) -> PyResult<Bound<'py, PyDict>> {
     let full = PyBytes::new(py, &make_key(py, name)?);
-    let raw = client(py)?.call_method1("hgetall", (&full,))?;
+    let raw = base(&client(py)?, "hgetall", [full.into_any()], None)?;
     let out = PyDict::new(py);
-    let loads = py.import("pickle")?.getattr("loads")?;
     for item in raw.call_method0("items")?.try_iter()? {
         let item = item?;
-        out.set_item(item.get_item(0)?, loads.call1((item.get_item(1)?,))?)?;
+        out.set_item(item.get_item(0)?, loads(name, &item.get_item(1)?)?)?;
     }
     Ok(out)
 }
@@ -333,6 +318,19 @@ pub(crate) fn delete_value(py: Python<'_>, key: &str) -> PyResult<()> {
 /// `client_cache.get_value(key)` with no local tier (decision 0005): Redis, then `pickle.loads`.
 /// A connection error reads as a miss, as in stock (redis_wrapper.py:534-537).
 pub(crate) fn get_shared<'py>(py: Python<'py>, key: &str) -> PyResult<Option<Bound<'py, PyAny>>> {
+    match get_raw(py, key)? {
+        Some(raw) => loads(key, &raw).map(Some),
+        None => Ok(None),
+    }
+}
+
+/// `get_shared` of a key that only RFrappe writes: a value that cannot be read is a miss, and the
+/// caller replaces it.
+pub(crate) fn get_own<'py>(py: Python<'py>, key: &str) -> PyResult<Option<Bound<'py, PyAny>>> {
+    Ok(get_raw(py, key)?.and_then(|raw| loads(key, &raw).ok()))
+}
+
+fn get_raw<'py>(py: Python<'py>, key: &str) -> PyResult<Option<Bound<'py, PyAny>>> {
     let Some(client) = shared_client(py)? else {
         return Ok(None);
     };
@@ -342,62 +340,18 @@ pub(crate) fn get_shared<'py>(py: Python<'py>, key: &str) -> PyResult<Option<Bou
         Err(e) if connection_error(py, &e) => return Ok(None),
         Err(e) => return Err(e),
     };
-    if raw.is_none() {
-        return Ok(None);
-    }
-    Ok(Some(py.import("pickle")?.call_method1("loads", (raw,))?))
-}
-
-/// Whether `value` is plain data a stock process unpickles as stock wrote it: exact `dict`,
-/// `list`, `tuple`, `str`, `int`, `float`, `bool`, `None` (decision 0005), and `frappe._dict`,
-/// which both implementations define as `frappe.types.frappedict._dict`, a `dict` with
-/// `__slots__ = ()` and `__getstate__`/`__setstate__` of the dict itself
-/// (frappe:frappe/types/frappedict.py:14-28), so it pickles to the same bytes in both.
-fn plain(py: Python<'_>, value: &Bound<'_, PyAny>) -> PyResult<bool> {
-    let builtins = py.import("builtins")?;
-    let ty = value.get_type();
-    let is = |name: &str| -> PyResult<bool> { Ok(ty.is(&builtins.getattr(name)?)) };
-    let frappe_dict = py.import("frappe.types.frappedict")?.getattr("_dict")?;
-    if value.is_none() || is("str")? || is("int")? || is("float")? || is("bool")? {
-        return Ok(true);
-    }
-    if is("list")? || is("tuple")? {
-        for item in value.try_iter()? {
-            if !plain(py, &item?)? {
-                return Ok(false);
-            }
-        }
-        return Ok(true);
-    }
-    if is("dict")? || ty.is(&frappe_dict) {
-        for item in value.call_method0("items")?.try_iter()? {
-            let item = item?;
-            if !plain(py, &item.get_item(0)?)? || !plain(py, &item.get_item(1)?)? {
-                return Ok(false);
-            }
-        }
-        return Ok(true);
-    }
-    Ok(false)
+    Ok((!raw.is_none()).then_some(raw))
 }
 
 /// `client_cache.set_value(key, value)` (redis_wrapper.py:72-90, 612-620) for a value of plain
 /// builtins only, pickled with stock's protocol and no expiry; anything else is refused and not
 /// written, so a stock worker never meets a class it cannot load (decision 0005).
 pub(crate) fn set_shared(py: Python<'_>, key: &str, value: &Bound<'_, PyAny>) -> PyResult<()> {
-    if !plain(py, value)? {
-        return Err(pyo3::exceptions::PyTypeError::new_err(format!(
-            "RFrappe writes only plain builtin values to the shared cache; {key} is a {}",
-            value.get_type().name()?
-        )));
-    }
+    let data = dumps(key, value)?;
     let Some(client) = shared_client(py)? else {
         return Ok(());
     };
     let name = PyBytes::new(py, &make_key(py, key)?);
-    let data = py
-        .import("pickle")?
-        .call_method1("dumps", (value, PICKLE_PROTOCOL))?;
     match client.call_method1("set", (&name, data)) {
         Ok(_) => Ok(()),
         Err(e) if connection_error(py, &e) => Ok(()),
@@ -464,6 +418,20 @@ pub(crate) fn clear_document_in_redis(
             let keys = site_keys(py, &document_cache_key(doctype, ""))?;
             delete_names(py, &keys)
         }
+    }
+}
+
+/// Take away the document kept under `key` (a `document_cache_key`), without the rest of what
+/// `clear_document_cache` does (decision 0007, A). True when there was one.
+pub(crate) fn unlink_document(py: Python<'_>, key: &str) -> PyResult<bool> {
+    let Some(client) = shared_client(py)? else {
+        return Ok(false);
+    };
+    let name = PyBytes::new(py, &make_key(py, key)?);
+    match client.call_method1("unlink", (name,)) {
+        Ok(n) => n.is_truthy(),
+        Err(e) if connection_error(py, &e) => Ok(false),
+        Err(e) => Err(e),
     }
 }
 
@@ -544,13 +512,8 @@ pub(crate) fn clear_document_cache(
             .into_any()
             .getattr("value_cache")?
             .cast_into::<PyDict>()?;
-        let stale: Vec<Bound<'_, PyAny>> = cache
-            .keys()
-            .iter()
-            .filter(|k| k.get_item(0).and_then(|d| d.eq(doctype)).unwrap_or(false))
-            .collect();
-        for k in stale {
-            cache.del_item(k)?;
+        if cache.contains(doctype)? {
+            cache.del_item(doctype)?;
         }
     }
     clear_document_in_redis(py, doctype, name.as_deref())?;

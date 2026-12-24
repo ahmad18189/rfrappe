@@ -1,0 +1,194 @@
+{
+ "actions": [],
+ "autoname": "field:title",
+ "creation": "2026-12-24 12:00:00.000000",
+ "custom": 0,
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "title",
+  "subject",
+  "state",
+  "order",
+  "submit_ref",
+  "label_ref",
+  "secret_ref",
+  "ref_type",
+  "ref_name",
+  "party",
+  "amount",
+  "secret",
+  "phone",
+  "starts_on",
+  "ends_on",
+  "lines",
+  "labels"
+ ],
+ "fields": [
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "label": "Title",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "subject",
+   "fieldtype": "Data",
+   "label": "Subject"
+  },
+  {
+   "fieldname": "state",
+   "fieldtype": "Select",
+   "label": "State",
+   "options": "\nOpen\nClosed"
+  },
+  {
+   "fieldname": "order",
+   "fieldtype": "Link",
+   "label": "Order",
+   "options": "M5 Order"
+  },
+  {
+   "fieldname": "submit_ref",
+   "fieldtype": "Link",
+   "label": "Submit Ref",
+   "options": "M5 Form Submit"
+  },
+  {
+   "fieldname": "label_ref",
+   "fieldtype": "Link",
+   "label": "Label Ref",
+   "options": "M5 Form Label"
+  },
+  {
+   "fieldname": "secret_ref",
+   "fieldtype": "Link",
+   "label": "Secret Ref",
+   "options": "M5 Form Label",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "ref_type",
+   "fieldtype": "Link",
+   "label": "Ref Type",
+   "options": "DocType"
+  },
+  {
+   "fieldname": "ref_name",
+   "fieldtype": "Dynamic Link",
+   "label": "Ref Name",
+   "options": "ref_type"
+  },
+  {
+   "fieldname": "party",
+   "fieldtype": "Link",
+   "label": "Party",
+   "options": "User"
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Int",
+   "label": "Amount"
+  },
+  {
+   "fieldname": "secret",
+   "fieldtype": "Data",
+   "label": "Secret",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "phone",
+   "fieldtype": "Data",
+   "label": "Phone",
+   "options": "Phone",
+   "mask": 1
+  },
+  {
+   "fieldname": "starts_on",
+   "fieldtype": "Date",
+   "label": "Starts On"
+  },
+  {
+   "fieldname": "ends_on",
+   "fieldtype": "Date",
+   "label": "Ends On"
+  },
+  {
+   "fieldname": "lines",
+   "fieldtype": "Table",
+   "label": "Lines",
+   "options": "M5 Form Item"
+  },
+  {
+   "fieldname": "labels",
+   "fieldtype": "Table MultiSelect",
+   "label": "Labels",
+   "options": "M5 Form Multi"
+  }
+ ],
+ "links": [
+  {
+   "group": "Links",
+   "link_doctype": "M5 Form Link",
+   "link_fieldname": "other_doc"
+  },
+  {
+   "hidden": 1,
+   "link_doctype": "M5 Toggle",
+   "link_fieldname": "title"
+  },
+  {
+   "group": "Twins",
+   "is_child_table": 1,
+   "link_doctype": "M5 Form Twin A",
+   "link_fieldname": "form_doc",
+   "parent_doctype": "M5 Form Twin",
+   "table_fieldname": "rows_a"
+  },
+  {
+   "group": "New group",
+   "link_doctype": "M5 Form Exempt",
+   "link_fieldname": "form_doc"
+  }
+ ],
+ "modified": "2026-12-24 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "QA M5",
+ "name": "M5 Form Doc",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "share": 1,
+   "print": 1,
+   "email": 1
+  },
+  {
+   "role": "System Manager",
+   "permlevel": 1,
+   "read": 1,
+   "write": 1
+  },
+  {
+   "role": "M5 Clerk",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "subject",
+ "track_changes": 1,
+ "track_seen": 1,
+ "track_views": 1
+}

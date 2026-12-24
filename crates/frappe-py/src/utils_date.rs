@@ -393,7 +393,7 @@ fn get_timedelta<'py>(py: Python<'py>, time: &Bound<'py, PyAny>) -> R<'py> {
     };
     match attempt() {
         Ok(v) => Ok(v),
-        Err(e) if e.is_instance_of::<pyo3::exceptions::PyException>(py) => Ok(none(py)),
+        Err(e) if crate::may_swallow(py, &e) => Ok(none(py)),
         Err(e) => Err(e),
     }
 }
@@ -694,10 +694,11 @@ fn first_day_impl<'py>(
         d_years.extract::<i64>(),
         d_months.extract::<i64>(),
     ) {
-        let (y, m) = cal::first_day(ymd(&date)?, dy, dm);
-        return make_date(py, (y, m, 1));
+        if let Some((y, m)) = cal::first_day(ymd(&date)?, dy, dm) {
+            return make_date(py, (y, m, 1));
+        }
     }
-    // Other operands: stock's own arithmetic, so its errors are Python's.
+    // Other operands, and years or months past 64 bits: stock's own arithmetic, so its errors are Python's.
     let total = date.getattr("month")?.add(d_months)?.sub(1)?;
     let (overflow, month): (Bound<'py, PyAny>, Bound<'py, PyAny>) =
         builtin(py, "divmod")?.call1((total, 12))?.extract()?;

@@ -24,6 +24,8 @@ import frappe
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import importlib  # noqa: E402
 
+import queued_jobs  # noqa: E402
+
 C = importlib.import_module(os.environ.get("DB_DIFF_CORPUS", "db_corpus"))
 
 SITE, OUT = sys.argv[1], sys.argv[2]
@@ -202,6 +204,7 @@ def reset():
 def main():
 	frappe.init(SITE)
 	frappe.connect()
+	jobs = queued_jobs.queued(frappe)
 	scope = SCOPE
 	scope.update({"frappe": frappe, "block": block, "SCRATCH": C.SCRATCH, "LOCK_WAIT": C.LOCK_WAIT, "DUPLICATE": C.DUPLICATE})
 	exec(compile(C.PRELUDE, PRELUDE_FILE, "exec"), scope)
@@ -280,6 +283,7 @@ def main():
 	}
 	with open(OUT, "w") as f:
 		json.dump(out, f, indent=1, default=str)
+	queued_jobs.drop_new(frappe, jobs)
 	frappe.destroy()
 
 

@@ -160,7 +160,9 @@ for _dt in ("M5 Search Doc", "M5 Search Item", "M5 Select Doc", "M5 Perm Doc", "
 		"Installed Application", "Has Domain", "Module Def", "DocShare", "M5 Series Doc", "Contact", "Server Script",
 		"DocField", "Custom Field", "Property Setter", "DocPerm", "Has Role", "Block Module", "User Email",
 		"DefaultValue", "User Social Login", "User Role Profile", "User Session Display",
-		"Notification Type Preference", "Event Participants", "Workflow Action Permitted Role"):
+		"Notification Type Preference", "Event Participants", "Workflow Action Permitted Role",
+		# batch 5c's fixture DocTypes, which get_can_read and get_notifications walk too
+		"M5 Form Doc", "M5 Form Exempt", "M5 Form Hidden", "M5 Form Label", "M5 Form Link", "M5 Form Submit", "M5 Form Twin"):
 	frappe.get_meta(_dt)
 # The controllers the cases build (stock's get_controller reads the DocType row once per process).
 for _dt in ("Notification Settings", "Notification Subscribed Document", "Notification Type Preference", "User",
@@ -339,6 +341,13 @@ SW = [
 	("qa5a sw translated Country and DocType",
 	 'from frappe.desk.search import search_widget as s\n[s("Country", "ind"), s("Country", "", start=5, page_length=3), s("DocType", "m5 sea"),'
 	 ' as_user(CLERK, lambda: s("DocType", "m5 se"))]', "run"),
+	("b5a sw translated, a page past 64 bits",
+	 'from frappe.desk.search import search_widget as s\n[s("Workflow State", "", start=a, page_length=n) for a, n in ('
+	 '(1, 2**63 - 1), (2**63 - 1, 10), (1, 2**64 - 1), (2**64 - 1, 10), ("99999999999999999999", "99999999999999999999"))]', "run"),
+	("b5a sw a page past 64 bits",
+	 'from frappe.desk.search import search_widget as s\n[s("M5 Search Doc", "", start=a, page_length=n) for a, n in ((1, 2**63 - 1), (2**63 - 1, 10), (1, 2**64 - 1), (2**64 - 1, 10))]', "run"),
+	("b5a sw a page past MariaDB's range",
+	 'from frappe.desk.search import search_widget as s\ns("M5 Search Doc", "", start="99999999999999999999")', "run"),
 	("qa5a sw Language show title",
 	 'from frappe.desk.search import search_widget as s\n[s("Language", "eng"), s("Language", "eng", as_dict=1)]', "run"),
 	("qa5a sw C user permission and select-only",

@@ -1,0 +1,1 @@
+text {{ qa1c_flag() }}

@@ -5,6 +5,7 @@
 //! `frappe.desk.form.linked_with.get_parent_doctypes`.
 
 use crate::desk::{int, json_loads, list_of_set, none, not_built, throw_obj, tr, tr_fmt};
+use crate::engine::Truth;
 use crate::utils::{frappe, kw, s, R};
 use frappe_core::desk::PAGE_LENGTH_FOR_LINK_VALIDATION;
 use pyo3::prelude::*;
@@ -185,28 +186,25 @@ fn page_translated<'py>(
     values: &Bound<'py, PyAny>,
     txt: &Bound<'py, PyAny>,
     as_dict: bool,
-    start: i64,
-    page_length: i64,
+    start: &Bound<'py, PyAny>,
+    page_length: &Bound<'py, PyAny>,
 ) -> R<'py> {
     let values = filter_translated(py, values, txt, as_dict)?;
     let values = sort_by_relevance(py, &values, txt, as_dict)?;
-    values.get_item(pyo3::types::PySlice::new(
-        py,
-        start as isize,
-        (start + page_length) as isize,
-        1,
-    ))
+    // Python's ints: a request may ask for a page past 64 bits, which is empty or the whole rest.
+    let page = crate::utils::builtin(py, "slice")?.call1((start, start.add(page_length)?))?;
+    values.get_item(page)
 }
 
 /// `get_parent_doctypes(child_doctypes, without_ignore_user_permissions_enabled=False)`
 /// (frappe:frappe/desk/form/linked_with.py:953-969) with `get_custom_fields_of_existing_doctypes`
 /// (:1051-1060).
 #[pyfunction]
-#[pyo3(signature = (child_doctypes, without_ignore_user_permissions_enabled=false))]
+#[pyo3(signature = (child_doctypes, without_ignore_user_permissions_enabled=Truth(false)))]
 pub(crate) fn linked_with_get_parent_doctypes<'py>(
     py: Python<'py>,
     child_doctypes: Bound<'py, PyAny>,
-    without_ignore_user_permissions_enabled: bool,
+    without_ignore_user_permissions_enabled: Truth,
 ) -> PyResult<Bound<'py, PyDict>> {
     let f = frappe(py)?;
     let parents = PyDict::new(py);
@@ -231,7 +229,7 @@ pub(crate) fn linked_with_get_parent_doctypes<'py>(
             PyList::new(py, [s(py, "options"), s(py, "in"), keys.into_any()])?,
         ],
     )?;
-    if without_ignore_user_permissions_enabled {
+    if without_ignore_user_permissions_enabled.0 {
         filters.append(PyList::new(
             py,
             [s(py, "ignore_user_permissions"), s(py, "!="), int(py, 1)],
@@ -308,7 +306,7 @@ pub(crate) fn linked_with_get_parent_doctypes<'py>(
 fn can_fill_form(py: Python<'_>, doctype: &Bound<'_, PyAny>) -> PyResult<bool> {
     let f = frappe(py)?;
     let forms = if f.getattr("is_table")?.call1((doctype,))?.is_truthy()? {
-        linked_with_get_parent_doctypes(py, PyList::new(py, [doctype])?.into_any(), false)?
+        linked_with_get_parent_doctypes(py, PyList::new(py, [doctype])?.into_any(), Truth(false))?
             .as_any()
             .get_item(doctype)?
     } else {
@@ -666,10 +664,10 @@ pub(crate) fn search_widget<'py>(
         filter_fields = none(py);
     }
     let cint = f.getattr("cint")?;
-    let start: i64 = cint.call1((start,))?.extract()?;
-    let mut page_length: i64 = cint.call1((page_length,))?.extract()?;
-    if page_length <= 0 {
-        page_length = PAGE_LENGTH_FOR_LINK_VALIDATION;
+    let start = cint.call1((start,))?;
+    let mut page_length = cint.call1((page_length,))?;
+    if page_length.le(0)? {
+        page_length = int(py, PAGE_LENGTH_FOR_LINK_VALIDATION);
     }
     let mut filters = opt(py, &filters);
     if filters.is_instance_of::<PyString>() {
@@ -700,11 +698,15 @@ pub(crate) fn search_widget<'py>(
         let meta = f.getattr("get_meta")?.call1((&doctype,))?;
         let translated = meta.getattr("translated_doctype")?.is_truthy()?;
         let query_txt = if translated { s(py, "") } else { txt.clone() };
-        let query_start = if translated { 0 } else { start };
-        let query_page_length = if translated {
-            PAGE_LENGTH_FOR_LINK_VALIDATION
+        let query_start = if translated {
+            int(py, 0)
         } else {
-            page_length
+            start.clone()
+        };
+        let query_page_length = if translated {
+            int(py, PAGE_LENGTH_FOR_LINK_VALIDATION)
+        } else {
+            page_length.clone()
         };
         if f.getattr("sbool")?
             .call1((opt(py, &query_filters_as_dict),))?
@@ -782,7 +784,7 @@ pub(crate) fn search_widget<'py>(
             }
         };
         if !for_link_validation && translated {
-            return page_translated(py, &values, &txt, as_dict, start, page_length);
+            return page_translated(py, &values, &txt, as_dict, &start, &page_length);
         }
         return Ok(values);
     }
@@ -937,16 +939,18 @@ pub(crate) fn search_widget<'py>(
                 ("or_filters", or_filters.into_any()),
                 (
                     "limit_start",
-                    if translated { 0 } else { start }
-                        .into_pyobject(py)?
-                        .into_any(),
+                    if translated {
+                        int(py, 0)
+                    } else {
+                        start.clone()
+                    },
                 ),
                 (
                     "limit_page_length",
                     if translated {
                         none(py)
                     } else {
-                        page_length.into_pyobject(py)?.into_any()
+                        page_length.clone()
                     },
                 ),
                 ("order_by", s(py, &order_by)),
@@ -961,7 +965,7 @@ pub(crate) fn search_widget<'py>(
     let mut values = values;
     if !for_link_validation {
         if translated {
-            values = page_translated(py, &values, &txt, as_dict, start, page_length)?;
+            values = page_translated(py, &values, &txt, as_dict, &start, &page_length)?;
         } else if !truthy(&keep_order)? {
             values = sort_by_relevance(py, &values, &txt, as_dict)?;
         }

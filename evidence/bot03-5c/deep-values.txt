@@ -1,0 +1,31 @@
+BOT-03 batches 5c and 1b, merged, with the fix for nested and oversized input: this file covers both batches.
+Tree fdf165ef20cb051ff1878f8ce84ef0e1ad4e02f4, 2026-12-24, final run, 14:13 to 14:20 UTC; x86-64 under WSL2, debug build.
+Ran on Bench 3. The run was split: Bench 1 desk5c; Bench 3 cargo, deep-values, maturin, p3-serve, proto-test; Bench 7 cache-0005, cross1b, cross1b-control, db, docs, utils1b; Bench 8 desk5a, desk5b, docs4b, form-cross, m5-lifecycle, meta-invalidation, query-diff, utils-diff, walk.
+A release build was tested by the security review only: docs/catalog/deep-values.txt says what ran on it.
+
+DIFF  sync search_link filters 480 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 200, 'class': None}
+DIFF  sync search_link filters 480 json-text: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 200, 'class': None}
+DIFF  sync search_link filters 480 form: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 200, 'class': None}
+DIFF  sync get_list filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  sync reportview filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  sync assign_to filters 480 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 404, 'class': 'DoesNotExistError'}
+DIFF  sync assign_multiple filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'TypeError'}
+DIFF  sync get_list children 480 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  sync get_list-items children 480 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'TypeError'}
+DIFF  sync reportview children 480 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  sync resource clerk filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  sync resource guest-read filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  sync resource guest-select filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  gthread get_list filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  gthread reportview filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  gthread assign_multiple filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'TypeError'}
+DIFF  gthread get_list children 480 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  gthread get_list-items children 480 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'TypeError'}
+DIFF  gthread reportview children 480 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  gthread resource clerk filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  gthread resource guest-read filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  gthread resource guest-select filters 1010 json: stock {'status': 500, 'class': 'RecursionError'} | rfrappe {'status': 500, 'class': 'AttributeError'}
+DIFF  main log_error deep: stock {'class': 'builtins.RecursionError', 'exit': 0} | rfrappe {'class': 'builtins.TypeError', 'exit': 0}
+DIFF  thread log_error deep: stock {'class': 'builtins.RecursionError', 'exit': 0} | rfrappe {'class': 'builtins.TypeError', 'exit': 0}
+deep-values: 1162 cases, 1138 the same, 24 differ, 0 lost
+deep-values: exit 1

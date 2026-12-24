@@ -14,6 +14,8 @@ doctest = false
 
 [dependencies]
 frappe-core = { path = "../frappe-core" }
+# The stack of the running thread (`recursion.rs`); PyO3 brings the same crate in.
+libc = "0.2"
 pyo3 = { version = "0.30", features = ["extension-module"] }
 serde_json.workspace = true
 

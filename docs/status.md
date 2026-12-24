@@ -40,8 +40,10 @@ Rust Bench CLI, on 2026-12-19, with its history.
 - Installing ERPNext, CRM and HRMS on a Rust-built site.
 - For G1:
   - **BOT-03 fails.** Every DocType the apps link to is there. Of the 805 framework names
-    ERPNext, CRM and HRMS import, 310 are still missing (784 at M4), and so are 53 of the 65
-    routes they call (`tools/bot03-walk`; first run in [evidence/m4](../evidence/m4/README.md), step 21).
+    ERPNext, CRM and HRMS import, 586 are built and compared and 219 are still missing (784 at M4);
+    of the 65 routes they call, 24 are and 41 are missing (`tools/bot03-walk`; first run in
+    [evidence/m4](../evidence/m4/README.md), step 21). The walk itself resolves 593 names and 25
+    routes: 7 names and 1 route exist but are not counted, because their main use is not built.
     It is being built area by area, each batch compared call by call with stock (SQL text and
     parameters, typed results, full database log):
     - Batch 1a, 131 `frappe.utils` names: `tools/utils-diff`, 4,408 of 4,408 calls the same
@@ -128,7 +130,55 @@ Rust Bench CLI, on 2026-12-19, with its history.
       Time, numeric and Markdown types. Final QA review 2026-12-21: commit-ready, no
       blockers; it reproduced the evidence and found no ARC-03 leak after the 5xx calls (one
       gunicorn worker per side, 0 DB sockets after every call).
-    - Next: DuckDB and the rest of desk.
+    - Batch 5c, desk: form load, docinfo, linked documents, open counts and bulk actions:
+      `frappe.desk.form.load` (`getdoc`, `get_docinfo`, `get_attachments`),
+      `frappe.desk.form.linked_with` (`get_submitted_linked_docs`, `cancel_all_linked_docs`,
+      `get_linked_fields`, `get_child_tables_of_doctypes`), `get_open_count`, `queue_submission`,
+      `publish_progress`, the bulk submit, cancel and update route, with the form's meta (scripts,
+      print formats, dashboard, workflow), Property Setter and Custom Field rules, permission levels
+      and masks on a document, document locks, View Log and the callbacks after a response (shared
+      meta and form caches per [decision 0007](decisions/0007-form-load-caches-and-after-response.md));
+      12 import names and 3 routes: `tools/db-diff --corpus desk5c_corpus`, 256 cases (QA's 209, the
+      builder's 36, 11 run again warm), 237 the same in each of a cold and a warm pass (474 of 512), 0
+      harness errors; `tools/p3-serve`, 84 of the batch's 98 calls the same, 14 known calls counted
+      as differences (12 of them calls stock answers with a 5xx); `tools/form-cross`, 22 of 22 cases
+      with stock and RFrappe on one site and one Redis ([batch-5c.txt](catalog/batch-5c.txt),
+      [deviations](catalog/batch-5c-deviations.txt), [evidence](../evidence/bot03-5c/)). Pair C only.
+      Not built: the form files of Frappe's own DocTypes, so `getdoctype` and `get_meta_bundle` are
+      not counted and the desk form of a core DocType such as ToDo or User does not open; the Error
+      Log snapshot of a 5xx answer; `/api/v2`.
+    - Batch 1b, the data-and-jobs half of the rest of `frappe.utils`: nested sets (`NestedSet`,
+      `rebuild_tree`, `get_descendants_of`), background jobs (`enqueue` with `job_id` and
+      `deduplicate`, `is_job_enqueued`), the scheduler's state, global search, `redis_cache`,
+      `frappe.cache` with stock's own methods, passwords, xlsx files, goals and formatters, with User
+      Permissions on a tree and every statement through one function, so that a lost lock raises
+      stock's error; 63 import names and 1 route: `tools/db-diff --corpus utils1b_corpus`, 318 cases,
+      302 the same in each of a cold and a warm pass (604 of 636); `tools/cross1b`, one side writes and
+      the other reads, 24 of 25; `tools/utils-diff`, 4,869 of 4,869 calls the same; `tools/p3-serve`,
+      37 of the batch's 42 calls the same, 5 known calls counted as differences
+      ([batch-1b.txt](catalog/batch-1b.txt), [deviations](catalog/batch-1b-deviations.txt),
+      [evidence](../evidence/bot03-5c/)). Pair C only. Not counted, because their main use is not
+      built: `add_role`, telemetry's `capture`, `FrappeWorker`, `File`, `clear_defaults_cache` and
+      `frappe.sessions`.
+    - Fix, found while 5c and 1b were merged: a request with deeply nested filters or fields could end
+      a web worker, because a Rust function that calls itself has no limit of its own. Those that
+      read a value from outside now stop with RecursionError, as Python's do: the query engine's
+      readers of filters, fields and child queries, the conversion of JSON, hook and context values,
+      and bulk delete. A size or number past its range (a naming series of 65,536 digits, a precision, a
+      string length, a date) now raises the error stock raises instead of a panic, and release builds
+      check for overflow too. `tools/deep-values` checks the nesting, by HTTP and in process: 1,138 of
+      1,162 cases the same, no worker lost (92 cases lost one before), and `tools/utils-diff` and the
+      corpora check the sizes ([deep-values.txt](catalog/deep-values.txt)).
+    - 5c, 1b and the fix were compared in one run on the merged tree
+      ([evidence/bot03-5c](../evidence/bot03-5c/)), on x86-64 under WSL2, with debug builds.
+      The release build was covered by the security review's own requests only: deeply nested
+      values, a sweep of the endpoints, oversized integers, and a sweep as Guest with `select` and with
+      `read` permission, together 136,911 requests with no worker lost and no panic; a part of the
+      answers was compared with stock ([deep-values.txt](catalog/deep-values.txt)). In the counted run
+      no ARC check fails but the known one on stock's side ("q5c-late-base"). Two more had failed on
+      stock's side in a trial run before it: likely cause, not proven, a probe outside the run that
+      filled the machine's memory. The earlier batches did not regress.
+    - Next: 1c (the rest of `frappe.utils`), 5d and 5e (the rest of desk).
   - Site context (BOT-05) and package identity (ARC-02) are recorded (2026-12-20,
     [decision 0004](decisions/0004-site-context-and-package-identity.md),
     [evidence/bot-05](../evidence/bot-05/summary.txt), [evidence/arc-02](../evidence/arc-02/summary.txt)),
@@ -146,6 +196,6 @@ Rust Bench CLI, on 2026-12-19, with its history.
     build yet on the lifecycle path raises NotImplementedError where stock would act.
   - Pair C, stock `bench new-site` creating a replacement site, needs `frappe.commands` in
     Python, which comes with the runtime.
-- Runs on Linux arm64 only so far.
+- Runs on Linux only so far: arm64, and x86-64 under WSL2 since batch 5c.
 
 Don't run RFrappe on a production site.

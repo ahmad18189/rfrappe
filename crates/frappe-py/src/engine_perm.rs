@@ -328,11 +328,8 @@ pub(crate) fn raise_permission_error(py: Python<'_>, doctype: &str) -> PyErr {
         let t = frappe(py)?
             .getattr("_")?
             .call1(("Insufficient Permission for {0}",))?;
-        t.call_method1(
-            "format",
-            (frappe_core::value::bold(&crate::utils::tr_s(py, doctype)?),),
-        )?
-        .extract()
+        t.call_method1("format", (frappe_core::value::bold(doctype),))?
+            .extract()
     })();
     let msg = match msg {
         Ok(m) => m,

@@ -11,21 +11,49 @@ use frappe_core::meta::DocMeta;
 use frappe_core::predicates::{Param, Query};
 use pyo3::exceptions::{PyNotImplementedError, PyTypeError};
 use pyo3::prelude::*;
-use pyo3::types::{PyDict, PyList, PyTuple};
+use pyo3::types::{IntoPyDict, PyDict, PyList, PyString, PyTuple};
+use pyo3::IntoPyObjectExt;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
 
-/// A DocType's metadata and the rows it was built from.
+type Row = Map<String, Value>;
+
+/// A DocType's metadata and the rows it was built from, each row with the keys and in the order
+/// stock's child Document has them.
 pub(crate) struct Loaded {
     pub meta: DocMeta,
-    pub fields: Vec<Map<String, Value>>,
-    pub perms: Vec<Map<String, Value>>,
+    pub fields: Vec<Row>,
+    pub perms: Vec<Row>,
+    pub actions: Vec<Row>,
+    pub links: Vec<Row>,
+    pub states: Vec<Row>,
+    /// How many keys of `meta.row` are the DocType row's; the others a Property Setter added.
+    pub row_columns: usize,
+    /// `Meta.is_large_table`; a special DocType has none (frappe:frappe/model/meta.py:162-180).
+    pub is_large_table: Option<bool>,
 }
 
 type Hooks = Arc<Vec<(HookValue, HookValue)>>;
 
-type MetaCache = HashMap<(String, String), Arc<Loaded>>;
+/// A meta this process keeps, and the token it was loaded under (decision 0007, B1).
+struct Kept {
+    loaded: Arc<Loaded>,
+    token: crate::meta_cache::Token,
+}
+
+type MetaCache = HashMap<(String, String), Kept>;
+
+/// What one transaction of a connection knows about metadata (decision 0007, B1).
+#[derive(Default)]
+pub(crate) struct MetaTxn {
+    /// The tokens of the kept metas have been compared in this transaction.
+    checked: bool,
+    /// Metas that could not be kept (no token), used for this transaction only.
+    unkept: HashMap<String, Arc<Loaded>>,
+    /// DocTypes read with `cached=False`: their tokens are replaced again when it ends.
+    pub(crate) uncached: std::collections::BTreeSet<String>,
+}
 
 /// A 0/1 column of a stored row, as an int or its text.
 fn json_flag(row: &serde_json::Map<String, serde_json::Value>, key: &str) -> bool {
@@ -39,9 +67,6 @@ fn json_flag(row: &serde_json::Map<String, serde_json::Value>, key: &str) -> boo
 }
 
 static META: LazyLock<Mutex<MetaCache>> = LazyLock::new(Default::default);
-/// The `metadata_version` each site's `META` entries were loaded under.
-static META_VERSION: LazyLock<Mutex<HashMap<String, Option<String>>>> =
-    LazyLock::new(Default::default);
 static HOOKS: LazyLock<Mutex<HashMap<String, (Hooks, Hooks)>>> = LazyLock::new(Default::default);
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -62,6 +87,7 @@ impl<'py> Ctx<'py> {
     /// hook that re-enters sees the same one (ARC-04). An unset or empty site is refused: stock
     /// has no document lifecycle without a site's database (frappe:frappe/__init__.py:229-262).
     pub fn new(py: Python<'py>) -> PyResult<Self> {
+        crate::recursion::room()?;
         current_db(py)?;
         let frappe = py.import("frappe")?;
         let site: Option<String> = frappe.getattr("local")?.getattr("site")?.extract()?;
@@ -89,6 +115,17 @@ impl<'py> Ctx<'py> {
             .get()
             .execute(self.py, query, Some(params.as_any()), false)?
             .into_bound(self.py))
+    }
+
+    /// A statement that stock's query builder sends and RFrappe writes as text: under stock's check on
+    /// the builder (decision 0008), which `sql` does not apply, as stock's `frappe.db.sql` does not.
+    pub fn builder_sql(
+        &self,
+        query: &str,
+        params: Vec<Bound<'py, PyAny>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        crate::qb::check_builder_sql(self.py, &self.s(query), crate::qb::Caller::Framework)?;
+        self.sql(query, params)
     }
 
     pub fn sql_dicts(
@@ -220,14 +257,96 @@ impl<'py> Ctx<'py> {
         Ok(self.sql(q.sql, params)?.len()? > 0)
     }
 
-    /// Metadata lookup (ARC-01): `frappe.get_meta`, built from the stored rows and cached per
-    /// site (frappe:frappe/model/meta.py:68-89).
+    /// Metadata lookup (ARC-01): `frappe.get_meta`, built from the stored rows and kept per site
+    /// (frappe:frappe/model/meta.py:68-89) under the DocType's token (decision 0007, B1), which is
+    /// asked for before the rows are read.
     pub fn loaded(&self, doctype: &str) -> PyResult<Arc<Loaded>> {
-        self.check_metadata_version()?;
-        let key = (self.site.clone(), doctype.to_string());
-        if let Some(hit) = lock(&META).get(&key).cloned() {
+        if let Some(hit) = self.meta_if_loaded(doctype)? {
             return Ok(hit);
         }
+        let (token, made) = crate::meta_cache::take(self.py, doctype)?;
+        let loaded = match self.read_meta(doctype) {
+            Ok(l) => Arc::new(l),
+            Err(e) => {
+                if made {
+                    crate::meta_cache::discard(self.py, doctype)?;
+                }
+                return Err(e);
+            }
+        };
+        if loaded.meta.name != doctype {
+            // Another spelling the collation matches. Stock caches under the row's own name, so
+            // it reads such a name on every call; here it lasts for the transaction.
+            if made {
+                crate::meta_cache::discard(self.py, doctype)?;
+            }
+            self.keep_meta(doctype, &loaded, None)?;
+        } else {
+            self.keep_meta(doctype, &loaded, token)?;
+        }
+        Ok(loaded)
+    }
+
+    /// `get_meta(doctype, cached=False)` (frappe:frappe/model/meta.py:85-89): the rows as they are
+    /// now, for every worker. Stock overwrites its key; RFrappe gives the DocType a new token and
+    /// deletes stock's key, which it never writes (decisions 0005, 0007), now and again when the
+    /// transaction ends (`meta_cache::renew`).
+    pub fn reload_meta(&self, doctype: &str) -> PyResult<Arc<Loaded>> {
+        let token = crate::meta_cache::replace(self.py, doctype)?;
+        let loaded = match self.read_meta(doctype) {
+            Ok(l) => Arc::new(l),
+            Err(e) => {
+                crate::meta_cache::discard(self.py, doctype)?;
+                return Err(e);
+            }
+        };
+        let own = loaded.meta.name.as_str();
+        if own != doctype {
+            crate::meta_cache::discard(self.py, doctype)?;
+            crate::meta_cache::replace(self.py, own)?;
+            self.keep_meta(doctype, &loaded, None)?;
+        } else {
+            self.keep_meta(doctype, &loaded, token)?;
+        }
+        crate::meta_cache::delete_stock_meta(self.py, own)?;
+        self.db()?
+            .get()
+            .meta_txn(|t| t.uncached.insert(own.to_string()));
+        Ok(loaded)
+    }
+
+    /// Keep a meta under its token, or without one for this transaction only.
+    fn keep_meta(
+        &self,
+        doctype: &str,
+        loaded: &Arc<Loaded>,
+        token: Option<crate::meta_cache::Token>,
+    ) -> PyResult<()> {
+        let key = (self.site.clone(), doctype.to_string());
+        let db = self.db()?;
+        let dropped = match token {
+            Some(token) => {
+                db.get().meta_txn(|t| t.unkept.remove(doctype));
+                lock(&META).insert(
+                    key,
+                    Kept {
+                        loaded: loaded.clone(),
+                        token,
+                    },
+                )
+            }
+            None => {
+                db.get()
+                    .meta_txn(|t| t.unkept.insert(doctype.to_string(), loaded.clone()));
+                lock(&META).remove(&key)
+            }
+        };
+        drop(dropped);
+        Ok(())
+    }
+
+    /// The rows of a DocType as stock's `Meta(doctype)` ends up with them.
+    fn read_meta(&self, doctype: &str) -> PyResult<Loaded> {
         self.note(|| format!("[meta] rust:site::Ctx::loaded {doctype} from tabDocType, tabDocField and tabDocPerm; no Python callback"));
         // The DocType row as stock's document loader reads it: `frappe.db.get_value("DocType",
         // name, "*", as_dict=1)` through the query engine (frappe:frappe/model/document.py:
@@ -239,108 +358,183 @@ impl<'py> Ctx<'py> {
         v.as_dict = true;
         let row = crate::engine::get_value(self.py, v)?;
         if row.is_none() {
-            return Err(self.throw(&format!("DocType {doctype} not found"), "DoesNotExistError"));
+            return Err(doctype_not_found(self.py, &self.s(doctype)));
         }
-        let row = dict_to_json(row.cast::<PyDict>()?);
-        let fields: Vec<_> = self
-            .sql_dicts(
-                "select * from `tabDocField` where `parent`=%s and `parenttype`='DocType' and `parentfield`='fields' order by `idx`",
-                vec![self.s(doctype)],
-            )?
-            .iter()
-            .map(dict_to_json)
-            .collect();
-        let mut perms: Vec<_> = self
-            .sql_dicts(
-                "select * from `tabDocPerm` where `parent`=%s and `parenttype`='DocType' and `parentfield`='permissions' order by `idx`",
-                vec![self.s(doctype)],
-            )?
-            .iter()
-            .map(dict_to_json)
-            .collect();
+        let mut row = dict_to_json(row.cast::<PyDict>()?)?;
+        let row_columns = row.len();
         // The DocType's own child tables, read as load_children_from_db reads them
         // (frappe:frappe/model/document.py:577-624). Each row becomes a child Document whose
         // init_valid_columns reads `get_table_columns` for a DocType-of-DocType child
         // (document.py:2726-2733), which fills `table_columns::tab{child}` in the shared cache.
-        // RFrappe's meta keeps only fields and permissions; actions, links and states are read
-        // for that effect only.
         let db = self.frappe.getattr("db")?;
-        if !fields.is_empty() {
-            db.call_method1("get_table_columns", ("DocField",))?;
-        }
-        if !perms.is_empty() {
-            db.call_method1("get_table_columns", ("DocPerm",))?;
-        }
-        for (child, parentfield) in [
-            ("DocType Action", "actions"),
-            ("DocType Link", "links"),
-            ("DocType State", "states"),
-        ] {
+        let mut tables: [Vec<Row>; 5] = Default::default();
+        let mut field_columns: Vec<String> = Vec::new();
+        for (table, (child, parentfield)) in tables.iter_mut().zip(DOCTYPE_TABLES) {
+            let standard = ["DocField", "DocPerm"].contains(&child);
             // A bare database (tools/proto-test) may lack these tables; a site always has them.
-            if !db.call_method1("table_exists", (child,))?.is_truthy()? {
+            if !standard && !db.call_method1("table_exists", (child,))?.is_truthy()? {
                 continue;
             }
-            let rows = self.sql(
-                &format!(
-                    "SELECT * FROM `tab{child}`\n\t\t\tWHERE `parent`= %s\n\t\t\t\tAND `parenttype`= %s\n\t\t\t\tAND `parentfield`= %s\n\t\t\tORDER BY `idx` ASC "
-                ),
-                vec![self.s(doctype), self.s("DocType"), self.s(parentfield)],
+            // the statement the query engine renders for stock (`Document.load_children_from_db`)
+            let rows = self.sql_dicts(
+                &format!("SELECT * FROM `tab{child}` WHERE `parent`=%s AND `parenttype`='DocType' AND `parentfield`='{parentfield}' ORDER BY `idx` ASC"),
+                vec![self.s(doctype)],
             )?;
-            if rows.len()? > 0 {
-                db.call_method1("get_table_columns", (child,))?;
+            if !rows.is_empty() {
+                let columns = db.call_method1("get_table_columns", (child,))?;
+                if child == "DocField" {
+                    field_columns = columns.extract()?;
+                }
             }
+            *table = rows
+                .iter()
+                .map(|d| Ok(with_doctype(child, dict_to_json(d)?)))
+                .collect::<PyResult<_>>()?;
         }
         // Meta.process (frappe:frappe/model/meta.py:162-178): add_custom_fields (408-424), and for
-        // the DocTypes that are not special, sort_fields (547-626). Property Setters are not built.
+        // the DocTypes that are not special, the rest.
         let special = frappe_core::meta::SPECIAL_DOCTYPES.contains(&doctype);
-        let mut fields = fields;
         if !special || doctype == "DocPerm" {
-            let custom: Vec<_> = self
-                .sql_dicts(
-                    "select * from `tabCustom Field` where `dt`=%s order by `idx`",
-                    vec![self.s(doctype)],
-                )?
-                .iter()
-                .map(|d| {
-                    let mut row = dict_to_json(d);
-                    row.insert("is_custom_field".into(), serde_json::Value::from(1));
-                    row
-                })
-                .collect();
-            fields.extend(custom);
+            self.custom_fields(doctype, &mut tables[0], &mut field_columns)?;
         }
+        let mut table_order: Vec<String> = Vec::new();
+        if doctype == "DocType" {
+            // `_table_fields` (frappe:frappe/model/meta.py:519-523) is DOCTYPE_TABLE_FIELDS
+            table_order = DOCTYPE_TABLES.iter().map(|(_, f)| f.to_string()).collect();
+        }
+        let mut is_large_table = None;
         if !special {
+            self.property_setters(doctype, &mut row, &mut tables)?;
+            // init_field_caches runs before sort_fields (meta.py:170-171), so the table fields
+            // stay in this order (`_table_fields`, :519-530).
+            table_order = frappe_core::meta::table_field_order(&tables[0]);
             let order = row
                 .get("field_order")
                 .and_then(|v| v.as_str())
                 .map(String::from);
-            fields = frappe_core::meta::sort_fields(fields, order.as_deref());
-        }
-        if self
-            .sql(
-                "select `name` from `tabProperty Setter` where `doc_type`=%s limit 1",
-                vec![self.s(doctype)],
-            )?
-            .len()?
-            > 0
-        {
-            return Err(self.not_built("Property Setter on a DocType's meta", doctype));
-        }
-        if !special {
+            tables[0] =
+                frappe_core::meta::sort_fields(std::mem::take(&mut tables[0]), order.as_deref());
             if let Some(custom) = self.custom_permissions(doctype, &row)? {
-                perms = custom;
+                tables[1] = custom;
             }
-            self.custom_links_and_actions(doctype)?;
+            self.custom_links_and_actions(doctype, &row, &mut tables)?;
         }
-        self.meta_cache_effects(doctype, special, &row)?;
-        let meta = DocMeta::from_rows(&row, &fields, &perms);
-        let loaded = Arc::new(Loaded {
+        self.meta_cache_effects(doctype, special)?;
+        if !special {
+            is_large_table = Some(self.is_large_table(doctype, &row)?);
+        }
+        let mut meta = DocMeta::from_rows(&row, &tables[0], &tables[1]);
+        meta.table_order = table_order;
+        let [fields, perms, actions, links, states] = tables;
+        Ok(Loaded {
             meta,
             fields,
             perms,
-        });
-        lock(&META).insert(key, loaded.clone());
-        Ok(loaded)
+            actions,
+            links,
+            states,
+            row_columns,
+            is_large_table,
+        })
+    }
+
+    /// `add_custom_fields` (frappe:frappe/model/meta.py:408-424): each Custom Field row becomes a
+    /// child of `fields` (`Document.append`), which has every DocField column too. The rows come in
+    /// the order of stock's `get_values`: Custom Field sorts by `idx`, descending.
+    fn custom_fields(
+        &self,
+        doctype: &str,
+        fields: &mut Vec<Row>,
+        columns: &mut Vec<String>,
+    ) -> PyResult<()> {
+        let rows = self.sql_dicts(
+            "SELECT * FROM `tabCustom Field` WHERE `dt`=%s ORDER BY `idx` DESC",
+            vec![self.s(doctype)],
+        )?;
+        if rows.is_empty() {
+            return Ok(());
+        }
+        if columns.is_empty() {
+            *columns = self
+                .frappe
+                .getattr("db")?
+                .call_method1("get_table_columns", ("DocField",))?
+                .extract()?;
+        }
+        for d in rows {
+            let mut row = dict_to_json(&d)?;
+            row.insert("is_custom_field".into(), Value::from(1));
+            let row = child_row("DocField", "fields", doctype, row, columns, fields.len());
+            fields.push(row);
+        }
+        Ok(())
+    }
+
+    /// `apply_property_setters` (frappe:frappe/model/meta.py:426-466): each Property Setter's
+    /// value, cast to its type, on the DocType or on the row it names.
+    fn property_setters(
+        &self,
+        doctype: &str,
+        row: &mut Row,
+        tables: &mut [Vec<Row>; 5],
+    ) -> PyResult<()> {
+        let db = self.frappe.getattr("db")?;
+        if !db
+            .call_method1("table_exists", ("Property Setter",))?
+            .is_truthy()?
+        {
+            return Ok(());
+        }
+        let filters = PyDict::new(self.py);
+        filters.set_item("doc_type", doctype)?;
+        let kwargs = PyDict::new(self.py);
+        kwargs.set_item("filters", filters)?;
+        kwargs.set_item("fieldname", "*")?;
+        kwargs.set_item("as_dict", true)?;
+        let found = db.call_method("get_values", ("Property Setter",), Some(&kwargs))?;
+        if !found.is_truthy()? {
+            return Ok(());
+        }
+        let cast = self.py.import("frappe.utils.data")?.getattr("cast")?;
+        for ps in found.try_iter()? {
+            let ps = ps?;
+            let text = |key: &str| -> PyResult<Option<String>> {
+                ps.get_item(key)?.extract::<Option<String>>()
+            };
+            let value = cast.call1((ps.get_item("property_type")?, ps.get_item("value")?))?;
+            // The metadata this process keeps is JSON-like; stock's value of a Date, Datetime or
+            // Time property would be a Python date or time.
+            if value.hasattr("isoformat")? || value.hasattr("total_seconds")? {
+                return Err(self.not_built("a Property Setter of a date or time type", doctype));
+            }
+            let value = crate::pyval::to_json(&value)?;
+            let Some(property) = text("property")? else {
+                continue;
+            };
+            let target = match text("doctype_or_field")?.as_deref() {
+                Some("DocType") => Some(&mut *row),
+                Some("DocField") => {
+                    let name = text("field_name")?;
+                    tables[0]
+                        .iter_mut()
+                        .find(|d| d.get("fieldname").and_then(|v| v.as_str()) == name.as_deref())
+                }
+                Some(child) => match DOCTYPE_TABLES[2..].iter().position(|(c, _)| *c == child) {
+                    Some(at) => {
+                        let name = text("row_name")?;
+                        tables[at + 2]
+                            .iter_mut()
+                            .find(|d| d.get("name").and_then(|v| v.as_str()) == name.as_deref())
+                    }
+                    None => None,
+                },
+                None => None,
+            };
+            if let Some(target) = target {
+                target.insert(property, value);
+            }
+        }
+        Ok(())
     }
 
     /// `set_custom_permissions` (frappe:frappe/model/meta.py:638-651): Custom DocPerm replaces
@@ -381,17 +575,29 @@ impl<'py> Ctx<'py> {
             .call(("Custom DocPerm",), Some(&kwargs))?;
         let mut out = Vec::new();
         for r in rows.try_iter()? {
-            out.push(dict_to_json(r?.cast::<PyDict>()?));
+            out.push(with_doctype(
+                "Custom DocPerm",
+                dict_to_json(r?.cast::<PyDict>()?)?,
+            ));
         }
         Ok((!out.is_empty()).then_some(out))
     }
 
     /// `add_custom_links_and_actions` (frappe:frappe/model/meta.py:468-493): the custom rows of
-    /// DocType Link, Action and State, read with `frappe.get_all(..., ignore_ddl=True)`. RFrappe's
-    /// meta does not carry them: when there is any, the load raises NotImplementedError.
-    fn custom_links_and_actions(&self, doctype: &str) -> PyResult<()> {
+    /// DocType Link, Action and State, read with `frappe.get_all(..., ignore_ddl=True)`, and the
+    /// order `links_order`, `actions_order` or `states_order` gives.
+    fn custom_links_and_actions(
+        &self,
+        doctype: &str,
+        meta_row: &Row,
+        tables: &mut [Vec<Row>; 5],
+    ) -> PyResult<()> {
         let db = self.frappe.getattr("db")?;
-        for child in ["DocType Link", "DocType Action", "DocType State"] {
+        for (child, parentfield, at) in [
+            ("DocType Link", "links", 3),
+            ("DocType Action", "actions", 2),
+            ("DocType State", "states", 4),
+        ] {
             // As above: only a bare database lacks these tables.
             if !db.call_method1("table_exists", (child,))?.is_truthy()? {
                 continue;
@@ -407,11 +613,25 @@ impl<'py> Ctx<'py> {
                 .frappe
                 .getattr("get_all")?
                 .call((child,), Some(&kwargs))?;
-            if rows.is_truthy()? {
-                return Err(self.not_built(
-                    &format!("custom {child} rows on a DocType's meta (meta.py:468-493)"),
-                    doctype,
-                ));
+            for d in rows.try_iter()? {
+                let row = dict_to_json(d?.cast::<PyDict>()?)?;
+                let row = child_row(child, parentfield, doctype, row, &[], tables[at].len());
+                tables[at].push(row);
+            }
+            let order = meta_row
+                .get(&format!("{parentfield}_order"))
+                .and_then(|v| v.as_str())
+                .filter(|v| !v.is_empty());
+            if let Some(order) = order {
+                let names: Vec<Value> = match serde_json::from_str(order) {
+                    Ok(names) => names,
+                    // Not JSON: `json.loads` raises what stock raises.
+                    Err(_) => {
+                        self.py.import("json")?.call_method1("loads", (order,))?;
+                        Vec::new()
+                    }
+                };
+                tables[at] = frappe_core::meta::order_rows(std::mem::take(&mut tables[at]), &names);
             }
         }
         Ok(())
@@ -419,88 +639,109 @@ impl<'py> Ctx<'py> {
 
     /// What stock's `Meta.process` leaves in the shared caches, so the next reader on either side
     /// finds the same entries: `frappe.db.table_exists` fills `db_tables` (add_custom_fields,
-    /// apply_property_setters, _valid_columns: frappe:frappe/model/meta.py:409, 427, 260) and
-    /// `check_if_large_table` fills `estimate_count::tab{doctype}` for a DocType that is not a
-    /// child table and has a table (meta.py:495-504). A special DocType reads only Custom Field's
-    /// table, and only for DocPerm (meta.py:163-168). Stock's further `is_large_table` test (a
-    /// recent `creation` on more than LARGE_TABLE_SIZE_THRESHOLD estimated rows, meta.py:504-512)
-    /// is not built: past the threshold the load raises NotImplementedError.
-    fn meta_cache_effects(
-        &self,
-        doctype: &str,
-        special: bool,
-        row: &serde_json::Map<String, serde_json::Value>,
-    ) -> PyResult<()> {
-        let db = self.frappe.getattr("db")?;
-        if special {
-            if doctype == "DocPerm" {
-                db.call_method1("table_exists", ("Custom Field",))?;
-            }
-            return Ok(());
-        }
-        db.call_method1("table_exists", ("Custom Field",))?;
-        if !json_flag(row, "istable") && db.call_method1("table_exists", (doctype,))?.is_truthy()? {
-            // LARGE_TABLE_SIZE_THRESHOLD (meta.py:64).
-            let count: i64 = db.call_method1("estimate_count", (doctype,))?.extract()?;
-            if count > 100_000 {
-                return Err(self.not_built("Meta.is_large_table (meta.py:504-512)", doctype));
-            }
+    /// apply_property_setters, _valid_columns: frappe:frappe/model/meta.py:409, 427, 260). A
+    /// special DocType reads only Custom Field's table, and only for DocPerm (meta.py:163-168).
+    fn meta_cache_effects(&self, doctype: &str, special: bool) -> PyResult<()> {
+        if !special || doctype == "DocPerm" {
+            self.frappe
+                .getattr("db")?
+                .call_method1("table_exists", ("Custom Field",))?;
         }
         Ok(())
     }
 
-    /// Meta invalidation, once per request (`frappe.local`). Stock's per-process copy of
+    /// `check_if_large_table` (frappe:frappe/model/meta.py:495-512): more than
+    /// LARGE_TABLE_SIZE_THRESHOLD (:64) estimated rows, and one made in the last
+    /// LARGE_TABLE_RECENCY_THRESHOLD (:65) days. `estimate_count` fills
+    /// `estimate_count::tab{doctype}` in the shared cache, as in stock.
+    fn is_large_table(&self, doctype: &str, row: &Row) -> PyResult<bool> {
+        let db = self.frappe.getattr("db")?;
+        if json_flag(row, "istable") || !db.call_method1("table_exists", (doctype,))?.is_truthy()? {
+            return Ok(false);
+        }
+        let count: i64 = db.call_method1("estimate_count", (doctype,))?.extract()?;
+        if count <= 100_000 {
+            return Ok(false);
+        }
+        let recent = self.sql(
+            &format!("SELECT `creation` FROM `tab{doctype}` ORDER BY `creation` DESC LIMIT 1"),
+            vec![],
+        )?;
+        if recent.len()? == 0 {
+            return Ok(false);
+        }
+        let made = self
+            .py
+            .import("frappe.utils.data")?
+            .getattr("get_datetime")?
+            .call1((recent.get_item(0)?.get_item(0)?,))?;
+        let datetime = self.py.import("datetime")?;
+        let limit = datetime
+            .getattr("datetime")?
+            .call_method0("now")?
+            .add(datetime.getattr("timedelta")?.call1((-30,))?)?;
+        made.gt(limit)
+    }
+
+    /// Meta invalidation (decision 0007, B1), once per transaction. Stock's per-process copy of
     /// `doctype_meta::{doctype}` is dropped by Redis client tracking when another process deletes
-    /// the key (frappe:frappe/utils/redis_wrapper.py:483-502, 662-698); every path that does so,
-    /// `clear_cache(doctype=...)` (Custom Field, Property Setter, DocType saves, migrate) and the
-    /// site-wide `clear_cache()`, also sets a new `metadata_version`
-    /// (frappe:frappe/cache_manager.py:297-319, 342-345). RFrappe never writes `doctype_meta::*`
-    /// (decision 0005), so it reads `metadata_version` at a request's first meta lookup and drops
-    /// the site's `META` entries when it changed. Coarser than stock (all doctypes of the site,
-    /// not one), never staler than one request.
+    /// the key (frappe:frappe/utils/redis_wrapper.py:483-502, 662-698). RFrappe keeps each meta
+    /// with the token it was loaded under (`crate::meta_cache`), which every such delete deletes
+    /// too, and compares the tokens of the site's kept metas in one `MGET` at the first lookup of
+    /// each transaction: of a request, and again after a commit, a full rollback and RFrappe's own
+    /// `clear_cache`. A meta whose token is missing or different is dropped.
     ///
-    /// The marker is a key of `frappe.local.request_cache` (a fresh `defaultdict(dict)` per
-    /// `frappe.init`, frappe:frappe/__init__.py:211), so no attribute is added to `frappe.local`;
-    /// `frappe.clear_cache` empties it, which only repeats the check.
-    fn check_metadata_version(&self) -> PyResult<()> {
-        const MARKER: &str = "rfrappe_metadata_version_checked";
-        let request_cache = self.frappe.getattr("local")?.getattr_opt("request_cache")?;
-        if let Some(rc) = &request_cache {
-            if rc.cast::<PyDict>()?.contains(MARKER)? {
-                return Ok(());
+    /// So a change committed by any process is seen by the next transaction. Within one
+    /// transaction the metas stay, as stock's asynchronous invalidation allows. One race remains,
+    /// stock's own: a transaction whose snapshot is older than the change can load the old rows
+    /// and keep them under a new token.
+    fn check_meta_tokens(&self) -> PyResult<()> {
+        let db = self.db()?;
+        if db.get().meta_txn(|t| t.checked) {
+            return Ok(());
+        }
+        let kept: Vec<(String, crate::meta_cache::Token)> = lock(&META)
+            .iter()
+            .filter(|(k, _)| k.0 == self.site)
+            .map(|(k, m)| (k.1.clone(), m.token.clone()))
+            .collect();
+        if !kept.is_empty() {
+            let names: Vec<String> = kept.iter().map(|(n, _)| n.clone()).collect();
+            let now = crate::meta_cache::current(self.py, &names)?;
+            let mut dropped = Vec::new();
+            for ((name, token), now) in kept.into_iter().zip(now) {
+                if now.as_ref() == Some(&token) {
+                    continue;
+                }
+                let key = (self.site.clone(), name);
+                let mut meta = lock(&META);
+                // Another thread may have loaded it again meanwhile.
+                if meta.get(&key).is_some_and(|m| m.token == token) {
+                    dropped.push((key.clone(), meta.remove(&key)));
+                }
+            }
+            for ((_, name), _) in &dropped {
+                self.note(|| format!("[meta] the token of {name} changed: its meta is dropped"));
             }
         }
-        let current: Option<String> = match crate::cache::get_shared(self.py, "metadata_version")? {
-            Some(v) if !v.is_none() => Some(v.str()?.to_string()),
-            _ => None,
-        };
-        let stale = {
-            let mut versions = lock(&META_VERSION);
-            let seen = versions.insert(self.site.clone(), current.clone());
-            matches!(seen, Some(old) if old != current)
-        };
-        if stale {
-            self.note(|| "[meta] metadata_version changed: dropping this site's metas".to_string());
-            let dropped: Vec<_> = {
-                let mut meta = lock(&META);
-                let keys: Vec<_> = meta.keys().filter(|k| k.0 == self.site).cloned().collect();
-                keys.into_iter().filter_map(|k| meta.remove(&k)).collect()
-            };
-            drop(dropped);
-        }
-        if let Some(rc) = request_cache {
-            rc.set_item(MARKER, true)?;
-        }
+        db.get().meta_txn(|t| t.checked = true);
         Ok(())
     }
 
     /// The meta if this process has already loaded it: the Rust side of stock's
     /// `client_cache.get_value(f"doctype_meta::{doctype}")` hit test (query.py:1979).
     pub fn meta_if_loaded(&self, doctype: &str) -> PyResult<Option<Arc<Loaded>>> {
-        self.check_metadata_version()?;
-        Ok(lock(&META)
+        self.check_meta_tokens()?;
+        let kept = lock(&META)
             .get(&(self.site.clone(), doctype.to_string()))
-            .cloned())
+            .map(|m| m.loaded.clone());
+        match kept {
+            Some(m) => Ok(Some(m)),
+            None => Ok(self
+                .db()?
+                .get()
+                .meta_txn(|t| t.unkept.get(doctype).cloned())),
+        }
     }
 
     pub fn meta(&self, doctype: &str) -> PyResult<Arc<Loaded>> {
@@ -634,27 +875,47 @@ impl<'py> Ctx<'py> {
     }
 }
 
-trait IntoPyDictExt<'py> {
-    fn into_py_dict(self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>>;
+/// The DocType's child tables in stock's order (`DOCTYPE_TABLE_FIELDS`,
+/// frappe:frappe/model/document.py:81-87).
+pub(crate) const DOCTYPE_TABLES: [(&str, &str); 5] = [
+    ("DocField", "fields"),
+    ("DocPerm", "permissions"),
+    ("DocType Action", "actions"),
+    ("DocType Link", "links"),
+    ("DocType State", "states"),
+];
+
+/// A row as a Document of `doctype` holds it: `doctype` first.
+fn with_doctype(doctype: &str, row: Row) -> Row {
+    let mut out = Row::new();
+    out.insert("doctype".into(), Value::from(doctype));
+    out.extend(row.into_iter().filter(|(k, _)| k != "doctype"));
+    out
 }
 
-impl<'py> IntoPyDictExt<'py> for [(&str, bool); 1] {
-    fn into_py_dict(self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
-        let d = PyDict::new(py);
-        for (k, v) in self {
-            d.set_item(k, v)?;
+/// `Document.append(parentfield, row)` on a DocType (frappe:frappe/model/document.py:2468-2568):
+/// the row's keys, then the child table's other columns as None, with its parent and `idx` set.
+fn child_row(
+    doctype: &str,
+    parentfield: &str,
+    parent: &str,
+    row: Row,
+    columns: &[String],
+    siblings: usize,
+) -> Row {
+    let mut out = with_doctype(doctype, row);
+    for column in columns {
+        if !out.contains_key(column) {
+            out.insert(column.clone(), Value::Null);
         }
-        Ok(d)
     }
-}
-
-/// Drop this process's metadata of one DocType on the current site, so the next lookup reads
-/// the database (`get_meta(doctype, cached=False)`, frappe:frappe/model/meta.py:68-90).
-pub(crate) fn forget_meta(py: Python<'_>, doctype: &str) -> PyResult<()> {
-    let ctx = Ctx::new(py)?;
-    let removed = lock(&META).remove(&(ctx.site.clone(), doctype.to_string()));
-    drop(removed);
-    Ok(())
+    out.insert("parent".into(), Value::from(parent));
+    out.insert("parenttype".into(), Value::from("DocType"));
+    out.insert("parentfield".into(), Value::from(parentfield));
+    if out.get("idx").and_then(Value::as_i64).unwrap_or(0) == 0 {
+        out.insert("idx".into(), Value::from(siblings as i64 + 1));
+    }
+    out
 }
 
 /// Drop the cached metadata and hooks of every site (`frappe.clear_cache`).
@@ -664,6 +925,15 @@ pub(crate) fn clear_caches() {
         std::mem::take(&mut *lock(&HOOKS)),
     );
     drop(dropped);
+}
+
+/// The metadata part of `frappe.clear_cache`, for the connection it runs on too.
+fn clear_caches_of(py: Python<'_>) -> PyResult<()> {
+    clear_caches();
+    if let Some(db) = crate::current_db_opt(py)? {
+        db.get().forget_meta_txn();
+    }
+    Ok(())
 }
 
 pub(crate) use crate::permissions::check_doctype_permission;
@@ -732,28 +1002,67 @@ fn get_roles(py: Python<'_>, user: Option<String>) -> PyResult<Vec<String>> {
     ctx.roles(&user)
 }
 
-/// `frappe.get_meta(doctype)` as a dict for the Python `Meta`: the DocType row, the DocField and
-/// permission rows, the valid columns.
+/// A row of a DocType's metadata for Python: `creation` and `modified` are datetimes, as the
+/// driver gives them to stock's Meta (frappe:frappe/model/meta.py:46, 1090).
+fn meta_row_to_py<'py>(py: Python<'py>, row: &Row) -> PyResult<Bound<'py, PyAny>> {
+    let out = json_to_py(py, &Value::Object(row.clone()))?;
+    for key in ["creation", "modified"] {
+        if let Some(text) = row.get(key).and_then(|v| v.as_str()) {
+            let when = py
+                .import("datetime")?
+                .getattr("datetime")?
+                .call_method1("fromisoformat", (text,))?;
+            out.set_item(key, when)?;
+        }
+    }
+    Ok(out)
+}
+
+/// `frappe.get_meta(doctype, cached)` as a dict for the Python `Meta`: the attributes of stock's
+/// Meta in its order (the DocType row, its child tables, what Property Setters added,
+/// `is_large_table`), and what the Python class derives from.
 #[pyfunction]
-fn get_meta<'py>(py: Python<'py>, doctype: &str) -> PyResult<Bound<'py, PyDict>> {
+#[pyo3(signature = (doctype, cached=true))]
+fn get_meta<'py>(py: Python<'py>, doctype: &str, cached: bool) -> PyResult<Bound<'py, PyDict>> {
     let ctx = Ctx::new(py)?;
-    let loaded = ctx.meta(doctype)?;
+    let loaded = if cached {
+        ctx.meta(doctype)?
+    } else {
+        ctx.reload_meta(doctype)?
+    };
+    let attributes = PyDict::new(py);
+    attributes.set_item("doctype", "DocType")?;
+    let row = meta_row_to_py(py, &loaded.meta.row)?;
+    let columns: Vec<&String> = loaded.meta.row.keys().collect();
+    for key in &columns[..loaded.row_columns] {
+        attributes.set_item(key.as_str(), row.get_item(key.as_str())?)?;
+    }
+    for (rows, (_, parentfield)) in [
+        &loaded.fields,
+        &loaded.perms,
+        &loaded.actions,
+        &loaded.links,
+        &loaded.states,
+    ]
+    .into_iter()
+    .zip(DOCTYPE_TABLES)
+    {
+        let table = PyList::empty(py);
+        for r in rows {
+            table.append(meta_row_to_py(py, r)?)?;
+        }
+        attributes.set_item(parentfield, table)?;
+    }
+    for key in &columns[loaded.row_columns..] {
+        attributes.set_item(key.as_str(), row.get_item(key.as_str())?)?;
+    }
+    if let Some(large) = loaded.is_large_table {
+        attributes.set_item("is_large_table", large)?;
+    }
     let out = PyDict::new(py);
-    out.set_item(
-        "row",
-        json_to_py(py, &Value::Object(loaded.meta.row.clone()))?,
-    )?;
-    let fields = PyList::empty(py);
-    for f in &loaded.fields {
-        fields.append(json_to_py(py, &Value::Object(f.clone()))?)?;
-    }
-    out.set_item("fields", fields)?;
-    let perms = PyList::empty(py);
-    for p in &loaded.perms {
-        perms.append(json_to_py(py, &Value::Object(p.clone()))?)?;
-    }
-    out.set_item("permissions", perms)?;
-    out.set_item("valid_columns", loaded.meta.valid_fields())?;
+    out.set_item("attributes", attributes)?;
+    out.set_item("valid_columns", loaded.meta.valid_columns())?;
+    out.set_item("table_order", loaded.meta.table_order.clone())?;
     Ok(out)
 }
 
@@ -800,22 +1109,100 @@ fn get_hooks<'py>(
     }
 }
 
-/// The controller of a DocType (frappe:frappe/model/document.py:112-170): `None` for a custom
-/// DocType (the base class), else `(module path, class name)`. Class overrides fail visibly.
-#[pyfunction]
-fn controller_spec(
-    py: Python<'_>,
-    doctype: &str,
-    module_app: Bound<'_, PyAny>,
-) -> PyResult<Option<(String, String)>> {
-    let ctx = Ctx::new(py)?;
-    let loaded = ctx.meta(doctype)?;
-    let meta = &loaded.meta;
-    if meta.custom {
-        if meta.is_tree {
-            return Err(ctx.not_built("NestedSet controllers of custom tree DocTypes", doctype));
+/// `load_from_db`'s error for a DocType row that is not there (frappe:frappe/model/document.py:
+/// 533-537).
+///
+/// For `Translation` itself the error is raised without `frappe.throw` and its translations: they
+/// read that same DocType, which on stock recurses to Python's limit before the lookup gives up
+/// (frappe:frappe/translate.py:154-159 suppresses the error).
+fn doctype_not_found(py: Python<'_>, name: &Bound<'_, PyAny>) -> PyErr {
+    let raise = || -> PyResult<()> {
+        let exc = py
+            .import("frappe.exceptions")?
+            .getattr("DoesNotExistError")?;
+        let kw = [("doctype", "DocType")].into_py_dict(py)?;
+        if name.eq("Translation")? {
+            let text = format!("DocType {name} not found");
+            return Err(PyErr::from_value(exc.call((text,), Some(&kw))?));
         }
-        return Ok(None);
+        let text = PyString::new(py, &crate::utils::tr_s(py, "{0} {1} not found")?)
+            .call_method1("format", (crate::utils::tr_s(py, "DocType")?, name))?;
+        py.import("frappe")?
+            .getattr("throw")?
+            .call1((text, exc.call((), Some(&kw))?))
+            .map(|_| ())
+    };
+    match raise() {
+        Err(e) => e,
+        Ok(()) => PyNotImplementedError::new_err("frappe.throw returned"),
+    }
+}
+
+/// The DocType `get_meta` loads for an argument that is no `str`: stock looks its row up with it as
+/// the filter (frappe:frappe/model/document.py:525-537), so None finds none.
+#[pyfunction]
+fn meta_doctype_of<'py>(
+    py: Python<'py>,
+    doctype: Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    if doctype.is_instance(&py.import("frappe.model.document")?.getattr("Document")?)? {
+        return Err(PyNotImplementedError::new_err(
+            "get_meta of a DocType document is not implemented in RFrappe yet",
+        ));
+    }
+    let args = [
+        ("doctype", PyString::new(py, "DocType").into_any()),
+        ("filters", doctype.clone()),
+        ("fieldname", PyString::new(py, "*").into_any()),
+        ("for_update", py.None().into_bound(py)),
+        ("as_dict", true.into_bound_py_any(py)?),
+    ];
+    let row = py.import("frappe")?.getattr("db")?.call_method(
+        "get_value",
+        (),
+        Some(&args.into_py_dict(py)?),
+    )?;
+    if !row.is_truthy()? {
+        return Err(doctype_not_found(py, &doctype));
+    }
+    row.get_item("name")
+}
+
+/// Where the controller of a DocType is (frappe:frappe/model/document.py:127-148): `None` for a
+/// custom DocType (the base class; NestedSet if it is a tree), else `(module path, class name,
+/// whether the DocType exists)`.
+/// An unknown DocType is looked for in Core, as in stock. Class overrides fail visibly.
+#[pyfunction]
+fn controller_spec<'py>(
+    py: Python<'py>,
+    doctype: &str,
+    module_app: Bound<'py, PyAny>,
+) -> PyResult<Option<(String, String, bool)>> {
+    let ctx = Ctx::new(py)?;
+    let (mut module, mut exists) = ("Core".to_string(), true);
+    let own = py
+        .import("frappe.model.document")?
+        .getattr("DOCTYPES_FOR_DOCTYPE")?;
+    if !own.contains(doctype)? {
+        let row = ctx.frappe.getattr("db")?.call_method(
+            "get_value",
+            ("DocType", doctype, ("module", "custom", "is_tree")),
+            Some(&[("as_dict", true)].into_py_dict(py)?),
+        )?;
+        exists = row.is_truthy()?;
+        if exists {
+            if row.get_item("custom")?.is_truthy()? {
+                if row.get_item("is_tree")?.is_truthy()? {
+                    return Ok(Some((
+                        "frappe.utils.nestedset".into(),
+                        "NestedSet".into(),
+                        true,
+                    )));
+                }
+                return Ok(None);
+            }
+            module = row.get_item("module")?.str()?.to_string();
+        }
     }
     for hook in ["override_doctype_class", "extend_doctype_class"] {
         if ctx
@@ -827,23 +1214,21 @@ fn controller_spec(
         }
     }
     let scrub = frappe_core::context::scrub;
-    let module = scrub(&meta.module);
+    let folder = scrub(&module);
     let app: Option<String> = module_app
-        .get_item(&module)
+        .get_item(&folder)
         .ok()
         .and_then(|a| a.extract().ok());
     let Some(app) = app else {
-        return Err(ctx.exc(
-            "ImportError",
-            (format!("Module {} not found", meta.module),),
-        ));
+        let text = crate::utils::tr_s(py, "Module {} not found")?.replacen("{}", &module, 1);
+        return Err(ctx.throw(&text, "DoesNotExistError"));
     };
-    let path = format!(
-        "{app}.{module}.doctype.{}.{}",
-        scrub(doctype),
-        scrub(doctype)
-    );
-    Ok(Some((path, doctype.replace([' ', '-'], ""))))
+    let name = scrub(doctype);
+    Ok(Some((
+        format!("{app}.{folder}.doctype.{name}.{name}"),
+        doctype.replace([' ', '-'], ""),
+        exists,
+    )))
 }
 
 /// `clean_html` (frappe:frappe/utils/html_utils.py:30-57) for the subset RFrappe builds; the
@@ -858,8 +1243,8 @@ fn clean_html(html: &str) -> PyResult<String> {
 }
 
 #[pyfunction]
-fn clear_cache() {
-    clear_caches();
+fn clear_cache(py: Python<'_>) -> PyResult<()> {
+    clear_caches_of(py)
 }
 
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -869,6 +1254,7 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(get_hooks, module)?)?;
     module.add_function(wrap_pyfunction!(get_roles, module)?)?;
     module.add_function(wrap_pyfunction!(controller_spec, module)?)?;
+    module.add_function(wrap_pyfunction!(meta_doctype_of, module)?)?;
     module.add_function(wrap_pyfunction!(clear_cache, module)?)?;
     module.add_function(wrap_pyfunction!(clean_html, module)?)?;
     Ok(())

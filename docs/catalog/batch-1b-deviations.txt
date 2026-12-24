@@ -1,0 +1,206 @@
+Batch 1b (the data-and-jobs half of the rest of frappe.utils, BOT-03): what is not built, what
+differs from stock, what the comparison normalises and warms. Compared on pair C only (stock Frappe
+16.66.0 on m5a.localhost, RFrappe on m5b.localhost; m5c/m5d for the second tenant of p3-serve; bench
+/benches/m5/b, fixture tools/m5-fixture with tools/perm_fixture.py qa1b_fixture). Nothing here is a
+claim about pairs A, B or D.
+
+Resolved in tools/bot03-walk but not counted:
+1. frappe.utils.user.add_role (frappe:frappe/utils/user.py:375-376): it calls User.add_roles
+   (frappe:frappe/core/doctype/user/user.py:826-830), which appends the role and saves. User's save
+   (its validate, on_update and the rest of the controller) is a later batch: RFrappe raises
+   NotImplementedError naming User.add_roles. Six of QA's seven cases differ for it ("qa1b add_role
+   new role", "... already there", "... makes a website user a system user", "... unknown role", "... as
+   a clerk", "... disabled role"); "... missing user" is the same.
+2. frappe.utils.telemetry.capture (frappe:frappe/utils/telemetry/__init__.py:29-31): on a site whose
+   telemetry is off it does nothing, as stock ("qa1b tele capture off", the same). Where a site has
+   turned it on (pulse_api_key with pulse_force_enabled or System Settings' enable_telemetry), stock
+   queues the event in Redis for Frappe's server; RFrappe raises NotImplementedError and neither
+   queues nor sends anything: "qa1b tele capture", "qa1b tele capture never raises", "qa1b tele
+   capture interval" differ. Stock never raises from capture; an app on such a site sees the error.
+
+3. frappe.utils.background_jobs.FrappeWorker (frappe:frappe/utils/background_jobs.py:472-489): what the
+   class adds to RQ's Worker is work() and run_maintenance_tasks(), and both start
+   frappe.utils.scheduler.start_scheduler (frappe:frappe/utils/scheduler.py:35), which is not
+   built: they raise NotImplementedError and "qa1b FrappeWorker work forces with_scheduler off" differs. With the scheduler patched the
+   two are the same ("b1b FrappeWorker work with the scheduler patched"). The apps' only use of the class
+   is a test (erpnext:erpnext/accounts/doctype/process_payment_reconciliation/
+   test_process_payment_reconciliation.py:80-111), which registers a worker and a running job and
+   never calls work(): "b1b FrappeWorker as erpnext's test uses it", the same. RFrappe's own worker
+   (frappe.utils.background_jobs.start_worker) does not use the class.
+
+Not built inside the resolved names; each raises NotImplementedError naming what is missing:
+4. password.get_encryption_key on a site without an encryption_key: stock makes one and writes it to
+   site_config.json (frappe:frappe/utils/password.py:246-248); frappe.installer.update_site_config is
+   not built. A key another process wrote is found. SQLite and PostgreSQL forms of the password
+   statements; a Redis Sentinel cache or queue; use_rq_auth and RQ_ADMIN_PASWORD; workers' JSON log;
+   xlsxutils.build_xlsx_response (:690-693); frappe.clear_cache(doctype=); clear_user_cache and
+   clear_defaults_cache for every user; Dashboard Chart's and File's save paths (both controllers load
+   only); the Global Search Settings controller (its validate drops the shared `global_search` hash,
+   frappe:frappe/desk/doctype/global_search_settings/global_search_settings.py:45); the job that fills
+   __global_search.
+
+Differences:
+5. frappe.cache stores and reads plain data only (decision 0005, option B): str, int, float, bool,
+   None, bytes, list, tuple, dict, set, frozenset, frappe._dict, date, datetime, time, timedelta
+   (tzinfo: datetime.timezone or ZoneInfo), Decimal and UUID, of exactly these types, at any depth.
+   Anything else, a Document or a subclass, raises NotImplementedError naming the key and the type, on
+   writing (nothing is written) and on reading (not taken for a miss): cross1b "refused_write",
+   "refused_read"; pytest. Stock pickles anything. No app call site stores another type as far as read;
+   the exact types of erpnext's BarcodeScanResult (erpnext:erpnext/stock/utils.py:815-820) and of
+   hrms's LEAVE_TYPE_MAP, TAX_COMPONENTS_BY_COMPANY (hrms:hrms/payroll/doctype/salary_slip/
+   salary_slip.py:810, 1758) and SALARY_COMPONENT_VALUES (hrms:hrms/payroll/utils.py:86) were not run.
+6. The key of a @redis_cache function is stock's, hash() included (frappe:frappe/utils/caching.py:
+   170-224). hash() of text is random per process unless PYTHONHASHSEED is set, and keyword arguments
+   add the address of a marker object, so two real workers, stock's included, share an entry only for
+   arguments without text and without keywords. Sharing with text arguments was compared with equal
+   seeds only (cross1b "rc_seed", "app_shapes").
+7. Before this batch frappe.cache was a plain redis-py client. It now prefixes keys with the site's
+   database name, as stock's does.
+8. The row order of global_search.search follows a set of DocTypes, so it changes from process to
+   process, as in stock.
+9. Copied as they are, wrong or odd in stock: goal.get_monthly_results aggregates the field's name, not
+   its values (frappe:frappe/utils/goal.py:43: count is right, sum is 0); RedisWrapper.hdel_keys fails
+   when a key matches ("qa1b rw hdel_keys fails on a match"); make_random.get_random does not escape its
+   filter values, so it must never get request data; dashboard.cache_source caches nothing
+   (generate_and_cache_results, frappe:frappe/utils/dashboard.py:39-77).
+10. Document cache reads (decision 0005 item 2, batch-4a-deviations.txt 8, batch-5b-deviations.txt 11):
+   stock serves User from its document cache, or loads the whole document with its child tables;
+   RFrappe reads the row once per request and user. Only this statement differs in "qa1b tree
+   descendants no role", "... user permission", "... hide_descendants", "qa1b tree node methods", "qa1b
+   goal results permissions" and "b1b FrappeWorker as erpnext's test uses it"; the values, the locking reads and every other statement are the same.
+11. A document whose controller is not built cannot be loaded: over HTTP "q1b-goal-doc-refused" (a Role,
+   frappe:frappe/core/doctype/role/role.py) is 500 where stock answers 403. The same refusal of a
+   document RFrappe has the controller of is the same ("b1b-goal-doc-refused").
+12. Over HTTP, a call whose stock answer is a 5xx: "q1b-goal-missing-args" and "q1b-search-no-text" (a
+   TypeError for the missing argument), "q1b-goal-list-text-filters" (a TypeError at frappe:frappe/utils/
+   goal.py:101) and "q1b-goal-missing-doctype" (ImportError, frappe:frappe/model/document.py:356-362 with
+   frappe:frappe/modules/utils.py:306-325). RFrappe raises the same exception; what it lacks is the
+   answer to it, the Error Log snapshot of a 5xx (batch-5a-deviations.txt 25), so gunicorn answers its own
+   500 page. With 11 they are p3_scenario.KNOWN_1B, run and counted as differences.
+   Corrected after the review: until then frappe.get_doc of a DocType that does not exist raised
+   DoesNotExistError (404 over HTTP), and this entry gave the missing 5xx answer as the only cause. The
+   exception, its text and the empty message log are now compared: "b1b a DocType that does not exist",
+   "b1b a DocType whose module is gone". frappe.get_lazy_doc and frappe.new_doc of one raise
+   DoesNotExistError in stock too.
+13. cross1b "job_run": QA's job is frappe.auth.get_logged_user, and RFrappe has no frappe.auth module
+   yet, so its worker fails the job with ModuleNotFoundError. "job_run_app", the same case with an app's
+   function, passes both ways.
+
+Not compared:
+14. argon2 hashes (passlib's second scheme; the reference environment stores pbkdf2_sha256); a real
+   Redis Sentinel; update_add_node's "Nested set error" (frappe:frappe/utils/nestedset.py:106-107), which
+   needs a range written by another transaction between two statements; telemetry's queue; the encryption key's first write.
+
+Changes to QA's cases (internal/qa1b-cases.md), each recorded at the case too. The cases that write
+ran stock against stock first; these failed there:
+15. "qa1b tree delete leaf" deletes t-b1. QA's t-a1 is linked from the fixture's own q1b-e3, so stock
+   refuses it with LinkExistsError; the first form is kept as "b1b tree delete a linked leaf".
+16. "qa1b goal results by aggregation" and "qa1b goal results permissions" name the current month, and
+   the fixture's goal dates are relative to the day it runs: goal.py looks back from today.
+17. "qa1b random any" loads the document of a fixed filter: a random row differs between two runs of stock.
+18. forget_user (QA's prelude) also drops those users from RFrappe's request-held rows (batch-4a-
+   deviations.txt 8); stock has none.
+19. cross1b "tree_lock": the reference MariaDB (11.8.9) has innodb_snapshot_isolation on, so stock's own
+   second insert, having waited, is refused with error 1020; the case now wants that error on both sides
+   and tries again in a new transaction.
+20. cross1b "tree_permissions": stock drops only the cached User Permissions of the user who inserts
+   (frappe:frappe/utils/nestedset.py:285-296). QA's Administrator insert leaves m5-tree's entry, and the
+   new child stays refused to him until it goes: compared, with his own insert beside it.
+
+What the comparison normalises and warms (tools/utils1b_corpus.py), nothing else:
+21. As desk5b_corpus, plus: a new password hash's salt and digest (scheme, rounds and lengths compare), a
+   Fernet token's bytes (its length compares), the uuid of a job made without an id, the database name
+   inside a Redis key given back as bytes, and the random `userid` of User Social Login, set at install.
+22. BEFORE_CASE drops the jobs the case before left on this site and reads the metas, table columns,
+   defaults, child-table list, system settings, number format and the five users' rows once (steady1b),
+   so a case's window does not depend on which case ran before it. Some cases load a controller in SETUP:
+   stock imports it once per process (batch-5b-deviations.txt 10).
+23. p3-serve: the rows of "q1b-search-desk" and "q1b-search-clerk" are sorted by (doctype, name): the
+   order follows a set (8). A fixed PYTHONHASHSEED was not used: random seeds are what production has,
+   and they also vary the cookie and set order of every other call. The rows of M5 Tree and M5 Goal and
+   the jobs pushed on `default` are compared per 1b call.
+24. p3-serve pushes "enqueue-cross-dedupe": a job with job_id and deduplicate=True, queued twice on one
+   side and run by the other side's worker.
+
+Shared-file changes outside this batch's files, for the merge:
+25. serve.rs BUILT_METHODS (three routes); site.rs controller_spec (a custom tree's class); model.rs
+   get_field_currency made pub(crate); doc.rs and model/document.py has_value_changed and
+   get_value_before_save; engine.rs a PyPika table as `doctype`; permissions.rs the two nested-set
+   branches that raised; cache.rs, frappe/__init__.py (frappe.cache as RedisWrapper, clear_cache(user=),
+   enqueue_doc, format_value, format); utils/__init__.py markdown; User.get_blocked_modules;
+   desk/doctype/dashboard_chart (the controller loads; its five methods raise);
+   desk/doctype/global_search_settings (get_doctypes_for_global_search only).
+   From the review: db.rs `send` and lib.rs (Database.execute through it, `may_swallow`,
+   get_descendants); jobs.rs `lost_race`; site.rs `find`, `loaded` and controller_spec (a missing DocType);
+   engine.rs, desk_form.rs, rename.rs, translate.rs, utils_date.rs and serve.rs (one condition at each place
+   deviation 31 names); config.py (config hooks); model/document.py get_controller and `_NOT_BUILT`; exceptions.py
+   (`skip_error_log` on the four classes stock marks; its reader, the 5xx snapshot, is not built).
+
+Found, not changed:
+26. Closed in the merge with batch 5c, but for modules that are not built: after `import frappe` stock has 23
+   submodules as attributes of `frappe`, because its own modules import them. RFrappe now has the 16 of
+   them that it has built, imported by python/frappe/__init__.py, and imports none that stock does not.
+   Reading one of the other seven from `frappe` raises NotImplementedError naming it: _optimizations,
+   automation_engine, concurrency_limiter, defaults, integrations, monitor, realtime. hasattr() of one
+   raises it too, where stock answers True.
+
+For the docs4b suite, not of this batch:
+27. "qa4b rename_field table all parents" orders by name a fixed name ("qr-x1") and a new row's hash name,
+   whose first characters are the time (frappe:frappe/model/naming.py:296-307) and start again every 55
+   minutes. When stock and RFrappe run on two sides of that moment the rows come in another order: seen
+   once (prefix "vsq" for stock at 10:25:45 UTC, "0.." for RFrappe 25 seconds later); the rerun is 422/454.
+
+Earlier batches:
+28. Closed: batch 3's NotImplementedError for User Permissions on a nested-set DocType and for creating a
+   tree node under User Permissions; decision 0005's note that frappe.clear_cache(user=) raises;
+   batch 1a's deferred frappe.utils.caching.redis_cache and frappe.utils.formatters.format_value.
+
+From the review of this batch (2026-12-24):
+29. Closed: a lost lock race on the raw path. Rust's own statements (document load and save, child tables,
+   delete) went to the driver beside `frappe.db.sql` and raised MySQLdb's OperationalError where stock raises
+   QueryDeadlockError (1213, 1020), QueryTimeoutError (1205) or InReadOnlyMode (1792). Older than this
+   batch. Every statement now leaves through one function, db.rs `send`: the errors, frappe.db.last_query
+   and the query log are the same whichever way it comes. Compared with a second session holding the row:
+   cross1b "lock_errors" (eight cases), "tree_moves" (four sessions move nodes at once); in one session
+   "b1b read-only transaction refuses every write", "b1b last_query names the statement a document load sent".
+30. Closed: which job errors are retried (frappe:frappe/utils/background_jobs.py:339-375). RFrappe retried
+   any driver error with 1213 or 1205 and not 1020. Stock retries Frappe's three classes, and of the driver's
+   errors only an InternalError with 1213, 1020 or 1205; an OperationalError with those codes is logged and
+   raised at once, which only code that uses the connection itself can meet. Compared: cross1b "job_retried" (a
+   lost tree move succeeds on attempt 2, keeps its change and leaves no Error Log row).
+31. Where stock drops any error (`except Exception`), RFrappe drops all but NotImplementedError: a part that is
+   not built must not look like an empty answer (lib.rs `may_swallow`; config.py for config hooks). An
+   app's own NotImplementedError, which stock would drop, is let through as well. The places:
+   frappe.db.get_descendants, telemetry.site_age, xlsxutils.handle_html, the config hooks of
+   common_site_config.json (frappe:frappe/config.py:94-104), frappe.db's field parser and null fallback
+   (frappe:frappe/database/query.py:1923, 1999, 2194), the user settings a list saves, bulk_rename, the
+   tag column check of a list, translations, get_timedelta and the API key lookup of a request;
+   and, before this batch, bulk delete, the mapper, encrypt, Error Log metadata and after_request hooks.
+   Two places keep stock's rule, because the work is already committed or answered: a callback after a commit
+   (kept in frappe.db.after_commit_errors and logged as an error) and one after the response (logged).
+32. frappe.utils.global_search.search (frappe:frappe/utils/global_search.py:556-572) loads each hit's
+   document to check the permission. If one hit is of a DocType whose controller RFrappe has not built, the
+   whole search raises NotImplementedError naming it, where stock lists the hit: the alternative, a list
+   that silently lacks it, would hide what is missing.
+33. rounded(), flt() and what uses them (format_value of a Percent or Float, fmt_money) work past 2**53, where
+   they raised before: "b1b large numbers"; 60,000 random values under the three rounding methods were the
+   same as stock's. Still raising: rounded() of a Python int of more than 128 bits.
+34. Closed: activity_log.feed.logout_feed(user, None) wrote a login ("logged in", Login); it writes "logged
+   out: None", Logout, as stock (frappe:frappe/core/doctype/activity_log/feed.py:17-20): "b1b activity feed
+   without a reason".
+35. 40 methods of stock's Document that RFrappe lacks (get_password, get_formatted, db_set, add_tag, lock,
+   ...) raise NotImplementedError naming themselves and their stock line instead of AttributeError
+   (python/frappe/model/document.py `_NOT_BUILT`); a method built later takes its place without a change
+   there. hasattr() of one is now True, as in stock. Document.discard, whitelisted in stock, is left out: as
+   a stub it would answer a client "not permitted".
+
+Found by the second independent review (2026-12-24), all of low severity and still open here:
+- A server script cannot register a bound query for a later callback.
+- A SystemExit raised in a background job is caught, rolled back and logged; stock does not catch it.
+- Banker's Rounding of exactly -2**127 raises NotImplementedError where stock gives the number. (The review
+  found a panic there, and numbers at extreme precisions where stock raises OverflowError; both are fixed.)
+- Some Document methods that are not built raise AttributeError and not NotImplementedError:
+  permitted_fieldnames, hook, validate_amended_from, show_unique_validation_message,
+  throw_length_exceeded_error, remove_unpicklable_values. No app was found to use them at run time.
+- serve.rs turns a NotImplementedError into a ValidationError where stock turns any error into one. The text
+  still names what is missing.

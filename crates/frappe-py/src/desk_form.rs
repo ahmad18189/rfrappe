@@ -10,6 +10,7 @@
 //! become a File fails visibly (the File controller is not built).
 
 use crate::desk_assign::{b, db, is_exc, mattr, none, o, session_user, tr};
+use crate::qb::RunQuery;
 use crate::utils::{frappe, kw, not_built, s, R};
 use pyo3::exceptions::PyException;
 use pyo3::prelude::*;
@@ -373,12 +374,12 @@ fn tag_check_user_tags(py: Python<'_>, dt: Bound<'_, PyAny>) -> PyResult<()> {
             .call_method1("from_", (&doctype,))?
             .call_method1("select", (doctype.getattr("_user_tags")?,))?
             .call_method1("limit", (1,))?
-            .call_method0("run")?;
+            .run_query()?;
         Ok(())
     };
     match attempt() {
         Ok(()) => Ok(()),
-        Err(e) if e.is_instance_of::<PyException>(py) => {
+        Err(e) if crate::may_swallow(py, &e) => {
             if db(py)?
                 .call_method1("is_missing_column", (e.value(py),))?
                 .is_truthy()?
@@ -460,7 +461,7 @@ fn tag_get_tagged_docs<'py>(
             (dt.getattr("_user_tags")?.call_method1("like", (tag,))?,),
         )?
         .call_method1("select", (dt.getattr("name")?,))?
-        .call_method0("run")
+        .run_query()
 }
 
 /// The methods of `DocTags` (tag.py:74-133), called on the Python instance so a subclass's

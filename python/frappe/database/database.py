@@ -25,6 +25,29 @@ class Database(_core.Database):
 	class InvalidColumnName(frappe.ValidationError):
 		pass
 
+	def set_execution_timeout(self, seconds: float):
+		"""frappe:frappe/database/mariadb/database.py:126-127."""
+		self.sql("set session max_statement_time = %s", float(seconds))
+
+	def get_execution_timeout(self) -> float:
+		"""frappe:frappe/database/mariadb/database.py:129-130."""
+		return self.sql("select @@session.max_statement_time")[0][0]
+
+	@contextmanager
+	def execution_timeout(self, seconds: float):
+		"""database.py:171-179: apply an execution timeout inside the block, then restore the
+		previous one."""
+		previous_timeout = self.get_execution_timeout()
+		self.set_execution_timeout(seconds)
+		try:
+			yield
+		finally:
+			self.set_execution_timeout(previous_timeout)
+
+	def multisql(self, sql_dict, values=(), **kwargs):
+		"""database.py:1492-1498. RFrappe serves MariaDB only."""
+		return self.sql(sql_dict.get("mariadb") or sql_dict.get("*"), values, **kwargs)
+
 
 @contextmanager
 def savepoint(catch: type | tuple[type, ...] = Exception):

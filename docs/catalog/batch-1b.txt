@@ -1,0 +1,138 @@
+BOT-03 batch 1b (the data-and-jobs half of the rest of frappe.utils): the names resolved, with
+stock's source, RFrappe's home and how each was compared. Pair C only (SRS p.3): stock Frappe
+16.66.0 on m5a.localhost, RFrappe on m5b.localhost (m5c/m5d as the second tenant of p3-serve),
+bench /benches/m5/b, fixture tools/m5-fixture with tools/perm_fixture.py qa1b_fixture (qa_m5's
+M5 Tree, M5 Tree Item, M5 Tree Own, M5 Goal and M5 Goal Entry, the user m5-tree with User
+Permissions on a tree, and qa_m5/cache_shapes.py, which repeats the apps' cache calls).
+
+Compared by: utils1b = tools/db-diff --corpus utils1b_corpus (tools/utils1b_corpus.py with
+tools/utils1b_qa_cases.py and tools/utils1b_qa_prelude.py): QA's 264 cases (internal QA list
+internal/qa1b-cases.md in Rbench, labels "qa1b ") and the builder's ("b1b "), some run again warm
+("[warm]"), 318 in all, in a cold and a warm pass, as Administrator, m5-clerk, m5-tree,
+m5-other and Guest; typed values, exception class and args, message log, stdout, Redis state, RQ
+jobs, every statement by full text (cases that write, utils1b_corpus.LIFECYCLE: writes, locking
+reads and transaction control).
+cross = tools/cross1b: one side writes, the other reads, both ways, and two or four sessions at once:
+QA's 17 cases and 8 of the builder; stock against stock first (--control).
+p3 = tools/p3-serve with QA's 41 route calls and one of the builder (p3_scenario.CALLS_1B).
+utils = tools/utils-diff (tools/utils_corpus.py EXTRA_NAMES): the functions without a database, with
+edge cases, under other number formats, precisions and languages.
+pytest = python/tests/test_bot03_batch1b.py: the refusals and the security points.
+walk = tools/bot03-walk resolves it. Stock lines are frappe:frappe/<path>:<lines> at the pinned
+commit (baseline.json). A name is counted only through cases that are the same.
+
+Imports (46 of the batch, 43 counted; not counted: add_role, capture and FrappeWorker, deviations 1 to 3):
+
+name | stock | RFrappe | compared
+frappe.utils.scheduler.is_scheduler_inactive | utils/scheduler.py:153 (is_scheduler_disabled :170) | python/frappe/utils/scheduler.py -> crates/frappe-py/src/scheduler.rs | utils1b "qa1b scheduler inactive*", "b1b is_scheduler_*"
+frappe.utils.background_jobs.create_job_id | background_jobs.py:777 | crates/frappe-py/src/queues.rs | utils1b "qa1b job id*", "b1b create_job_id"; cross "job_read"
+frappe.utils.background_jobs.get_job | background_jobs.py:802 | queues.rs | utils1b "qa1b get_job *", "b1b get_job"; cross "job_read", "job_run_app", "job_failed"
+frappe.utils.background_jobs.get_jobs | background_jobs.py:594 | queues.rs | utils1b "qa1b get_jobs *", "b1b get_jobs*"; cross "job_read"
+frappe.utils.background_jobs.get_queue | background_jobs.py:663 | queues.rs | utils1b "qa1b get_queue*", "b1b get_queue"; cross "job_*"
+frappe.utils.background_jobs.get_queues_timeout | background_jobs.py:102 | queues.rs | utils1b "qa1b queues timeout*", "b1b get_queues_timeout"
+frappe.utils.background_jobs.is_job_enqueued | background_jobs.py:792 | queues.rs | utils1b "qa1b is_job_enqueued *", "b1b is_job_enqueued *"; cross "job_dedupe"; p3 "enqueue-cross-dedupe"
+frappe.utils.nestedset.NestedSet | utils/nestedset.py:278 | python/frappe/utils/nestedset.py -> crates/frappe-py/src/nestedset.rs | utils1b "qa1b tree *", "qa1b nsm *", "qa1b own *", "b1b tree *"; cross "tree_*"; pytest
+frappe.utils.nestedset.NestedSetRecursionError, NestedSetMultipleRootsError, NestedSetChildExistsError, NestedSetInvalidMergeError | nestedset.py:24, 28, 32, 36 | python/frappe/utils/nestedset.py | utils1b "qa1b tree *" (each raised by its own rule)
+frappe.utils.nestedset.get_ancestors_of | nestedset.py:405 (get_all: no permission check) | nestedset.rs | utils1b "qa1b tree ancestors*"
+frappe.utils.nestedset.get_descendants_of | nestedset.py:419 (get_list: the user's permissions unless ignored) | nestedset.rs | utils1b "qa1b tree descendants*" (statements: deviation 10)
+frappe.utils.nestedset.get_root_of | nestedset.py:391 | nestedset.rs | utils1b "qa1b tree root*"
+frappe.utils.nestedset.rebuild_tree | nestedset.py:187 | nestedset.rs | utils1b "qa1b rebuild *", "qa1b c rebuild over the write limit"; cross "tree_rebuild"
+frappe.utils.nestedset.update_nsm | nestedset.py:41 | nestedset.rs | utils1b "qa1b nsm *", "qa1b own plain update_nsm"; cross "tree_move", "tree_lock", "tree_concurrent", "tree_moves", "lock_errors"
+frappe.utils.password.check_password | utils/password.py:100 | python/frappe/utils/password.py -> crates/frappe-py/src/password.rs (passlib) | utils1b "qa1b pwd *"; cross "password_hash", "login_counter"; pytest
+frappe.utils.password.get_decrypted_password | password.py:23 | password.rs (cryptography's Fernet) | utils1b "qa1b enc *"; cross "password_encrypted"; pytest
+frappe.utils.password.remove_encrypted_password | password.py:79 | password.rs | utils1b "qa1b enc remove"; pytest
+frappe.utils.password.set_encrypted_password | password.py:51 | password.rs | utils1b "qa1b enc *"; cross "password_encrypted"; pytest
+frappe.utils.password.update_password | password.py:137 | password.rs, sessions.rs (logout_all_sessions) | utils1b "qa1b pwd *"; cross "password_hash"; pytest
+frappe.utils.user.get_system_managers | utils/user.py:339 | python/frappe/utils/user.py -> crates/frappe-py/src/user_utils.rs | utils1b "qa1b user *"
+frappe.utils.user.get_user_fullname | user.py:314 | user_utils.rs | utils1b "qa1b user *"
+frappe.utils.user.get_users_with_role | user.py:463 | user_utils.rs | utils1b "qa1b user *"
+frappe.utils.user.is_website_user | user.py:430 | user_utils.rs | utils1b "qa1b user is_website_user"
+frappe.utils.caching.redis_cache | utils/caching.py:170 | python/frappe/utils/caching.py -> crates/frappe-py/src/cache.rs | utils1b "qa1b rc *"; cross "rc_*", "app_shapes"
+frappe.utils.redis_wrapper.RedisWrapper | utils/redis_wrapper.py:39 | python/frappe/utils/redis_wrapper.py (a redis-py subclass) -> crates/frappe-py/src/redis_wrapper.rs, shared_value.rs | utils1b "qa1b rw *"; cross "rc_types", "app_shapes", "refused_write", "refused_read"; pytest; plain data only (deviation 5)
+frappe.utils.xlsxutils.ILLEGAL_CHARACTERS_RE | utils/xlsxutils.py:23 | python/frappe/utils/xlsxutils.py | utils1b "qa1b xl illegal characters"
+frappe.utils.xlsxutils.XLSXMetadata | xlsxutils.py:34 | xlsxutils.py | utils1b "qa1b xl metadata"
+frappe.utils.xlsxutils.XLSXStyleBuilder | xlsxutils.py:84 | xlsxutils.py -> crates/frappe-py/src/xlsx.rs | utils1b "qa1b xl styles *"
+frappe.utils.xlsxutils.handle_html | xlsxutils.py:644 | xlsx.rs (markdownify) | utils "handle_html"; utils1b "qa1b xl handle_html"
+frappe.utils.xlsxutils.make_xlsx | xlsxutils.py:482 | xlsx.rs (xlsxwriter) | utils1b "qa1b xl make *", "qa1b xl styles end to end" (cells, formats and widths read back); pytest
+frappe.utils.xlsxutils.read_xls_file_from_attached_file | xlsxutils.py:683 | xlsx.rs (xlrd) | utils1b "qa1b xls read"
+frappe.utils.xlsxutils.read_xlsx_file_from_attached_file | xlsxutils.py:660 | xlsx.rs (openpyxl) | utils1b "qa1b xl read *"; pytest
+frappe.utils.formatters.format_value | utils/formatters.py:26 | python/frappe/utils/formatters.py -> crates/frappe-py/src/formatters.rs | utils1b "qa1b fmt *"; utils "format_value"
+frappe.utils.telemetry.is_pulse_enabled | utils/telemetry/pulse/client.py:10 | python/frappe/utils/telemetry -> crates/frappe-py/src/utils_misc.rs | utils1b "qa1b tele *"; pytest
+frappe.utils.telemetry.site_age | utils/telemetry/__init__.py:48 | utils_misc.rs | utils1b "qa1b tele *"
+frappe.utils.make_random.get_random | utils/make_random.py:36 | utils_misc.rs | utils1b "qa1b random *"
+frappe.utils.modules.get_modules_from_all_apps_for_user | utils/modules.py:120 | utils_misc.rs | utils1b "qa1b modules *"
+frappe.utils.goal.get_monthly_results | utils/goal.py:15 | crates/frappe-py/src/goal.rs | utils1b "qa1b goal results *"; cross "job_failed"
+frappe.utils.global_search.search | utils/global_search.py:510 | crates/frappe-py/src/global_search.rs | utils1b "qa1b search *"; p3 "q1b-search-*"
+frappe.utils.dashboard.cache_source | utils/dashboard.py:14 | python/frappe/utils/dashboard.py -> utils_misc.rs | utils1b "qa1b chart source *"
+Not counted: frappe.utils.user.add_role (user.py:375, deviation 1), frappe.utils.telemetry.capture
+(telemetry/__init__.py:29, deviation 2), frappe.utils.background_jobs.FrappeWorker (background_jobs.py:472,
+deviation 3: the class is there and registers a worker, "b1b FrappeWorker as erpnext's test uses it"; its own work is not built).
+
+Counted apart from the batch, frappe.cache's 13 names (redis_wrapper.py:39-397), unresolved
+before because frappe.cache was a plain redis-py client: frappe.cache, delete_key, delete_keys,
+delete_value, get_keys, get_value, hdel, hget, hset, lock, make_key, set_value, ttl: utils1b "qa1b
+rw *", cross "app_shapes".
+
+Routes (1; tools/bot03-walk routes 20 -> 21 of 65): frappe.utils.goal.get_monthly_goal_graph_data
+(goal.py:54), in serve.rs BUILT_METHODS, compared in a request (utils1b "qa1b goal graph*") and
+over HTTP (p3 "q1b-goal-*"). Also built and served, not walk routes: frappe.utils.global_search.search
+(p3 "q1b-search-*") and frappe.utils.nestedset.rebuild_tree_for_doctype (nestedset.py:181, System
+Manager only; p3 "q1b-rebuild-*").
+
+Other names the walk now resolves, not of this batch's list:
+- built whole and compared: frappe.format and frappe.format_value (format_value itself),
+  frappe.locale.get_number_format (utils1b "qa1b fmt *"), frappe.core.utils.get_parent_doc
+  (utils1b's login records) and frappe.core.utils.html2text (utils), frappe.db.get_descendants
+  (utils1b "b1b tree get_descendants of the database"), frappe.enqueue_doc (utils1b "b1b enqueue_doc
+  and run_doc_method").
+- resolved only, their main use not built, so not to be counted: frappe.core.doctype.file.file.File
+  (loads and finds its file on disk; every save, rename and delete raises NotImplementedError),
+  frappe.cache_manager.clear_defaults_cache (of one user; of every user raises), frappe.sessions
+  (the module: ending sessions only).
+
+Prerequisites built with this batch and compared through the names above: frappe.clear_cache(user=)
+with the routing caches (utils1b "b1b clear_cache of *", cross "clear_user");
+frappe.cache_manager.clear_user_cache; Document.has_value_changed and get_value_before_save;
+frappe.enqueue's job_id with deduplicate, and the limit of an overloaded queue (utils1b "b1b enqueue
+*", cross "job_dedupe"); User Permissions on a tree DocType: the descendants of
+an allowed node (user_permission.py:139-143) and the check of a new node's parent (permissions.py:
+394-400, 960-965); NestedSet as the class of a custom tree DocType (model/document.py:132-135);
+frappe.db.get_value of a PyPika table; frappe.utils.markdown (sanitized, utils/__init__.py:851-862),
+is_html, unescape_html, has_html_tags; User.get_blocked_modules; the Activity Log of a login or
+logout; File.get_full_path with frappe.utils.file_manager.is_safe_path. Third-party libraries as
+stock pins them (python/pyproject.toml): passlib, xlsxwriter, openpyxl, et_xmlfile, xlrd,
+markdownify. Shared Redis keys: decision 0005 with option B (deviation 5).
+
+Result (2026-12-24, after the review of the batch, before the merge with batch 5c):
+- utils1b: 316 cases in each pass; cold 300 the same, warm 300 the same (600 of 632), 1
+  NotImplementedError and 4 harness errors per pass (a case's own check failing on what is not built).
+  The 16 that differ are the same in both passes: six "qa1b add_role *" (deviation 1), three "qa1b tele
+  capture*" (2), "qa1b FrappeWorker work forces with_scheduler off" (3), and six with the same values and
+  one statement more or fewer reads of User (10). The review's six cases ("b1b read-only transaction *",
+  "b1b last_query *", "b1b a DocType *", "b1b activity feed *", "b1b large numbers") are the same.
+- cross: stock against stock 23 of 23; stock and RFrappe 24 of 25: all but "job_run" (13). "lock_errors",
+  "job_retried" and "tree_moves" are the review's.
+- utils: 4,753 calls, all the same (4,408 of batch 1a and 345 new).
+- p3: of the 42 calls of 1b, 37 are the same and 5 known (11, 12); in all, 141 calls are the
+  same; 42 counted differences or failed checks: batch 5b's 31, line for line, the 5 known calls and 6
+  failed checks on them. The cross payloads run to completion both ways, deduplicated ones included.
+- Not regressed: db_corpus 364/364, docs_corpus 276/276, docs4b_corpus 422/454, desk5a_corpus 294/300 (was
+  292: "qa5a utils.user module surface" now the same), desk5b_corpus 338/350 ("qa5b controllers resolve"
+  now the same in value: File loads), query-diff 498/498, m5-lifecycle 33/33, meta-invalidation 3/3,
+  cache-0005 all but arc06 (known), proto-test 95 passed (53 of them new), cargo test 122 passed.
+- Walk: imports 805 required, 225 unresolved (580 resolved, was 511); routes 65 required, 44 unresolved
+  (21 resolved, was 20); BOT-03 still fails. Counted: 574 of 805 and 21 of 65 (511 and 20 before; 43 names
+  of the batch, 13 of frappe.cache and 7 under "built whole and compared", and 1 route).
+
+Result on the merged tree (evidence/bot03-5c, 2026-12-24; one run for batches 5c and 1b, debug builds, on
+x86-64 under WSL2; the run as a whole: batch-5c.txt):
+- utils1b: 318 cases in each pass (2 new: "b1b xlsx number format of a long precision", "b1b xlsx number
+  format, no memory"); cold 302 the same, warm 302 the same (604 of 636). The 16 that differ are those named
+  above, in both passes.
+- cross: stock against stock 23 of 23; stock and RFrappe 24 of 25: all but "job_run" (13).
+- utils: 4,869 calls, all the same (116 new: sizes and numbers from input, deep-values.txt).
+- p3: of the 42 calls of 1b, 37 are the same and 5 known (11, 12).
+- Counted, with batch 5c: 586 of 805 names and 24 of 65 routes. The walk resolves 593 and 25.
+Of the findings left open at the end of batch-1b-deviations.txt, two are closed by the merge: Document.is_locked
+is built (batch 5c), and Banker's Rounding raises OverflowError where stock does at a precision of 310 or -310
+and NotImplementedError, as for every integer past 128 bits, for -2**127, where it ended in a panic.

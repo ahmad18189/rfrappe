@@ -7,6 +7,7 @@
 //! keep their meaning without a new dependency). No lock is held across a Python call (ARC-04):
 //! one `get_query` works on a local [`Run`] and stores it in the `Engine` object at the end.
 
+use crate::qb::RunQuery;
 use crate::site::{Ctx, Loaded};
 use crate::utils::{frappe, kw, s};
 use frappe_core::query::{default_df_type, get_doctype_name, isalnum, isdigit};
@@ -200,6 +201,7 @@ fn bold(text: &str) -> String {
 
 /// `convert_to_value` (frappe:frappe/database/utils.py:82-89).
 pub(crate) fn convert_to_value<'py>(py: Python<'py>, o: &Bound<'py, PyAny>) -> R<'py> {
+    let _level = crate::recursion::enter(py)?;
     let builtins = py.import("builtins")?;
     if o.is_instance(&builtins.getattr("bool")?)? {
         return Ok((if o.extract::<bool>()? { 1i64 } else { 0 })
@@ -985,8 +987,10 @@ impl<'py> Run<'py> {
         {
             return Ok(None);
         }
-        let Ok(meta) = self.meta(doctype) else {
-            return Ok(None);
+        let meta = match self.meta(doctype) {
+            Ok(m) => m,
+            Err(e) if crate::may_swallow(self.py(), &e) => return Ok(None),
+            Err(e) => return Err(e),
         };
         let Some(linked) = meta.meta.field(parent_fieldname) else {
             return Ok(None);
@@ -1169,6 +1173,7 @@ impl<'py> Run<'py> {
 
     fn parse_function(&mut self, d: &Bound<'py, PyDict>) -> R<'py> {
         let py = self.py();
+        let _level = crate::recursion::enter(py)?;
         let keys: Vec<&str> = FUNCTION_MAPPING.iter().map(|f| f.0).collect();
         let (name, alias, args) =
             self.extract_components(d, &keys, "function or invalid field name")?;
@@ -1228,6 +1233,7 @@ impl<'py> Run<'py> {
 
     fn parse_operator(&mut self, d: &Bound<'py, PyDict>) -> R<'py> {
         let py = self.py();
+        let _level = crate::recursion::enter(py)?;
         let keys: Vec<&str> = OPERATOR_MAPPING.iter().map(|f| f.0).collect();
         let (name, alias, args) = self.extract_components(d, &keys, "operator")?;
         let member = OPERATOR_MAPPING
@@ -1276,6 +1282,7 @@ impl<'py> Run<'py> {
         function_name: Option<&str>,
     ) -> R<'py> {
         let py = self.py();
+        let _level = crate::recursion::enter(py)?;
         if arg.is_instance_of::<PyInt>() || arg.is_instance_of::<PyFloat>() {
             return Ok(arg.clone());
         }
@@ -2018,6 +2025,7 @@ impl<'py> Run<'py> {
         doctype: Option<&str>,
     ) -> R<'py> {
         let py = self.py();
+        let _level = crate::recursion::enter(py)?;
         let mut operator = operator.to_string();
         let mut value = value.clone();
         let config = additional_filters(py)?;
@@ -2469,6 +2477,7 @@ impl<'py> Run<'py> {
         nested: &Bound<'py, PyAny>,
     ) -> PyResult<Option<Bound<'py, PyAny>>> {
         let py = self.py();
+        let _level = crate::recursion::enter(py)?;
         if !is_list_or_tuple(nested) {
             return Err(validation(
                 py,
@@ -2547,6 +2556,7 @@ impl<'py> Run<'py> {
         condition: &Bound<'py, PyAny>,
     ) -> PyResult<Option<Bound<'py, PyAny>>> {
         let py = self.py();
+        let _level = crate::recursion::enter(py)?;
         if !is_list_or_tuple(condition) {
             return Err(validation(
                 py,
@@ -2613,7 +2623,10 @@ impl<'py> Run<'py> {
             };
             Ok(get_doctype_name(&text))
         })();
-        Ok(name.unwrap_or_else(|_| default.to_string()))
+        match name {
+            Err(e) if crate::may_swallow(self.py(), &e) => Ok(default.to_string()),
+            other => other,
+        }
     }
 
     /// `_get_is_set_empty_value` (query.py:1926-1933).
@@ -2666,7 +2679,8 @@ impl<'py> Run<'py> {
     fn ifnull_fallback_value(&self, doctype: &str, fieldname: &str) -> R<'py> {
         let py = self.py();
         let fieldtype = match self.meta(doctype) {
-            Err(_) => return Ok(s(py, "")),
+            Err(e) if crate::may_swallow(py, &e) => return Ok(s(py, "")),
+            Err(e) => return Err(e),
             Ok(m) => match m.meta.field(fieldname) {
                 Some(df) => Some(df.fieldtype.clone()),
                 None => default_df_type(fieldname).map(str::to_string),
@@ -3170,7 +3184,7 @@ fn nested_set_hierarchy_result<'py>(
             "where",
             (table.getattr("name")?.rich_compare(name, CompareOp::Eq)?,),
         )?
-        .call_method0("run")?;
+        .run_query()?;
     let (lft, rgt) = if first.len()? > 0 {
         let row = first.get_item(0)?;
         (row.get_item(0)?, row.get_item(1)?)
@@ -3203,7 +3217,7 @@ fn nested_set_hierarchy_result<'py>(
             (table.getattr("lft")?,),
             Some(&kw(py, &[("order", order.getattr("asc")?)])?),
         )?
-        .call_method("run", (), Some(&pluck))?
+        .run_query_with(Some(&pluck))?
     } else {
         q.call_method1(
             "where",
@@ -3218,7 +3232,7 @@ fn nested_set_hierarchy_result<'py>(
             (table.getattr("lft")?,),
             Some(&kw(py, &[("order", order.getattr("desc")?)])?),
         )?
-        .call_method("run", (), Some(&pluck))?
+        .run_query_with(Some(&pluck))?
     };
     if hierarchy == "descendants of (inclusive)" {
         let extra = PyList::new(py, [name])?;
@@ -3395,11 +3409,10 @@ pub(crate) fn execute_child_queries<'py>(
     let as_dict = kw(py, &[("as_dict", 1i64.into_pyobject(py)?.into_any())])?;
     for cq in queries.try_iter()? {
         let cq = cq?;
-        let data = items(&cq.call_method1("get_query", (&names,))?.call_method(
-            "run",
-            (),
-            Some(&as_dict),
-        )?)?;
+        let data = items(
+            &cq.call_method1("get_query", (&names,))?
+                .run_query_with(Some(&as_dict))?,
+        )?;
         let fieldname = cq.getattr("fieldname")?;
         let fields = cq.getattr("fields")?;
         for row in &rows {
@@ -3728,6 +3741,8 @@ impl OrderArg {
 /// `get_values`' arguments (database.py:616-640).
 pub(crate) struct Values<'py> {
     pub doctype: String,
+    /// The table itself, when the caller passed `frappe.qb.DocType(...)` for the DocType's name.
+    pub table: Option<Bound<'py, PyAny>>,
     pub filters: Option<Bound<'py, PyAny>>,
     pub fieldname: Bound<'py, PyAny>,
     pub ignore: bool,
@@ -3745,10 +3760,47 @@ pub(crate) struct Values<'py> {
     pub wait: bool,
 }
 
+/// The `doctype` argument of `get_value` and `get_values`: a name, or a PyPika table, which stock
+/// hands to `frappe.qb.get_query(table=doctype)` (frappe:frappe/database/database.py:668, 686).
+pub(crate) struct TableArg<'py> {
+    pub name: String,
+    pub table: Option<Bound<'py, PyAny>>,
+}
+
+impl<'a, 'py> FromPyObject<'a, 'py> for TableArg<'py> {
+    type Error = PyErr;
+
+    fn extract(ob: pyo3::Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
+        let py = ob.py();
+        if !ob.is_instance_of::<PyString>()
+            && ob.is_instance(&py.import("pypika")?.getattr("Table")?)?
+        {
+            let sql: String = ob.call_method0("get_sql")?.extract()?;
+            return Ok(TableArg {
+                name: get_doctype_name(&sql),
+                table: Some(ob.to_owned()),
+            });
+        }
+        Ok(TableArg {
+            name: ob.extract()?,
+            table: None,
+        })
+    }
+}
+
 impl<'py> Values<'py> {
+    /// What stock calls `doctype`: the table when one was passed, else the name.
+    fn source(&self, py: Python<'py>) -> Bound<'py, PyAny> {
+        match &self.table {
+            Some(t) => t.clone(),
+            None => s(py, &self.doctype),
+        }
+    }
+
     pub(crate) fn default_for(py: Python<'py>) -> Self {
         Values {
             doctype: String::new(),
+            table: None,
             filters: None,
             fieldname: s(py, "name"),
             ignore: false,
@@ -3793,7 +3845,7 @@ pub(crate) fn get_values<'py>(py: Python<'py>, mut v: Values<'py>) -> R<'py> {
         .cloned();
     if v.cache {
         if let Some(f) = &str_filters {
-            let slot = value_cache.get_item(&v.doctype)?.get_item(f)?;
+            let slot = value_cache.get_item(v.source(py))?.get_item(f)?;
             if slot.contains(&v.fieldname)? {
                 return slot.get_item(&v.fieldname);
             }
@@ -3814,7 +3866,7 @@ pub(crate) fn get_values<'py>(py: Python<'py>, mut v: Values<'py>) -> R<'py> {
             .filter(|f| !f.is_none())
             .collect::<Vec<_>>();
         if !kept.is_empty() {
-            let mut a = Args::new(s(py, &v.doctype));
+            let mut a = Args::new(v.source(py));
             a.fields = Some(v.fieldname.clone());
             a.filters = Some(PyList::new(py, kept)?.into_any());
             a.order_by = v.order_by.clone();
@@ -3824,26 +3876,22 @@ pub(crate) fn get_values<'py>(py: Python<'py>, mut v: Values<'py>) -> R<'py> {
             a.skip_locked = v.skip_locked;
             a.wait = true;
             let q = get_query(py, a)?;
-            out = q.call_method(
-                "run",
-                (),
-                Some(&run_kwargs(
-                    py,
-                    &[
-                        ("debug", b(py, v.debug)),
-                        ("run", b(py, v.run)),
-                        ("as_dict", b(py, v.as_dict)),
-                        ("pluck", b(py, v.pluck)),
-                    ],
-                )?),
-            )?;
+            out = q.run_query_with(Some(&run_kwargs(
+                py,
+                &[
+                    ("debug", b(py, v.debug)),
+                    ("run", b(py, v.run)),
+                    ("as_dict", b(py, v.as_dict)),
+                    ("pluck", b(py, v.pluck)),
+                ],
+            )?))?;
         } else {
             out = PyDict::new(py).into_any();
         }
     } else {
         let filters = v.filters.clone();
         let is_doctype_name = match &filters {
-            Some(f) => f.eq(&v.doctype)?,
+            Some(f) => v.table.is_none() && f.eq(&v.doctype)?,
             None => false,
         };
         let present = filters.as_ref().is_some_and(|f| !f.is_none());
@@ -3855,7 +3903,7 @@ pub(crate) fn get_values<'py>(py: Python<'py>, mut v: Values<'py>) -> R<'py> {
                         order_by = Some(s(py, "creation"));
                     }
                 }
-                let mut a = Args::new(s(py, &v.doctype));
+                let mut a = Args::new(v.source(py));
                 a.filters = filters.clone();
                 a.order_by = order_by;
                 a.for_update = v.for_update;
@@ -3869,23 +3917,19 @@ pub(crate) fn get_values<'py>(py: Python<'py>, mut v: Values<'py>) -> R<'py> {
                 if v.fieldname.eq("*")? && v.fieldname.is_instance_of::<PyString>() {
                     as_dict = true;
                 }
-                q.call_method(
-                    "run",
-                    (),
-                    Some(&run_kwargs(
-                        py,
-                        &[
-                            ("as_dict", b(py, as_dict)),
-                            ("debug", b(py, v.debug)),
-                            (
-                                "update",
-                                v.update.clone().unwrap_or_else(|| py.None().into_bound(py)),
-                            ),
-                            ("run", b(py, v.run)),
-                            ("pluck", b(py, v.pluck)),
-                        ],
-                    )?),
-                )
+                q.run_query_with(Some(&run_kwargs(
+                    py,
+                    &[
+                        ("as_dict", b(py, as_dict)),
+                        ("debug", b(py, v.debug)),
+                        (
+                            "update",
+                            v.update.clone().unwrap_or_else(|| py.None().into_bound(py)),
+                        ),
+                        ("run", b(py, v.run)),
+                        ("pluck", b(py, v.pluck)),
+                    ],
+                )?))
             })();
             out = match attempt {
                 Ok(o) => o,
@@ -3897,6 +3941,10 @@ pub(crate) fn get_values<'py>(py: Python<'py>, mut v: Values<'py>) -> R<'py> {
                     }
                 }
             };
+        } else if v.table.is_some() {
+            return Err(crate::db::not_built(
+                "frappe.db.get_values of a table without filters",
+            ));
         } else if is_single_doctype(py, &v.doctype)? {
             let fields = if v.fieldname.is_instance_of::<PyString>() && !v.fieldname.eq("*")? {
                 PyList::new(py, [v.fieldname.clone()])?.into_any()
@@ -3922,7 +3970,7 @@ pub(crate) fn get_values<'py>(py: Python<'py>, mut v: Values<'py>) -> R<'py> {
     if v.cache {
         if let Some(f) = &str_filters {
             value_cache
-                .get_item(&v.doctype)?
+                .get_item(v.source(py))?
                 .get_item(f)?
                 .set_item(&v.fieldname, &out)?;
         }
@@ -4034,18 +4082,14 @@ fn get_values_from_single<'py>(
     a.filters = Some(filters.into_any());
     a.fields = Some(PyList::new(py, ["field", "value"])?.into_any());
     a.distinct = distinct;
-    let r = get_query(py, a)?.call_method(
-        "run",
-        (),
-        Some(&kw(
-            py,
-            &[
-                ("pluck", b(py, pluck)),
-                ("debug", b(py, debug)),
-                ("as_dict", b(py, false)),
-            ],
-        )?),
-    )?;
+    let r = get_query(py, a)?.run_query_with(Some(&kw(
+        py,
+        &[
+            ("pluck", b(py, pluck)),
+            ("debug", b(py, debug)),
+            ("as_dict", b(py, false)),
+        ],
+    )?))?;
     if !run {
         return Ok(r);
     }
@@ -4094,8 +4138,7 @@ pub(crate) fn get_singles_dict<'py>(
     a.filters = Some(filters.into_any());
     a.fields = Some(PyList::new(py, ["field", "value"])?.into_any());
     a.for_update = for_update;
-    let rows =
-        get_query(py, a)?.call_method("run", (), Some(&kw(py, &[("debug", b(py, debug))])?))?;
+    let rows = get_query(py, a)?.run_query_with(Some(&kw(py, &[("debug", b(py, debug))])?))?;
     let dict = frappe(py)?.getattr("_dict")?;
     if !cast {
         return dict.call1((rows,));
@@ -4143,11 +4186,10 @@ pub(crate) fn get_single_value<'py>(
     a.filters = Some(filters.into_any());
     a.fields = Some(s(py, "value"));
     a.for_update = for_update;
-    let val = get_query(py, a)?.call_method(
-        "run",
-        (),
-        Some(&kw(py, &[("debug", b(py, debug)), ("run", b(py, run))])?),
-    )?;
+    let val = get_query(py, a)?.run_query_with(Some(&kw(
+        py,
+        &[("debug", b(py, debug)), ("run", b(py, run))],
+    )?))?;
     if !run {
         return Ok(val);
     }
@@ -4254,7 +4296,7 @@ pub(crate) fn set_single_value<'py>(
         .call_method1("into", ("Singles",))?
         .call_method1("columns", ("doctype", "field", "value"))?
         .call_method1("insert", PyTuple::new(py, rows)?)?
-        .call_method("run", (), Some(&kw(py, &[("debug", b(py, debug))])?))?;
+        .run_query_with(Some(&kw(py, &[("debug", b(py, debug))])?))?;
     frappe(py)?
         .getattr("clear_document_cache")?
         .call1((doctype, doctype))?;
@@ -4315,7 +4357,7 @@ pub(crate) fn set_value<'py>(
     for (column, value) in to_update.iter() {
         query = query.call_method1("set", (column, value))?;
     }
-    query.call_method("run", (), Some(&kw(py, &[("debug", b(py, debug))])?))?;
+    query.run_query_with(Some(&kw(py, &[("debug", b(py, debug))])?))?;
     Ok(())
 }
 
@@ -4376,7 +4418,7 @@ pub(crate) fn count<'py>(
     );
     a.distinct = distinct;
     let count = get_query(py, a)?
-        .call_method("run", (), Some(&kw(py, &[("debug", b(py, debug))])?))?
+        .run_query_with(Some(&kw(py, &[("debug", b(py, debug))])?))?
         .get_item(0)?
         .get_item(0)?;
     if no_filters && cache {
@@ -4411,7 +4453,7 @@ pub(crate) fn delete<'py>(
     if !k.contains("debug")? {
         k.set_item("debug", debug)?;
     }
-    query.call_method("run", (), Some(&k))
+    query.run_query_with(Some(&k))
 }
 
 // ---- frappe.model.qb_query.DatabaseQuery (frappe:frappe/model/qb_query.py:18-374) ----------
@@ -4623,30 +4665,22 @@ impl DatabaseQuery {
         }
         let debug = debug.unwrap_or_else(|| b(py, false));
         let result = match pluck.as_ref().filter(|p| p.is_truthy().unwrap_or(false)) {
-            Some(p) => query.call_method(
-                "run",
-                (),
-                Some(&kw(
-                    py,
-                    &[
-                        ("debug", debug),
-                        ("as_dict", b(py, true)),
-                        ("pluck", p.clone()),
-                    ],
-                )?),
-            )?,
-            None => query.call_method(
-                "run",
-                (),
-                Some(&kw(
-                    py,
-                    &[
-                        ("debug", debug),
-                        ("as_dict", b(py, !as_list)),
-                        ("update", update.unwrap_or_else(none)),
-                    ],
-                )?),
-            )?,
+            Some(p) => query.run_query_with(Some(&kw(
+                py,
+                &[
+                    ("debug", debug),
+                    ("as_dict", b(py, true)),
+                    ("pluck", p.clone()),
+                ],
+            )?))?,
+            None => query.run_query_with(Some(&kw(
+                py,
+                &[
+                    ("debug", debug),
+                    ("as_dict", b(py, !as_list)),
+                    ("update", update.unwrap_or_else(none)),
+                ],
+            )?))?,
         };
         if with_comment_count && result.is_truthy()? {
             let json = py.import("json")?;
@@ -4731,7 +4765,7 @@ fn save_user_settings_of<'py>(
         Ok(())
     })();
     match outcome {
-        Err(e) if e.is_instance_of::<pyo3::exceptions::PyException>(py) => Ok(()),
+        Err(e) if crate::may_swallow(py, &e) => Ok(()),
         other => other,
     }
 }

@@ -228,6 +228,7 @@ name = "frappe-py"
 version = "0.1.0"
 dependencies = [
  "frappe-core",
+ "libc",
  "pyo3",
  "pyo3-build-config",
  "serde_json",

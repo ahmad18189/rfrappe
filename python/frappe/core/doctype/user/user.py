@@ -62,7 +62,6 @@ _NOT_BUILT_METHODS = (
 	"password_strength_test",
 	"suggest_username",
 	"username_exists",
-	"get_blocked_modules",
 	"validate_user_email_inbox",
 	"get_social_login_userid",
 	"set_social_login_userid",
@@ -87,6 +86,10 @@ class User(Document):
 	def __setup__(self):
 		# because it is handled separately
 		self.flags.ignore_save_passwords = ["new_password"]
+
+	def get_blocked_modules(self):
+		"""user.py:947-949."""
+		return _core.user_get_blocked_modules(self)
 
 
 def _active_sessions(self):

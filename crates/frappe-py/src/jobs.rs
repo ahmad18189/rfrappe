@@ -5,6 +5,7 @@
 //! job id, queue name, kwargs, timeouts and ttls, so either implementation's worker runs the
 //! other's payload (rq:rq/job.py:161,569-570).
 
+use crate::queues::sibling;
 use crate::serve::{not_built, run_hook, CallbackManager};
 use crate::site::Ctx;
 use frappe_core::serve as core;
@@ -12,6 +13,7 @@ use pyo3::prelude::*;
 use pyo3::types::{IntoPyDict, PyCFunction, PyDict, PyTuple};
 
 fn frappe(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
+    crate::recursion::room()?;
     py.import("frappe")
 }
 
@@ -22,92 +24,26 @@ fn conf<'py>(py: Python<'py>, key: &str) -> PyResult<Bound<'py, PyAny>> {
         .call_method1("get", (key,))
 }
 
-fn throw(py: Python<'_>, msg: &str) -> PyErr {
-    match frappe(py).and_then(|f| f.getattr("throw")?.call1((msg,))) {
-        Ok(_) => pyo3::exceptions::PyRuntimeError::new_err("frappe.throw returned"),
-        Err(e) => e,
-    }
-}
-
-/// `get_bench_path` (frappe:frappe/utils/__init__.py:656-659).
 fn bench_path(py: Python<'_>) -> PyResult<String> {
-    if let Ok(root) = std::env::var("FRAPPE_BENCH_ROOT") {
-        return Ok(root);
-    }
-    let file: String = frappe(py)?.getattr("__file__")?.extract()?;
-    let os_path = py.import("os.path")?;
-    let joined = os_path.call_method1(
-        "join",
-        (os_path.call_method1("dirname", (file,))?, "..", "..", ".."),
-    )?;
-    os_path.call_method1("realpath", (joined,))?.extract()
+    crate::queues::utils_get_bench_path(py)
 }
 
-fn bench_id(py: Python<'_>) -> PyResult<String> {
-    let id: Option<String> = conf(py, "bench_id")?.extract()?;
-    Ok(core::bench_id(id.as_deref(), &bench_path(py)?))
-}
-
-fn queues(py: Python<'_>) -> PyResult<Vec<(String, i64)>> {
-    let workers = conf(py, "workers")?;
-    let mut custom = Vec::new();
-    if workers.is_truthy()? {
-        for item in workers.call_method0("items")?.try_iter()? {
-            let (name, cfg): (String, Bound<'_, PyAny>) = item?.extract()?;
-            custom.push((name, cfg.call_method1("get", ("timeout",))?.extract()?));
-        }
-    }
-    Ok(core::queues_timeout(&custom))
-}
-
-/// `get_redis_conn` (background_jobs.py:696-733) without RQ auth: one client per process.
+/// `get_redis_connection_without_auth` (background_jobs.py:736-741): one client per process.
 pub(crate) fn redis_conn(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
-    let url: Option<String> = conf(py, "redis_queue")?.extract()?;
-    let Some(url) = url else {
-        return Err(pyo3::exceptions::PyException::new_err(
-            "redis_queue missing in common_site_config.json",
-        ));
-    };
-    if conf(py, "use_rq_auth")?.is_truthy()? {
-        return Err(not_built("RQ authentication (use_rq_auth)"));
-    }
-    let module = py.import("frappe.utils.background_jobs")?;
-    let existing = module.getattr("_redis_queue_conn")?;
-    if !existing.is_none() {
-        return Ok(existing);
-    }
-    let conn = py
-        .import("redis")?
-        .getattr("Redis")?
-        .call_method1("from_url", (url,))?;
-    module.setattr("_redis_queue_conn", &conn)?;
-    Ok(conn)
-}
-
-/// `get_queue` (background_jobs.py:663-672).
-fn get_queue<'py>(py: Python<'py>, qtype: &str, is_async: bool) -> PyResult<Bound<'py, PyAny>> {
-    if let Err(msg) = core::validate_queue(qtype, &queues(py)?) {
-        return Err(throw(py, &msg));
-    }
-    let kw = PyDict::new(py);
-    kw.set_item("connection", redis_conn(py)?)?;
-    kw.set_item("is_async", is_async)?;
-    py.import("rq")?
-        .getattr("Queue")?
-        .call((core::queue_name(&bench_id(py)?, qtype),), Some(&kw))
+    sibling(py, "get_redis_connection_without_auth")?.call0()
 }
 
 /// `frappe.enqueue` (background_jobs.py:124-258).
 #[pyfunction]
 #[pyo3(signature = (method, queue="default", timeout=None, event=None, is_async=true, job_name=None,
     now=None, enqueue_after_commit=false, *, on_success=None, on_failure=None, at_front=false,
-    job_id=None, deduplicate=false, at_front_when_starved=false, **kwargs))]
+    job_id=None, deduplicate=None, at_front_when_starved=false, **kwargs))]
 #[allow(clippy::too_many_arguments)]
 fn enqueue<'py>(
     py: Python<'py>,
     method: Bound<'py, PyAny>,
     queue: &str,
-    timeout: Option<i64>,
+    timeout: Option<Bound<'py, PyAny>>,
     event: Option<Bound<'py, PyAny>>,
     is_async: bool,
     job_name: Option<String>,
@@ -116,8 +52,8 @@ fn enqueue<'py>(
     on_success: Option<Bound<'py, PyAny>>,
     on_failure: Option<Bound<'py, PyAny>>,
     at_front: bool,
-    job_id: Option<String>,
-    deduplicate: bool,
+    job_id: Option<Bound<'py, PyAny>>,
+    deduplicate: Option<Bound<'py, PyAny>>,
     at_front_when_starved: bool,
     kwargs: Option<Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyAny>> {
@@ -135,16 +71,16 @@ fn enqueue<'py>(
         }
         None => is_async,
     };
-    if deduplicate {
-        return Err(not_built("enqueue(deduplicate=True)"));
+    let job_id = job_id.unwrap_or_else(|| py.None().into_bound(py));
+    if crate::utils::truthy_or(&deduplicate, false)? && crate::queues::deduplicated(py, &job_id)? {
+        return Ok(py.None().into_bound(py));
     }
     let site: String = f.getattr("local")?.getattr("site")?.extract()?;
-    let uuid: String = py.import("uuid")?.call_method0("uuid4")?.str()?.extract()?;
-    let job_id = core::job_id(&site, job_id.as_deref(), &uuid);
+    let job_id = sibling(py, "create_job_id")?.call1((job_id,))?;
     let warn = py
         .import("frappe.deprecation_dumpster")?
         .getattr("deprecation_warning")?;
-    if job_name.is_some() {
+    if job_name.as_ref().is_some_and(|n| !n.is_empty()) {
         warn.call1((
             "unknown",
             "v17",
@@ -158,44 +94,52 @@ fn enqueue<'py>(
     if now || (!is_async && !in_test) {
         return f.getattr("call")?.call((method,), Some(&kwargs));
     }
-    let q = get_queue(py, queue, is_async)?;
-    // _check_queue_size (background_jobs.py:845-860).
-    let max = f
-        .getattr("utils")?
-        .getattr("cint")?
-        .call1((conf(py, "max_queued_jobs")?,))?
-        .extract::<i64>()?;
-    let sites = py
-        .import("frappe.utils")?
-        .getattr("get_sites")?
-        .call0()?
-        .len()? as i64;
-    let max = if max == 0 { core::MAX_QUEUED_JOBS } else { max } + sites * 50;
-    let count: i64 = q.getattr("count")?.extract()?;
-    if count >= max {
-        return Err(not_built(
-            "refusing an enqueue to an overloaded queue (QueueOverloaded)",
-        ));
-    }
-    let timeout = match timeout.filter(|t| *t != 0) {
-        Some(t) => t,
-        None => queues(py)?
-            .iter()
-            .find(|(n, _)| n == queue)
-            .map(|(_, t)| *t)
-            .filter(|t| *t != 0)
-            .unwrap_or(300),
+    let q = match sibling(py, "get_queue")?
+        .call((queue,), Some(&[("is_async", is_async)].into_py_dict(py)?))
+    {
+        // background_jobs.py:204-212: without Redis, a migration runs the job directly.
+        Err(e)
+            if e.is_instance(
+                py,
+                &py.import("redis.exceptions")?.getattr("ConnectionError")?,
+            ) && Ctx::new(py)?.flag_on("in_migrate")? =>
+        {
+            let line = format!(
+                "Redis queue is unreachable: Executing {} synchronously",
+                method.str()?
+            );
+            py.import("builtins")?.call_method1("print", (line,))?;
+            return f.getattr("call")?.call((method,), Some(&kwargs));
+        }
+        other => other?,
     };
-    let method_name: String =
-        if method.is_callable() && !method.is_instance_of::<pyo3::types::PyString>() {
-            format!(
+    sibling(py, "_check_queue_size")?.call1((&q,))?;
+    let timeout = match timeout {
+        Some(t) if t.is_truthy()? => t,
+        _ => {
+            let known = sibling(py, "get_queues_timeout")?
+                .call0()?
+                .call_method1("get", (queue,))?;
+            if known.is_truthy()? {
+                known
+            } else {
+                300i64.into_pyobject(py)?.into_any()
+            }
+        }
+    };
+    // The method's own string object, as stock passes it: pickled once, by reference after.
+    let method_name = if method.is_callable() {
+        crate::utils::s(
+            py,
+            &format!(
                 "{}.{}",
                 method.getattr("__module__")?.str()?,
                 method.getattr("__qualname__")?.str()?
-            )
-        } else {
-            method.extract()?
-        };
+            ),
+        )
+    } else {
+        method.clone()
+    };
     let user: String = f
         .getattr("local")?
         .getattr("session")?
@@ -206,7 +150,10 @@ fn enqueue<'py>(
     args.set_item("user", user)?;
     args.set_item("method", &method)?;
     args.set_item("event", event)?;
-    args.set_item("job_name", job_name.unwrap_or(method_name))?;
+    match job_name.filter(|n| !n.is_empty()) {
+        Some(name) => args.set_item("job_name", name)?,
+        None => args.set_item("job_name", method_name)?,
+    }
     args.set_item("is_async", is_async)?;
     args.set_item("kwargs", &kwargs)?;
     let callback = py.import("rq")?.getattr("Callback")?;
@@ -216,7 +163,9 @@ fn enqueue<'py>(
             .import("frappe.utils.background_jobs")?
             .getattr("truncate_failed_registry")?,
     };
-    let at_front = at_front || (at_front_when_starved && count > 16);
+    // QUEUE_STARVATION_THRESHOLD (background_jobs.py:50).
+    let at_front =
+        at_front || (at_front_when_starved && q.getattr("count")?.extract::<i64>()? > 16);
     let call = PyDict::new(py);
     call.set_item(
         "on_success",
@@ -277,8 +226,13 @@ fn enqueue<'py>(
     enqueue_call.call(("frappe.utils.background_jobs.execute_job",), Some(&call))
 }
 
-/// The MariaDB deadlock (1213) and lock-wait timeout (1205) of `is_deadlocked`/`is_timedout`.
-fn deadlock_or_timeout(py: Python<'_>, err: &PyErr) -> PyResult<bool> {
+/// How `_execute_job` takes a job's error (background_jobs.py:339-375): `(caught, retried)`. The
+/// first `except` catches Frappe's three classes and the driver's InternalError, without a commit
+/// after the Error Log; of an InternalError it retries only the codes of `is_deadlocked` (1213,
+/// and 1020 for a row changed since the snapshot) and `is_timedout` (1205), mysqlclient.py:30-36.
+/// Any other driver error with those codes is not retried: a statement never raises one, because
+/// `crate::db::send` turns it into Frappe's class.
+fn lost_race(py: Python<'_>, err: &PyErr) -> PyResult<(bool, bool)> {
     let f = frappe(py)?;
     for cls in [
         "QueryDeadlockError",
@@ -286,12 +240,23 @@ fn deadlock_or_timeout(py: Python<'_>, err: &PyErr) -> PyResult<bool> {
         "RetryBackgroundJobError",
     ] {
         if err.is_instance(py, &f.getattr(cls)?) {
-            return Ok(true);
+            return Ok((true, true));
         }
     }
-    let db = crate::current_db(py)?;
-    Ok(crate::is_db_error(py, db.get(), err, "Error", 1213)
-        || crate::is_db_error(py, db.get(), err, "Error", 1205))
+    if !err.is_instance(py, &f.getattr("db")?.getattr("InternalError")?) {
+        return Ok((false, false));
+    }
+    let code = crate::db::err_code(py, err);
+    Ok((
+        true,
+        [
+            crate::db::ER_LOCK_DEADLOCK,
+            crate::db::ER_CHECKREAD,
+            crate::db::ER_LOCK_WAIT_TIMEOUT,
+        ]
+        .iter()
+        .any(|c| code == Some(*c)),
+    ))
 }
 
 /// `execute_job` (background_jobs.py:283-300) and `_execute_job` (:303-406).
@@ -431,9 +396,9 @@ fn run_job<'py>(
         }
         Err(e) => {
             let db = crate::current_db(py)?;
-            let internal = deadlock_or_timeout(py, &e)?;
+            let (caught, retried) = lost_race(py, &e)?;
             db.get().rollback(py, None, true)?;
-            if let Some(sleep) = core::retry_job(retry, internal) {
+            if let Some(sleep) = core::retry_job(retry, retried) {
                 job.get_item("after_job")?.call_method0("reset")?;
                 // Stock skips the after_job hooks of the attempt it retries (`retrying`).
                 if is_async {
@@ -454,7 +419,7 @@ fn run_job<'py>(
                 return again;
             }
             log_error_for(py, &method_name, &e)?;
-            if !internal {
+            if !caught {
                 crate::trace::note(|| {
                     format!(
                         "[txn] rust:jobs::run_job commit(chain=True) of the Error Log after {method_name} \
@@ -466,7 +431,7 @@ fn run_job<'py>(
             if std::env::var_os("FRAPPE_LOG_FAILURE_RECORDS").is_some() {
                 return Err(not_built("FRAPPE_LOG_FAILURE_RECORDS"));
             }
-            if !internal {
+            if !caught {
                 println!("{}", traceback_text(py, &e)?);
             }
             Err(e)
@@ -499,7 +464,7 @@ fn run_job<'py>(
 }
 
 /// `get_traceback()` without context (frappe:frappe/utils/__init__.py:393-413, developer_mode 0).
-fn traceback_text(py: Python<'_>, err: &PyErr) -> PyResult<String> {
+pub(crate) fn traceback_text(py: Python<'_>, err: &PyErr) -> PyResult<String> {
     let lines = py
         .import("traceback")?
         .call_method1("format_exception", (err.value(py),))?;
@@ -510,7 +475,7 @@ fn traceback_text(py: Python<'_>, err: &PyErr) -> PyResult<String> {
 }
 
 /// `frappe.log_error(title=...)` for an exception being handled (frappe:frappe/utils/error.py:39-100).
-fn log_error_for(py: Python<'_>, title: &str, err: &PyErr) -> PyResult<()> {
+pub(crate) fn log_error_for(py: Python<'_>, title: &str, err: &PyErr) -> PyResult<()> {
     let traceback = traceback_text(py, err)?;
     insert_error_log(py, Some(title), &traceback, err)
 }
@@ -709,20 +674,13 @@ fn start_worker(py: Python<'_>, queue: Option<String>, quiet: bool, burst: bool)
     if std::env::var_os("FRAPPE_SENTRY_DSN").is_some() {
         return Err(not_built("Sentry in workers"));
     }
-    let conn = redis_conn(py)?;
-    let all = queues(py)?;
-    let wanted: Vec<String> = match queue {
-        Some(q) => q.split(',').map(|s| s.trim().to_string()).collect(),
-        None => all.iter().map(|(n, _)| n.clone()).collect(),
-    };
-    let id = bench_id(py)?;
-    let mut names = Vec::new();
-    for q in &wanted {
-        if let Err(msg) = core::validate_queue(q, &all) {
-            return Err(throw(py, &msg));
-        }
-        names.push(core::queue_name(&id, q));
-    }
+    let conn = sibling(py, "get_redis_conn")?.call0()?;
+    let wanted: Option<Vec<String>> =
+        queue.map(|q| q.split(',').map(|s| s.trim().to_string()).collect());
+    let names = sibling(py, "get_queue_list")?.call(
+        (wanted,),
+        Some(&[("build_queue_name", true)].into_py_dict(py)?),
+    )?;
     if std::env::var_os("CI").is_some() {
         return Err(not_built("workers under CI"));
     }
@@ -782,7 +740,9 @@ fn truncate_failed_registry(
     let conf_obj = match conf_obj {
         Some(c) => c,
         None => {
-            let site = job.getattr("kwargs")?.call_method1("get", ("site",))?;
+            let site = sibling(py, "get_queue_args")?
+                .call1((&job,))?
+                .call_method1("get", ("site",))?;
             f.getattr("get_conf")?
                 .call((), Some(&[("site", site)].into_py_dict(py)?))?
         }
@@ -793,52 +753,34 @@ fn truncate_failed_registry(
     } else {
         1000
     } - 1;
-    let id = match conf_obj
-        .call_method1("get", ("bench_id",))?
-        .extract::<Option<String>>()?
-    {
-        Some(i) => i,
-        None => core::bench_id(None, &bench_path(py)?),
-    };
-    let accessible: Vec<String> = queues(py)
-        .unwrap_or_else(|_| core::queues_timeout(&[]))
-        .iter()
-        .map(|(n, _)| core::queue_name(&id, n))
-        .collect();
-    let rq = py.import("rq")?;
-    let all = rq.getattr("Queue")?.call_method(
-        "all",
-        (),
-        Some(&[("connection", &connection)].into_py_dict(py)?),
-    )?;
-    for q in all.try_iter()? {
+    let job_class = py.import("rq.job")?.getattr("Job")?;
+    let queues = sibling(py, "get_queues")?
+        .call((), Some(&[("connection", &connection)].into_py_dict(py)?))?;
+    for q in queues.try_iter()? {
         let q = q?;
-        let name: String = q.getattr("name")?.extract()?;
-        if !accessible.contains(&name) {
-            continue;
-        }
         let registry = q.getattr("failed_job_registry")?;
         let ids = registry.call_method0("get_job_ids")?;
         let over = ids.get_item(pyo3::types::PySlice::new(py, limit as isize, isize::MAX, 1))?;
-        if !over.is_truthy()? {
-            continue;
-        }
-        let kw = PyDict::new(py);
-        kw.set_item("job_ids", &over)?;
-        kw.set_item("connection", &connection)?;
-        for j in rq
-            .getattr("job")?
-            .getattr("Job")?
-            .call_method("fetch_many", (), Some(&kw))?
-            .try_iter()?
-        {
-            let j = j?;
-            if !j.is_none() {
-                registry.call_method(
-                    "remove",
-                    (j,),
-                    Some(&[("delete_job", true)].into_py_dict(py)?),
-                )?;
+        let batches = py
+            .import("frappe.utils")?
+            .getattr("create_batch")?
+            .call1((over, 100))?;
+        for ids in batches.try_iter()? {
+            let kw = PyDict::new(py);
+            kw.set_item("job_ids", ids?)?;
+            kw.set_item("connection", &connection)?;
+            for j in job_class
+                .call_method("fetch_many", (), Some(&kw))?
+                .try_iter()?
+            {
+                let j = j?;
+                if j.is_truthy()? {
+                    registry.call_method(
+                        "remove",
+                        (j,),
+                        Some(&[("delete_job", true)].into_py_dict(py)?),
+                    )?;
+                }
             }
         }
     }

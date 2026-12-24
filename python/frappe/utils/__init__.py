@@ -29,7 +29,7 @@ def get_site_name(hostname):
 
 # -- frappe:frappe/utils/__init__.py:36-38: the helpers of frappe.utils.data, and two of html_utils
 from frappe.utils.data import *  # noqa: E402, F403
-from frappe.utils.html_utils import sanitize_html  # noqa: E402, F401
+from frappe.utils.html_utils import has_html_tags, sanitize_html  # noqa: E402, F401
 
 _u = _core.utils
 
@@ -89,9 +89,24 @@ def get_files_path(*path, **kwargs):
 	return _u.get_files_path(path, kwargs.get("is_private"))
 
 
+def get_bench_path():
+	"""frappe:frappe/utils/__init__.py:656-659 (BOT-03 batch 1b)."""
+	return _core.utils_get_bench_path()
+
+
+def get_bench_id():
+	"""frappe:frappe/utils/__init__.py:662-663 (BOT-03 batch 1b)."""
+	return _core.utils_get_bench_id()
+
+
 def get_request_session(max_retries=5, max_redirects=5, adapter=None):
 	"""frappe:frappe/utils/__init__.py:837-849."""
 	return _u.get_request_session(max_retries, max_redirects, adapter)
+
+
+def markdown(text, sanitize=True, linkify=True):
+	"""frappe:frappe/utils/__init__.py:851-862: sanitized, unlike the one of `frappe.utils.data`."""
+	return _u.markdown(text, sanitize, linkify)
 
 
 def parse_addr(email_string):
@@ -129,3 +144,8 @@ def safe_json_loads(*args):
 # `CallbackManager` (frappe:frappe/utils/__init__.py:1246-1300): Rust's, so `frappe.db.after_commit`
 # and the request's `after_response` queue are the same kind of object.
 CallbackManager = _core.CallbackManager
+
+
+def get_html_format(print_path):
+	"""frappe:frappe/utils/__init__.py:784-798 (BOT-03 batch 5c)."""
+	return _core.utils_get_html_format(print_path)

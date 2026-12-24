@@ -25,6 +25,10 @@ def any_event(doc, method):
 	seen = frappe.flags.get("qa5b_calls")
 	if isinstance(seen, list):
 		seen.append(["*", doc.doctype, method])
+	# BOT-03 batch 5c: a case's own hook, on the DocTypes of its tree.
+	act = frappe.flags.get("qa5c_event")
+	if act and doc.doctype in ("M5 Sub Link", "M5 Form Submit", "M5 Form Doc", "View Log"):
+		act(doc, method)
 
 
 def has_permission(doc, ptype=None, user=None, debug=False):

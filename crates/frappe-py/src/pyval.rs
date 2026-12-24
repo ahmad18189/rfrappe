@@ -34,8 +34,9 @@ pub fn to_val(obj: &Bound<'_, PyAny>) -> Val {
 
 /// A row value as JSON: numbers, text and None as they are, anything else as `str()`
 /// (`json_handler`, `frappe:frappe/utils/response.py:222-226`, for dates and times).
-pub fn to_json(obj: &Bound<'_, PyAny>) -> Value {
-    if obj.is_none() {
+pub fn to_json(obj: &Bound<'_, PyAny>) -> PyResult<Value> {
+    let _level = crate::recursion::enter(obj.py())?;
+    Ok(if obj.is_none() {
         Value::Null
     } else if obj.is_instance_of::<PyBool>() {
         Value::Bool(obj.extract::<bool>().unwrap_or(false))
@@ -54,30 +55,31 @@ pub fn to_json(obj: &Bound<'_, PyAny>) -> Value {
     } else if obj.is_instance_of::<PyString>() {
         Value::String(obj.extract::<String>().unwrap_or_default())
     } else if let Ok(dict) = obj.cast::<PyDict>() {
-        Value::Object(dict_to_json(dict))
+        Value::Object(dict_to_json(dict)?)
     } else if obj.is_instance_of::<PyList>() || obj.is_instance_of::<PyTuple>() {
         Value::Array(
-            obj.try_iter()
-                .map(|it| it.filter_map(Result::ok).map(|v| to_json(&v)).collect())
-                .unwrap_or_default(),
+            obj.try_iter()?
+                .map(|v| to_json(&v?))
+                .collect::<PyResult<_>>()?,
         )
     } else {
         Value::String(obj.str().map(|s| s.to_string()).unwrap_or_default())
-    }
+    })
 }
 
-pub fn dict_to_json(dict: &Bound<'_, PyDict>) -> Map<String, Value> {
+pub fn dict_to_json(dict: &Bound<'_, PyDict>) -> PyResult<Map<String, Value>> {
     let mut out = Map::new();
     for (k, v) in dict.iter() {
         if let Ok(k) = k.extract::<String>() {
-            out.insert(k, to_json(&v));
+            out.insert(k, to_json(&v)?);
         }
     }
-    out
+    Ok(out)
 }
 
 /// A JSON value as Python builds it from `json.loads`.
 pub fn json_to_py<'py>(py: Python<'py>, value: &Value) -> PyResult<Bound<'py, PyAny>> {
+    let _level = crate::recursion::enter(py)?;
     Ok(match value {
         Value::Null => py.None().into_bound(py),
         Value::Bool(b) => PyBool::new(py, *b).to_owned().into_any(),
@@ -111,6 +113,7 @@ pub fn frappe_dict<'py>(py: Python<'py>, map: &Map<String, Value>) -> PyResult<B
 
 /// A hook value from Python (decision 0003: tagged tree; other types fail visibly).
 pub fn to_hook(obj: &Bound<'_, PyAny>, app: &str, hook: &str) -> PyResult<HookValue> {
+    let _level = crate::recursion::enter(obj.py())?;
     let fail = || {
         PyNotImplementedError::new_err(format!(
             "hook {hook:?} of app {app:?} has a value of type {} that RFrappe does not carry",
@@ -156,6 +159,7 @@ pub fn to_hook(obj: &Bound<'_, PyAny>, app: &str, hook: &str) -> PyResult<HookVa
 
 /// A hook value as the Python app reads it: lists, tuples, `frappe._dict` for dicts.
 pub fn hook_to_py<'py>(py: Python<'py>, value: &HookValue) -> PyResult<Bound<'py, PyAny>> {
+    let _level = crate::recursion::enter(py)?;
     Ok(match value {
         HookValue::None => py.None().into_bound(py),
         HookValue::Bool(b) => PyBool::new(py, *b).to_owned().into_any(),

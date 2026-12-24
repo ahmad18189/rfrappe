@@ -221,6 +221,9 @@ pub struct DocMeta {
     pub permissions: Vec<DocPerm>,
     /// The `tabDocType` row as stored, for `frappe.get_meta(...).get(key)`.
     pub row: Map<String, Value>,
+    /// The table fields' names in the order of `Meta._table_fields`, which stock fills before it
+    /// sorts the fields (`table_field_order`); empty when the fields were not sorted.
+    pub table_order: Vec<String>,
 }
 
 impl DocMeta {
@@ -251,6 +254,7 @@ impl DocMeta {
             fields: fields.iter().map(DocField::from_row).collect(),
             permissions: permissions.iter().map(DocPerm::from_row).collect(),
             row: doctype.clone(),
+            table_order: Vec::new(),
         }
     }
 
@@ -355,9 +359,18 @@ impl DocMeta {
 
     /// `get_table_fields(include_computed)` (`frappe:frappe/model/meta.py:244-245,519-530`).
     pub fn table_fields(&self, include_computed: bool) -> Vec<&DocField> {
-        self.of_type(TABLE_FIELDTYPES)
+        let mut out: Vec<&DocField> = self
+            .of_type(TABLE_FIELDTYPES)
             .filter(|f| include_computed || !f.is_virtual)
-            .collect()
+            .collect();
+        let at = |f: &DocField| {
+            self.table_order
+                .iter()
+                .position(|n| *n == f.fieldname)
+                .unwrap_or(usize::MAX)
+        };
+        out.sort_by_key(|f| at(f));
+        out
     }
 
     /// `_link_fields_to_validate`: Link fields whose options are not `[Select]`, then Dynamic
@@ -482,6 +495,36 @@ fn row_str<'a>(row: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
 fn is_custom(row: &Map<String, Value>) -> bool {
     row.get("is_custom_field")
         .is_some_and(|v| v.as_i64().unwrap_or(0) != 0 || v.as_bool() == Some(true))
+}
+
+/// The names of the table fields among unsorted DocField rows: the order of
+/// `Meta._table_fields`, which `init_field_caches` fills before `sort_fields`
+/// (frappe:frappe/model/meta.py:170-171, 519-545).
+pub fn table_field_order(fields: &[Map<String, Value>]) -> Vec<String> {
+    fields
+        .iter()
+        .filter(|f| row_str(f, "fieldtype").is_some_and(|t| TABLE_FIELDTYPES.contains(&t)))
+        .filter_map(|f| row_str(f, "fieldname").map(String::from))
+        .collect()
+}
+
+/// The child rows in the order of their names in `order`, the others after them in theirs
+/// (frappe:frappe/model/meta.py:481-493).
+pub fn order_rows(rows: Vec<Map<String, Value>>, order: &[Value]) -> Vec<Map<String, Value>> {
+    if order.is_empty() {
+        return rows;
+    }
+    let mut left: Vec<Option<Map<String, Value>>> = rows.into_iter().map(Some).collect();
+    let mut out = Vec::with_capacity(left.len());
+    for name in order {
+        let found = left.iter_mut().find(|r| {
+            r.as_ref()
+                .is_some_and(|r| r.get("name").is_some_and(|n| n == name))
+        });
+        out.extend(found.and_then(Option::take));
+    }
+    out.extend(left.into_iter().flatten());
+    out
 }
 
 /// `Meta.sort_fields` (frappe:frappe/model/meta.py:547-626) with
@@ -636,6 +679,53 @@ pub fn sort_fields(
 
 #[cfg(test)]
 pub(crate) mod tests {
+    #[test]
+    fn bot03_5c_table_fields_keep_the_order_before_sorting() {
+        let field = |name: &str, fieldtype: &str, custom: i64, after: Option<&str>| {
+            let mut f = serde_json::Map::new();
+            f.insert("fieldname".into(), name.into());
+            f.insert("fieldtype".into(), fieldtype.into());
+            f.insert("is_custom_field".into(), custom.into());
+            f.insert("insert_after".into(), after.into());
+            f
+        };
+        let rows = vec![
+            field("title", "Data", 0, None),
+            field("items", "Table", 0, None),
+            field("cf_rows", "Table", 1, Some("title")),
+        ];
+        let order = super::table_field_order(&rows);
+        let sorted = super::sort_fields(rows, None);
+        let mut meta = super::DocMeta::from_rows(&serde_json::Map::new(), &sorted, &[]);
+        let names = |m: &super::DocMeta| -> Vec<String> {
+            m.table_fields(true)
+                .iter()
+                .map(|f| f.fieldname.clone())
+                .collect()
+        };
+        assert_eq!(names(&meta), ["cf_rows", "items"]);
+        meta.table_order = order;
+        assert_eq!(names(&meta), ["items", "cf_rows"]);
+    }
+
+    #[test]
+    fn bot03_5c_links_order_puts_unnamed_rows_last() {
+        let row = |name: &str| {
+            let mut r = serde_json::Map::new();
+            r.insert("name".into(), name.into());
+            r
+        };
+        let names = |order: &[&str]| -> Vec<String> {
+            let order: Vec<serde_json::Value> = order.iter().map(|n| (*n).into()).collect();
+            super::order_rows(vec![row("a"), row("b"), row("c")], &order)
+                .iter()
+                .map(|r| r["name"].as_str().unwrap_or_default().to_string())
+                .collect()
+        };
+        assert_eq!(names(&[]), ["a", "b", "c"]);
+        assert_eq!(names(&["c", "gone", "a"]), ["c", "a", "b"]);
+    }
+
     #[test]
     fn bot03_5b_default_df_fieldtypes_are_stocks() {
         // frappe:frappe/model/meta.py:970-981 over default_fields + child_table_fields

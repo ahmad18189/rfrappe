@@ -6,6 +6,7 @@ RFrappe does not build yet are missing, so an import of one fails visibly.
 """
 
 import datetime
+import re
 
 import frappe
 from frappe import _core
@@ -20,6 +21,7 @@ NumericType = int | float
 DATE_FORMAT = "%Y-%m-%d"
 TIME_FORMAT = "%H:%M:%S.%f"
 DATETIME_FORMAT = f"{DATE_FORMAT} {TIME_FORMAT}"
+HTML_TAG_PATTERN = re.compile("<[^>]+>")  # data.py:84
 
 
 # ---- dates and times (frappe:frappe/utils/data.py:86-1014) --------------------------------------
@@ -287,6 +289,16 @@ def cstr(s, encoding="utf-8"):
 	return _u.as_unicode(s, encoding)
 
 
+def encode(obj, encoding="utf-8"):
+	"""frappe:frappe/utils/data.py:1384-1396."""
+	return _core.data_encode(obj, encoding)
+
+
+def get_currency_precision() -> int | None:
+	"""frappe:frappe/utils/data.py:1410-1413."""
+	return _core.data_get_currency_precision()
+
+
 def sbool(x):
 	"""frappe:frappe/utils/data.py:1218-1239."""
 	return _u.sbool(x)
@@ -425,9 +437,26 @@ def get_string_between(start, string, end):
 	return _u.get_string_between(start, string, end)
 
 
+def is_html(text: str) -> bool:
+	"""frappe:frappe/utils/data.py:1624-1628: the match itself, or None, as in stock."""
+	if not isinstance(text, str):
+		return False
+	return HTML_TAG_PATTERN.search(text)
+
+
 def md_to_html(markdown_text):
 	"""frappe:frappe/utils/data.py:2619-2636."""
 	return _u.md_to_html(markdown_text)
+
+
+def markdown(markdown_text):
+	"""frappe:frappe/utils/data.py:2639-2641."""
+	return md_to_html(markdown_text)
+
+
+def format_timedelta(o: datetime.timedelta | str) -> str:
+	"""frappe:frappe/utils/data.py:2862-2879."""
+	return _core.data_format_timedelta(o)
 
 
 def sha256_hash(input):

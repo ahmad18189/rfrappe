@@ -1,8 +1,8 @@
 """`request_cache` (frappe:frappe/utils/caching.py:17-75): a function's result kept for the rest of
-the current request, in `frappe.local.request_cache`; `site_cache` (:78-182): per site, for the
-life of the process. Both are decorators, which stay in Python (D8). `redis_cache` (:170-224)
-needs `frappe.cache`, the Redis wrapper, which is not built yet, so it is not here. `http_cache`
-(:212-252) sets the response's Cache-Control header."""
+the current request, in `frappe.local.request_cache`; `site_cache` (:78-167): per site, for the
+life of the process; `redis_cache` (:170-209): in Redis, under stock's own key, so the two
+implementations share the results; `http_cache` (:212-255) sets the response's Cache-Control
+header. They are decorators, which stay in Python (D8)."""
 
 import time
 from collections import defaultdict
@@ -95,6 +95,43 @@ def site_cache(ttl=None, maxsize=None):
 		return time_cache_wrapper(ttl)
 
 	return time_cache_wrapper
+
+
+def redis_cache(ttl: int | None = 3600, user: str | bool | None = None, shared: bool = False):
+	"""frappe:frappe/utils/caching.py:170-209. The key carries `hash()` of the arguments, as in
+	stock: str hashes differ between processes unless PYTHONHASHSEED is fixed, and with keyword
+	arguments the hash holds the address of `_KWD_MARK`, so only a forked worker finds the key again."""
+
+	def wrapper(func=None):
+		func_key = f"{func.__module__}.{func.__qualname__}"
+
+		def clear_cache():
+			frappe.cache.delete_keys(func_key, user=user, shared=shared)
+
+		func.clear_cache = clear_cache
+		func.ttl = ttl if not callable(ttl) else 3600
+
+		@wraps(func)
+		def redis_cache_wrapper(*args, **kwargs):
+			func_call_key = f"{func_key}::{hash(_request_cache_key(args, kwargs))}"
+			cached_val = frappe.cache.get_value(func_call_key, user=user, shared=shared)
+			if cached_val is not None:
+				return cached_val
+
+			# None is a miss or the result itself (caching.py:195-198).
+			if frappe.cache.exists(func_call_key, user=user, shared=shared):
+				return frappe.cache.get_value(func_call_key, user=user, shared=shared, use_local_cache=False)
+
+			val = func(*args, **kwargs)
+			ttl = getattr(func, "ttl", 3600)
+			frappe.cache.set_value(func_call_key, val, expires_in_sec=ttl, user=user, shared=shared)
+			return val
+
+		return redis_cache_wrapper
+
+	if callable(ttl):
+		return wrapper(ttl)
+	return wrapper
 
 
 def http_cache(*, public: bool = False, max_age: int | None = None, stale_while_revalidate: int | None = None):

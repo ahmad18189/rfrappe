@@ -144,6 +144,21 @@ class Server:
 		self.log.close()
 
 
+# frappe.utils.global_search.search gives its rows by the iteration order of a set of DocType names
+# (frappe:frappe/utils/global_search.py:526, 558), which each server process hashes with its own seed:
+# two stock servers differ. The rows of these two calls are compared in (doctype, name) order. The
+# servers keep their random seeds, as in production, so every other call still meets them.
+SEARCH_1B = ("q1b-search-desk", "q1b-search-clerk")
+
+
+def sorted_search(response):
+	body = response.get("body")
+	if isinstance(body, dict) and isinstance(body.get("message"), list):
+		rows = sorted(body["message"], key=lambda r: (r["doctype"], r["name"]))
+		return response | {"body": body | {"message": rows}}
+	return response
+
+
 def request(port, host, method, path, body, auth, step, trace=None, timeout=120, form=None):
 	conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
 	headers = {"Host": host, "Accept": "application/json", "X-QA-Step": step, "Connection": "close"}
@@ -264,6 +279,18 @@ def rows(cur, db):
 	return {"orders": orders, "notes": notes, "error_logs": errors, "deleted": deleted}
 
 
+def rows1b(cur, db):
+	"""What batch 1b's calls read, and only `rebuild_tree_for_doctype` writes: the tree and the goals.
+	The fixture gives every site the same `modified`, compared as text (normal() hides a timestamp)."""
+	cur.execute("select count(*) from information_schema.tables where table_schema=%s and table_name in ('tabM5 Tree', 'tabM5 Goal')", (db,))
+	if cur.fetchone()[0] != 2:
+		return {"<fixture>": "batch 1b's DocTypes are missing: run tools/m5-fixture"}
+	cur.execute(f"select name, lft, rgt, date_format(modified, '%%Y.%%m.%%d %%H.%%i.%%s') from `{db}`.`tabM5 Tree` order by name")
+	tree = [list(r) for r in cur.fetchall()]
+	cur.execute(f"select name, total, history, date_format(modified, '%%Y.%%m.%%d %%H.%%i.%%s') from `{db}`.`tabM5 Goal` order by name")
+	return {"tree": tree, "goals": [[str(c) if c is not None else None for c in r] for r in cur.fetchall()]}
+
+
 def last_active(cur, db):
 	cur.execute(f"select name, last_active from `{db}`.tabUser where name in ('Administrator', %s)", (CLERK,))
 	return dict(cur.fetchall())
@@ -363,6 +390,119 @@ def seed5b(cur, db):
 	cur.connection.commit()
 
 
+SEED5C = r"""
+import sys
+sys.path.insert(0, sys.argv[1])
+import frappe
+import desk5c_corpus
+frappe.init(sys.argv[2])
+frappe.connect()
+scope = {"frappe": frappe}
+exec(desk5c_corpus.PRELUDE, scope)
+exec('''
+wipe5c(all_jobs())
+for dt, name, _ in seed_rows():
+	frappe.db.sql(f"delete from `tab{dt}` where name=%s", name)
+# as the fixture wrote them (tools/perm_fixture.py); wipe5c has put M5 Form Doc's `modified` back
+frappe.db.sql(f"update `tabM5 Form Doc` set subject=if(name='q5c-f1', 'F one', null), modified_by=if(name='q5c-f1', '{CLERK}', 'Administrator') where name like 'q5c%'")
+for t in (FI, "M5 Form Multi"):
+	frappe.db.sql(f"update `tab{t}` set modified=creation, modified_by='Administrator' where parent like 'q5c%'")
+if SEED:
+	seed5c()
+	for n in ("q5c-o1", "q5c-o2"):
+		ins("M5 Order", n, title=n, docstatus=1)
+	ins(SL, "q5c-sl1", title="q5c-sl1", docstatus=1, order="q5c-o1")
+	for n in ("q5c-s1", "q5c-s2", "q5c-s3"):
+		ins(FS, n, title=n, amount=1)
+	ins(FX, "q5c-x1", title="q5c-x1")
+	forget_links()
+frappe.db.commit()
+''', scope | {"SEED": sys.argv[3] == "seed"})
+frappe.destroy()
+"""
+
+
+def site5c(python, bench, env, site, action):
+	"""`clean` or `seed` the q5c rows of a site, with the helpers of tools/desk5c_corpus.py in a process
+	of the site's own implementation. `seed` cleans first."""
+	r = subprocess.run([python, "-c", SEED5C, HERE, site, action], cwd=os.path.join(bench, "sites"), env=env, capture_output=True, text=True)
+	if r.returncode:
+		sys.exit(f"p3-serve: {action} of the 5c rows on {site} failed: {r.stderr[-1500:]}")
+
+
+def docstatus5c(cur, db):
+	rows = []
+	for dt in ("M5 Form Exempt", "M5 Form Submit", "M5 Order", "M5 Sub Link"):
+		cur.execute(f"select name, docstatus from `{db}`.`tab{dt}` where name like 'q5c%%' order by name")
+		rows += [(dt, *r) for r in cur.fetchall()]
+	return rows
+
+
+def state5c(cur, db):
+	"""The Error Log and View Log rows and the docstatus values before a call: rows5c gives what the
+	call added or changed."""
+	seen = set(docstatus5c(cur, db))
+	for table in ("tabError Log", "tabView Log"):
+		cur.execute(f"select name from `{db}`.`{table}`")
+		seen |= {(table, r[0]) for r in cur.fetchall()}
+	return seen
+
+
+def deferred_errors(url, dbs, lengths=None):
+	"""The Error Logs stock put aside for its scheduler (a 5xx answer: frappe:frappe/utils/error.py:212),
+	per site database: how many there are, or cut back to `lengths`, so that a run leaves none."""
+	import redis
+
+	c = redis.from_url(url)
+	keys = {db: f"{db}|insert_queue_for_Error Log" for db in dbs}
+	if lengths is None:
+		return {db: c.llen(k) for db, k in keys.items()}
+	for db, k in keys.items():
+		if lengths[db]:
+			c.ltrim(k, 0, lengths[db] - 1)
+		else:
+			c.delete(k)
+
+
+def rows5c(cur, db, before):
+	"""What the 5c calls write on the q5c documents, random names left out, in a fixed order. Of the
+	two log tables and the docstatus values only what this call added or changed, so that a write
+	missing after one call shows there and not in every later one; Error Logs by their titles: their
+	text is a traceback."""
+	q = {
+		"form": "select name, _seen, subject, secret, state, docstatus, modified_by from `{db}`.`tabM5 Form Doc` where name like 'q5c%%' order by name",
+		"comment": "select reference_doctype, reference_name, comment_type, content, owner from `{db}`.tabComment where reference_name like 'q5c%%' and name not like 'q5c-%%' order by 1, 2, 3, 4, 5",
+		"version": "select ref_doctype, docname, data, owner from `{db}`.tabVersion where docname like 'q5c%%' and name not like 'q5c-%%' order by 1, 2, 3, 4",
+		"submission_queue": "select ref_doctype, ref_docname, status, owner from `{db}`.`tabSubmission Queue` where ref_docname like 'q5c%%' order by 1, 2, 3",
+		"notification_log": "select for_user, type, subject from `{db}`.`tabNotification Log` where subject like '%%linked documents%%' order by 1, 2, 3",
+	}
+	out = {}
+	for k, sql in q.items():
+		cur.execute(sql.format(db=db))
+		out[k] = [list(r) for r in cur.fetchall()]
+	for k, table, columns in (
+		("error_log", "tabError Log", "method, reference_doctype, reference_name"),
+		("view_log", "tabView Log", "reference_doctype, reference_name, viewed_by, owner"),
+	):
+		cur.execute(f"select name, {columns} from `{db}`.`{table}`")
+		out[k] = sorted((list(r[1:]) for r in cur.fetchall() if (table, r[0]) not in before), key=str)
+	out["docstatus"] = [list(r) for r in docstatus5c(cur, db) if r not in before]
+	return out
+
+
+def key_order(body):
+	"""The keys of a 5c answer in the order they were sent (desk reads `docinfo` and `_link_titles` by
+	name; the order shows which step of the call wrote each)."""
+	if not isinstance(body, dict):
+		return None
+	info = body.get("docinfo")
+	return [list(body), list(info) if isinstance(info, dict) else None,
+			[list(d) for d in body.get("docs") or [] if isinstance(d, dict)] if isinstance(body.get("docs"), list) else None]
+
+
+QUEUES = ("default", "short", "long")
+
+
 def queue_jobs(queue_url, bench_id, queue="default"):
 	import redis
 
@@ -410,13 +550,13 @@ def drop_job(queue_url, bench_id, jid, queue="default"):
 	Job.fetch(jid, connection=c).delete()
 
 
-def forward_job(queue_url, bench_id, jid, queue):
-	"""Move a queued job, payload untouched, from `default` to `queue`, where the other
+def forward_job(queue_url, bench_id, jid, queue, source="default"):
+	"""Move a queued job, payload untouched, from `source` to `queue`, where the other
 	implementation's worker drains it (cross_one)."""
 	import redis
 
 	c = redis.from_url(queue_url)
-	c.lrem(f"rq:queue:{bench_id}:default", 0, jid)
+	c.lrem(f"rq:queue:{bench_id}:{source}", 0, jid)
 	c.hset(f"rq:job:{jid}", "origin", f"{bench_id}:{queue}")
 	c.rpush(f"rq:queue:{bench_id}:{queue}", jid)
 	c.sadd("rq:queues", f"rq:queue:{bench_id}:{queue}")
@@ -627,13 +767,17 @@ def run_http(side, python, bench, env, root, out, auths, common):
 		clean(cur, db)
 		clean5b(cur, db, common["redis_cache"])
 	seed5b(cur, dbs["X"])
+	site5c(python, bench, env, cfg["X"], "seed")
+	site5c(python, bench, env, cfg["Y"], "clean")
 	steps5b = {c["step"] for c in p3_scenario.CALLS_5B}
+	steps5c = {c["step"] for c in p3_scenario.CALLS_5C}
+	steps1b = {c["step"] for c in p3_scenario.CALLS_1B}
 	bench_id = common["bench_id"]
 	import redis as _redis
 
 	events = _redis.from_url(common["redis_queue"]).pubsub(ignore_subscribe_messages=True)
 	events.subscribe("events")
-	forwarded = []
+	forwarded, forwarded5c = [], {}
 	baseline = threads(cur)
 	server = Server(side, python, bench, env, os.path.join(out, f"gunicorn-{side}.log"))
 	# Production runs warm: one Guest call per site and worker fills stock's client cache
@@ -669,7 +813,11 @@ def run_http(side, python, bench, env, root, out, auths, common):
 			workers_before = workers_of(server.proc.pid)
 			marker, attempts = call["step"], 1
 			drain_events(events)
-			jobs_before = set(queue_jobs(common["redis_queue"], bench_id)) if call["step"] in steps5b else set()
+			jobs_before = set(queue_jobs(common["redis_queue"], bench_id)) if call["step"] in steps5b | steps1b else set()
+			if call["step"] in steps5c:
+				jobs_before = {j for q in QUEUES for j in queue_jobs(common["redis_queue"], bench_id, q)}
+				before5c = {t: state5c(cur, dbs[t]) for t in ("X", "Y")}
+			started = time.monotonic()
 			if call.get("kind") == "die":
 				pre_crash |= workers_before
 			while True:
@@ -700,6 +848,7 @@ def run_http(side, python, bench, env, root, out, auths, common):
 					break
 				settle(cur, baseline)
 				attempts += 1
+			elapsed = time.monotonic() - started
 			if call.get("kind") == "die":
 				for _ in range(100):
 					now = workers_of(server.proc.pid)
@@ -710,6 +859,14 @@ def run_http(side, python, bench, env, root, out, auths, common):
 			# ARC-03: the call's connection is closed (after the response, by frappe.destroy).
 			# Read the after-response writes (session update) only once it is.
 			settled = settle(cur, baseline)
+			late = time.monotonic() - started
+			if call.get("kind") == "late":
+				# The callback's BaseException may end the worker: wait for the pair to be whole again.
+				for _ in range(100):
+					if len(workers_of(server.proc.pid)) == 2:
+						break
+					time.sleep(0.1)
+				pre_crash |= workers_before - workers_of(server.proc.pid)
 			after_active = last_active(cur, db)
 			new_keys = redis_keys(common["redis_cache"]) - before_keys
 			other = dbs[other_tenant]
@@ -740,6 +897,28 @@ def run_http(side, python, bench, env, root, out, auths, common):
 						forwarded.append(j)
 					else:
 						drop_job(common["redis_queue"], bench_id, j)
+			if call["step"] in steps5c:
+				entry["rows5c"] = {t: normal5b(normal(rows5c(cur, dbs[t], before5c[t]), names)) for t in ("X", "Y")}
+				entry["realtime"] = normal5b(normal(drain_events(events), names))
+				entry["key_order"] = key_order(r.get("body"))
+				entry["_seconds"] = [round(elapsed, 2), round(late, 2)]
+				entry["jobs"] = []
+				for q, j in [(q, j) for q in QUEUES for j in queue_jobs(common["redis_queue"], bench_id, q) if j not in jobs_before]:
+					view = normal5b(jobview5b(common["redis_queue"], j, names))
+					entry["jobs"].append(view)
+					if p3_scenario.FORWARD_5C.get(call["step"]) == (q, view["kwargs"].get("job_name")):
+						# Its payload runs in the other implementation's worker (main: forward5c).
+						if q != cfg["cross_queue"]:
+							forward_job(common["redis_queue"], bench_id, j, cfg["cross_queue"], q)
+						forwarded5c[call["step"]] = j
+					else:
+						drop_job(common["redis_queue"], bench_id, j, q)
+				entry["jobs"].sort(key=lambda j: json.dumps(j, sort_keys=True, default=str))
+			if call["step"] in steps1b:
+				entry["rows1b"] = normal(rows1b(cur, db), names)
+				entry["jobs"] = [normal5b(jobview5b(common["redis_queue"], j, names)) for j in queue_jobs(common["redis_queue"], bench_id) if j not in jobs_before]
+				if call["step"] in SEARCH_1B:
+					entry["response"] = sorted_search(entry["response"])
 			if call.get("seek_new_pid"):
 				entry["served_by_replacement_worker"] = r.get("_pid") not in pre_crash
 			if "expect" in call and r.get("status") != call["expect"]:
@@ -751,7 +930,11 @@ def run_http(side, python, bench, env, root, out, auths, common):
 			# ARC-03: right after the call, a Guest probe on the other tenant, sent until it lands
 			# on the worker that served the call; the misses go to the other worker.
 			probe, tries, in_flight = None, 0, 1
-			if r.get("_pid"):
+			gone = False
+			if call.get("kind") == "late":
+				# Compared: whether the callback ended its worker.
+				gone = entry["worker_gone"] = bool(r.get("_pid")) and r["_pid"] not in workers_of(server.proc.pid)
+			if r.get("_pid") and not gone:
 				while tries < 20 and probe is None:
 					tries += 1
 					if tries == 1:
@@ -769,8 +952,9 @@ def run_http(side, python, bench, env, root, out, auths, common):
 					if hit:
 						probe, in_flight = hit[0]
 			else:
-				# No X-QA-Pid (a raw 500): the worker that served the call is unknown, so Guest
-				# probes go until every live worker has answered one; each is checked (checks()).
+				# No X-QA-Pid (a raw 500): the worker that served the call is unknown. Or the callback
+				# ended it: its replacement and the others must be clean. So Guest probes go until
+				# every live worker has answered one; each is checked (checks()).
 				live_now = workers_of(server.proc.pid)
 				reached = {}
 				while tries < 20 and not live_now <= set(reached):
@@ -851,7 +1035,7 @@ def run_http(side, python, bench, env, root, out, auths, common):
 			entry["_probe_outside"] = outside(f"{entry['step']}-probe.{entry['_probe_tries']}")
 	for c in coverage_probes:
 		c["outside"] = outside(c["marker"])
-	return {"calls": results, "forwarded": forwarded, "served": served, "first_workers": sorted(first_workers), "live_workers": sorted(live), "unmarked": unmarked,
+	return {"calls": results, "forwarded": forwarded, "forwarded5c": forwarded5c, "served": served, "first_workers": sorted(first_workers), "live_workers": sorted(live), "unmarked": unmarked,
 			"redis_clients": redis, "baseline": baseline, "names": names, "connections": conn_delta,
 			"coverage": {"done": coverage_done, "rounds": rounds, "probes": coverage_probes,
 						 "live_before": sorted(live), "live_after": sorted(live_after)}}
@@ -908,7 +1092,7 @@ def run_jobs(side, python, bench, env, root, queue_url, out):
 	result = {"worker_exit": code, "statements": sql, "_threads": tids, "_unmarked": unmarked, "_connections": delta}
 	for t in ("X", "Y"):
 		db = site_db(bench, cfg[t])
-		ids = [j for j in p3_scenario.JOBS[t] if j != "p3-cross"]
+		ids = [j for j in p3_scenario.JOBS[t] if j not in p3_scenario.CROSS]
 		raw = rows(cur, db)
 		result[t] = normal({"jobs": job_state(queue_url, cfg[t], ids), "rows": raw}, names)
 		result[t]["_raw_notes"] = raw["notes"]
@@ -935,16 +1119,19 @@ def run_default(side, python, bench, env, root, queue_url, queue_name, out):
 
 
 def cross_one(runner, origin, bench, pythons, envs, root, queue_url, out):
-	"""A job `origin` enqueued runs in `runner`'s worker."""
+	"""The jobs `origin` enqueued for the cross queue run in `runner`'s worker."""
 	run_worker(pythons[runner], bench, envs[runner], SIDES[origin]["cross_queue"], os.path.join(out, f"worker-cross-{runner}.log"))
 	site = SIDES[origin]["X"]
-	state = job_state(queue_url, site, ["p3-cross"])["p3-cross"]
 	cur = root.cursor()
 	db = site_db(bench, site)
-	cur.execute(f"select count(*) from `{db}`.`tabM5 Order` where title='p3-job-cross'")
-	state["row_committed"] = cur.fetchone()[0] == 1
-	state.pop("origin", None)
-	return f"{origin}-enqueued, {runner}-worker", normal(state, {site: "<site-X>"})
+	states = {}
+	for jid, state in job_state(queue_url, site, p3_scenario.CROSS).items():
+		cur.execute(f"select count(*) from `{db}`.`tabM5 Order` where title=%s", (jid.replace("p3-", "p3-job-", 1),))
+		state["row_committed"] = cur.fetchone()[0] == 1  # one row, so a deduplicated job ran once
+		state.pop("origin", None)
+		label = f"{origin}-enqueued{' twice with deduplicate' if jid == 'p3-cross-dedupe' else ''}, {runner}-worker"
+		states[label] = normal(state, {site: "<site-X>"})
+	return states
 
 
 def forward5b(runner, origin, ids, bench, root, common):
@@ -964,6 +1151,41 @@ def forward5b(runner, origin, ids, bench, root, common):
 	state["row_committed"] = bool(state["rows"])
 	clean5b(cur, db, common["redis_cache"])
 	return label, normal(state, {site: "<site-X>"})
+
+
+def forward5c(runner, origin, jobs, bench, root, common, python, env):
+	"""The jobs `origin`'s 5c calls pushed (FORWARD_5C, payload untouched), run by `runner`'s worker in
+	cross_one: each one's state, what it left on the origin's site and the jobs it pushed in turn
+	(read and dropped: the queues were empty before). Then the origin's 5c rows go."""
+	site = SIDES[origin]["X"]
+	db = site_db(bench, site)
+	cur = root.cursor()
+	out, pushed = {}, []
+	for q in QUEUES:
+		for j in queue_jobs(common["redis_queue"], common["bench_id"], q):
+			pushed.append(normal5b(jobview5b(common["redis_queue"], j, {site: "<site-X>"})))
+			drop_job(common["redis_queue"], common["bench_id"], j, q)
+	for step, (_, method) in p3_scenario.FORWARD_5C.items():
+		label = f"{origin}-enqueued {method.rsplit('.', 1)[1]} ({step}), {runner}-worker"
+		if step not in jobs:
+			out[label] = {"status": f"not forwarded: the call pushed no {method} job"}
+			continue
+		state = job_state(common["redis_queue"], None, [jobs[step]])[jobs[step]]
+		state.pop("origin", None)
+		if step == "q5c-bulk-cross":
+			cur.execute(f"select name, subject, modified_by from `{db}`.`tabM5 Form Doc` where name in ('q5c-f1', 'q5c-f2') order by name")
+			state["rows"] = [list(r) for r in cur.fetchall()]
+			state["row_committed"] = [r[1:] for r in state["rows"]] == [["q5c cross", CLERK]] * 2
+		else:
+			# the root is cancelled as the clerk, who is told by a make_notification_logs job
+			cur.execute(f"select name, docstatus, modified_by from `{db}`.`tabM5 Order` where name='q5c-o2'")
+			state["rows"] = [list(r) for r in cur.fetchall()]
+			state["pushed"] = pushed
+			state["row_committed"] = state["rows"] == [["q5c-o2", 2, CLERK]] and len(pushed) == 1
+		out[label] = normal(state, {site: "<site-X>"})
+	for t in ("X", "Y"):
+		site5c(python, bench, env, SIDES[origin][t], "clean")
+	return out
 
 
 def differences(a, b, path=""):
@@ -1111,15 +1333,24 @@ def checks(side, http, jobs, default):
 			problems.append(f"{e['step']}: ARC-03 Threads_connected not back at baseline")
 		if any(s[-1:] and s[-1][0] == "SHARED CONNECTION" for s in e["statements"]):
 			problems.append(f"{e['step']}: ARC-03 a connection carried two requests")
+		if e["step"] == "q5c-view-hookfail" and not e["_seconds"][0] < 1 <= e["_seconds"][1]:
+			# decision 0007, C: the hook of the View Log takes a second, after the body has been sent
+			problems.append(f"{e['step']}: the answer took {e['_seconds'][0]} s and the work after it ended at {e['_seconds'][1]} s")
 		if e["step"] == "die":
 			if e["response"].get("status") is not None or not e["response"].get("worker_replaced"):
 				problems.append(f"die: ARC-05 expected no response and a replaced worker, got {e['response']}")
 			if any(n == "p3-die-request" for n in e["rows"]["notes"]):
 				problems.append("die: ARC-05 the killed request's write was committed")
 			continue
-		if not e["_pid"]:
-			problems.append(f"{e['step']}: no X-QA-Pid header: the worker that served it is unknown")
-			# ARC-03 still holds for the unknown worker: a checked Guest probe on every live one.
+		if e.get("worker_gone"):
+			# reported here too: a step that p3_scenario.KNOWN lists would show it as "known"
+			problems.append(f"{e['step']}: the callback ended its worker")
+		if not e["_pid"] or e.get("worker_gone"):
+			if not e["_pid"]:
+				problems.append(f"{e['step']}: no X-QA-Pid header: the worker that served it is unknown")
+			elif len(e["_unknown_worker_live"]) != 2:
+				problems.append(f"{e['step']}: ARC-05 the worker its callback ended was not replaced")
+			# ARC-03 still holds: a checked Guest probe on every live worker.
 			got = e.get("_unknown_worker_probes") or []
 			if not set(e.get("_unknown_worker_live") or []) <= {g["pid"] for g in got}:
 				problems.append(f"{e['step']}: ARC-03 the Guest probes did not reach every live worker in {e['_probe_tries']} tries")
@@ -1280,8 +1511,11 @@ def main():
 	from redis import Redis
 
 	queue = Redis.from_url(common["redis_queue"])
+	# This bench's queues and jobs only: other benches share the queue Redis.
+	sites = [SIDES[side][t] for side in SIDES for t in ("X", "Y")]
 	for k in queue.scan_iter("rq:*"):
-		queue.delete(k)
+		if f":{common['bench_id']}:".encode() in k + b":" or any(f":{s}||".encode() in k for s in sites):
+			queue.delete(k)
 	default_queue = f"{common['bench_id']}:default"
 	for side in SIDES:
 		for t in ("X", "Y"):
@@ -1290,6 +1524,8 @@ def main():
 			SITE_DB_USERS.update({conf["db_name"], conf.get("db_user") or conf["db_name"]})
 			DB_ALIASES[conf["db_name"]] = f"<db-{t}>"
 	root = root_connection()
+	site_dbs = [site_db(a.bench, s) for s in sites]
+	put_aside = deferred_errors(common["redis_cache"], site_dbs)
 	http, jobs, default, crossed = {}, {}, {}, {}
 	sides = [a.only] if a.only else list(SIDES)
 	for side in sides:
@@ -1300,10 +1536,14 @@ def main():
 			# This side's cross payload, on `long`, runs in the other side's worker now, before
 			# the next side enqueues its own.
 			runner = "rfrappe" if side == "stock" else "stock"
-			label, state = cross_one(runner, side, a.bench, pythons, envs, root, common["redis_queue"], a.out)
-			crossed[label] = state
+			crossed |= cross_one(runner, side, a.bench, pythons, envs, root, common["redis_queue"], a.out)
 			label, state = forward5b(runner, side, http[side]["forwarded"], a.bench, root, common)
 			crossed[label] = state
+			crossed |= forward5c(runner, side, http[side]["forwarded5c"], a.bench, root, common, pythons[side], envs[side])
+		else:
+			for t in ("X", "Y"):
+				site5c(pythons[side], a.bench, envs[side], SIDES[side][t], "clean")
+	deferred_errors(common["redis_cache"], site_dbs, put_aside)
 	results = {side: checks(side, http[side], jobs[side], default[side]) for side in sides}
 	traces = {}
 	control = None
@@ -1338,7 +1578,7 @@ def main():
 			print(f"        {line}")
 	for t in ("X", "Y"):
 		for jid in p3_scenario.JOBS[t]:
-			if jid == "p3-cross":
+			if jid in p3_scenario.CROSS:
 				continue
 			d = differences(jobs["stock"][t]["jobs"].get(jid), jobs["rfrappe"][t]["jobs"].get(jid))
 			failures += bool(d)
@@ -1365,6 +1605,15 @@ def main():
 		ok = state.get("status") == "finished" and state.get("row_committed")
 		failures += not ok
 		print(f"  {'ok  ' if ok else 'FAIL'}  cross payload: {label}: {state.get('status')}")
+	# A 5c job ends the same in either worker: what stock pushed and RFrappe ran against the reverse.
+	for step, (_, method) in p3_scenario.FORWARD_5C.items():
+		pair = [next((s for label, s in crossed.items() if f"({step})" in label and label.startswith(o)), None) for o in SIDES]
+		if all(pair):
+			d = differences(*pair)
+			failures += bool(d)
+			print(f"  {'same' if not d else 'DIFF'}  cross payload {step}: both directions")
+			for line in d[:6]:
+				print(f"        {line}")
 	for kind, (report, problems) in traces.items():
 		print(f"  {'ok  ' if not problems else 'FAIL'}  ARC-01 {kind} trace tags: " + ", ".join(f"{t} {v['lines']}/{v['python_callbacks']}py/{v['no_callback_with_citation']}cited" for t, v in report.items() if isinstance(v, dict)))
 		for line in first_lines(os.path.join(a.out, f"arc01-{kind}-rfrappe.txt"), 5 if kind == "request" else 4):

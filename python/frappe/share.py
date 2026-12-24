@@ -1,6 +1,7 @@
 """frappe:frappe/share.py: `get_shared` (BOT-03 batch 3), `get_shared_doctypes` (batch 5a),
-`add_docshare`, `validate_user_access` and their helpers (batch 5b) are Rust's. The whitelisted
-`add`, `remove`, `set_permission`, `get_users` and the rest are not built and fail visibly."""
+`add_docshare`, `validate_user_access` and their helpers (batch 5b) and `_get_users` (batch 5c) are
+Rust's. The whitelisted `add`, `remove`, `set_permission`, `get_users` and the rest are not built and
+fail visibly."""
 
 from frappe import _core
 from frappe.core.doctype.permission_type.permission_type import get_doctype_ptype_map  # noqa: F401
@@ -11,6 +12,11 @@ from frappe.desk.doctype.notification_log.notification_log import (  # noqa: F40
 )
 from frappe.desk.form.document_follow import _follow_document  # noqa: F401
 from frappe.utils import cint  # noqa: F401
+
+
+def _get_users(doc) -> list:
+	"""frappe:frappe/share.py:170-180 (BOT-03 batch 5c)."""
+	return _core.share_get_users_of(doc)
 
 
 def get_shared(doctype, user=None, rights=None, *, filters=None, limit=None):

@@ -302,6 +302,7 @@ fn reportview_delete_bulk<'py>(
     doctype: Bound<'py, PyAny>,
     items: Bound<'py, PyAny>,
 ) -> R<'py> {
+    let _level = crate::recursion::enter(py)?;
     let f = frappe(py)?;
     let db = f.getattr("db")?;
     let n = items.len()?;

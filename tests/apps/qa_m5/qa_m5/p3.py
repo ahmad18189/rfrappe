@@ -187,6 +187,24 @@ def die():
 	os.kill(os.getpid(), signal.SIGKILL)
 
 
+class LateStop(BaseException):
+	"""What a Rust panic is to Python code: a BaseException that `except Exception` does not catch."""
+
+
+@frappe.whitelist()
+def late_callback(name):
+	"""BOT-03 batch 5c (decision 0007, C): a callback of commit_after_response that changes a row, so
+	holds its lock, and then ends with a BaseException. The connection must close with the request."""
+	from frappe.database.utils import commit_after_response
+
+	def callback():
+		frappe.db.sql("update `tabM5 Form Doc` set subject='q5c late' where name=%s", name)
+		raise LateStop("q5c late callback")
+
+	commit_after_response(callback)
+	return name
+
+
 @frappe.whitelist(methods=["POST"])
 def enqueue_jobs(step):
 	"""Enqueue the job scenario from inside a request (frappe:frappe/utils/background_jobs.py:124)."""
@@ -207,13 +225,17 @@ def enqueue_jobs(step):
 
 
 @frappe.whitelist(methods=["POST"])
-def enqueue_one(step, title, amount, trace=None, queue="short", method="insert", timeout=None):
+def enqueue_one(step, title, amount, trace=None, queue="short", method="insert", timeout=None, dedupe=None):
 	"""One job: an insert (the cross-implementation payload phase) or a save of the existing order
-	named `title` (the ARC-01 job trace, the ARC-04 job step)."""
+	named `title` (the ARC-01 job trace, the ARC-04 job step). `dedupe` asks for it twice."""
 	job_id = f"p3-{step}"
 	kwargs = {"trace": trace} if trace else {}
 	if timeout:
 		kwargs["timeout"] = int(timeout)
+	if dedupe:
+		# frappe:frappe/utils/background_jobs.py:165-176: the second finds the first one queued.
+		kwargs["deduplicate"] = True
+		return [frappe.enqueue(f"qa_m5.p3.job_{method}", queue=queue, job_id=job_id, step=step, title=title, amount=amount, **kwargs) is not None for _ in range(2)]
 	frappe.enqueue(f"qa_m5.p3.job_{method}", queue=queue, job_id=job_id, step=step, title=title, amount=amount, **kwargs)
 	return job_id
 

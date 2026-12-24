@@ -745,13 +745,13 @@ fn normalize_time(value: Option<&str>) -> Option<String> {
     let parts: Vec<&str> = clock.split(':').collect();
     if (2..=3).contains(&parts.len()) && parts.iter().all(|p| p.parse::<u32>().is_ok()) {
         let s = if parts.len() == 3 { parts[2] } else { "0" };
-        let micros = format!("{micros:0<6}");
+        let micros: String = format!("{micros:0<6}").chars().take(6).collect();
         return Some(format!(
             "{:02}:{:02}:{:02}.{}",
             parts[0].parse::<u32>().unwrap(),
             parts[1].parse::<u32>().unwrap(),
             s.parse::<u32>().unwrap(),
-            &micros[..6]
+            micros
         ));
     }
     Some(value.to_string())
@@ -1196,6 +1196,15 @@ mod tests {
 
     fn def(fieldtype: &str, extra: Value) -> String {
         column_definition(&field(fieldtype, extra), false, &no_uuid).unwrap()
+    }
+
+    #[test]
+    fn bot03_a_time_default_with_letters_does_not_end_the_process() {
+        let time = |t| normalize_time(Some(t)).unwrap();
+        assert_eq!(time("1:02:03.5"), "01:02:03.500000");
+        assert_eq!(time("1:02:03.1234567"), "01:02:03.123456");
+        assert_eq!(time("1:02:03.12345\u{e9}7"), "01:02:03.12345\u{e9}");
+        assert_eq!(time("1:02:03.\u{e9}"), "01:02:03.\u{e9}00000");
     }
 
     #[test]
